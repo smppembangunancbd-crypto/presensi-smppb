@@ -1,4 +1,4 @@
-const CACHE_NAME = "smppb-scanner-v2";
+const CACHE_NAME = "smppb-scanner-v3";
 
 const PRECACHE_ASSETS = [
   "./",
