@@ -524,15 +524,15 @@
     // =========================================================================
     // PENGAMAN KEYPAD PIN 4 DIGIT + BYPASS ADMIN + INDIKATOR JARAK GPS REAL-TIME
     // =========================================================================
-    const KIOSK_PIN_CODE = "2026";       // PIN Piket (Wajib berada di dalam radius sekolah)
+    const KIOSK_PIN_CODE = "0790";       // PIN Piket (Wajib berada di dalam radius sekolah)
     const ADMIN_BYPASS_PIN = "9999";     // PIN Bypass Admin (Bisa uji coba dari rumah / luar sekolah)
     const KIOSK_BACKEND_TOKEN = "SMPPB-GERBANG-2026"; // Token internal yang dikirim ke kolom kiosk_key Supabase
     const KIOSK_SESSION_KEY = "smp_pembangunan_pin_unlocked_v2";
 
     // Koordinat Pusat SMP Pembangunan Cibadak (Sesuaikan dengan titik gerbang sekolah Anda)
-    const SCHOOL_LAT = -6.889800;
-    const SCHOOL_LNG = 106.782500;
-    const MAX_RADIUS_METERS = 150;
+    const SCHOOL_LAT = -6.872082803725016;
+    const SCHOOL_LNG = 106.72950452845414;
+    const MAX_RADIUS_METERS = 100;
     const ENFORCE_GEOFENCE = true;
 
     let isAuthenticated = false;
