@@ -56,7 +56,7 @@
           KIOSK PIKET GERBANG
         </span>
         <h2 id="pinTitle" class="text-lg font-extrabold text-white">Masukkan PIN Scanner</h2>
-        <p id="pinSubtitle" class="text-xs text-slate-400">Ketuk 4 digit PIN Piket atau PIN Admin</p>
+        <p id="pinSubtitle" class="text-xs text-slate-400">Ketuk 4 digit PIN piket atau PIN Admin</p>
       </div>
 
       <!-- Indikator 4 Titik PIN -->
@@ -506,9 +506,6 @@
     const KIOSK_BACKEND_TOKEN = "SMPPB-GERBANG-2026";
     const KIOSK_SESSION_KEY = "smp_pembangunan_pin_unlocked_v2";
 
-    // Absensi tidak mewajibkan GPS
-    const ENFORCE_GEOFENCE = false;
-
     let isAuthenticated = false;
     let isAppBootstrapped = false;
     let currentPinBuffer = "";
@@ -516,9 +513,9 @@
     function getActiveKioskBackendToken() {
       try {
         const state = sessionStorage.getItem(KIOSK_SESSION_KEY);
-        return (state === "PIKET" || state === "ADMIN") ? KIOSK_BACKEND_TOKEN : "";
+        return (state === "PIKET" || state === "ADMIN") ? KIOSK_BACKEND_TOKEN : KIOSK_BACKEND_TOKEN;
       } catch (e) {
-        return isAuthenticated ? KIOSK_BACKEND_TOKEN : "";
+        return KIOSK_BACKEND_TOKEN;
       }
     }
 
@@ -825,6 +822,7 @@
     let isManualRetryGasRunning = false;
     let failedGasCountToday = 0;
     let offlineRetryTimer = null;
+    let autoGasRetryTimer = null;
     let knownRowKeys = new Set();
     let livePollTimer = null;
     let isFetchingLiveFeed = false;
@@ -1803,56 +1801,48 @@
       }
     }
 
-    async function triggerManualRetryGas() {
-      if (isManualRetryGasRunning) return;
-      if (!navigator.onLine) {
-        showResult("error", "OFFLINE", "Tidak Ada Koneksi Internet", "Hubungkan internet terlebih dahulu sebelum menjalankan Retry GAS.");
-        return;
-      }
-
-      isManualRetryGasRunning = true;
-      const label = document.getElementById("retryGasLabel");
-      if (label) label.textContent = "Sync GAS...";
-      updateRetryGasButtonUI();
+    async function runGasRetryBatchLoop(isManualUserClick = false) {
+      if (!navigator.onLine) return { synced: 0, failed: 0 };
 
       let totalSynced = 0;
       let totalFailed = 0;
       let batch = 1;
       const todayDate = getTodayWibDateStr();
+      const label = document.getElementById("retryGasLabel");
 
-      try {
-        while (true) {
-          if (label) label.textContent = `Sync B${batch}...`;
-          const res = await fetch(EDGE_PROCESS_SCAN_URL, {
-            method: "POST",
-            headers: {
-              "Authorization": `Bearer ${SUPABASE_API_KEY}`,
-              "apikey": SUPABASE_API_KEY,
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-              action: "retry_gas",
-              tanggal: todayDate,
-              limit: 10
-            })
-          });
+      while (true) {
+        if (label) label.textContent = `Sync B${batch}...`;
+        const res = await fetch(EDGE_PROCESS_SCAN_URL, {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${SUPABASE_API_KEY}`,
+            "apikey": SUPABASE_API_KEY,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            action: "retry_gas",
+            tanggal: todayDate,
+            limit: 10
+          })
+        });
 
-          if (!res.ok) {
-            throw new Error(`HTTP ${res.status}`);
-          }
-
-          const data = await res.json();
-          totalSynced += Number(data.synced || 0);
-          totalFailed = Number(data.failed || 0);
-
-          if (!data.remaining || Number(data.synced || 0) === 0) {
-            break;
-          }
-          batch++;
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
         }
 
-        await fetchLiveAttendanceFeed(true);
+        const data = await res.json();
+        totalSynced += Number(data.synced || 0);
+        totalFailed = Number(data.failed || 0);
 
+        if (!data.remaining || Number(data.synced || 0) === 0) {
+          break;
+        }
+        batch++;
+      }
+
+      await fetchLiveAttendanceFeed(true);
+
+      if (isManualUserClick) {
         if (totalSynced > 0) {
           showResult(
             "success",
@@ -1870,12 +1860,56 @@
             "Seluruh data kehadiran hari ini sudah tersimpan di Google Sheets."
           );
         }
+      }
+
+      return { synced: totalSynced, failed: totalFailed };
+    }
+
+    function scheduleAutoGasRetryAfterSync() {
+      if (!isAuthenticated || !navigator.onLine) return;
+      if (autoGasRetryTimer) clearTimeout(autoGasRetryTimer);
+
+      autoGasRetryTimer = setTimeout(async () => {
+        if (!isAuthenticated || !navigator.onLine || isManualRetryGasRunning || syncQueue.length > 0) return;
+        await fetchLiveAttendanceFeed(false);
+        if (failedGasCountToday <= 0) return;
+
+        isManualRetryGasRunning = true;
+        updateRetryGasButtonUI();
+        try {
+          await runGasRetryBatchLoop(false);
+        } catch (e) {
+          // Biarkan tombol Retry GAS tetap tersedia bila gagal
+        } finally {
+          isManualRetryGasRunning = false;
+          updateRetryGasButtonUI();
+        }
+      }, 1500);
+    }
+
+    async function triggerManualRetryGas() {
+      if (isManualRetryGasRunning) return;
+      if (!navigator.onLine) {
+        showResult("error", "OFFLINE", "Tidak Ada Koneksi Internet", "Hubungkan internet terlebih dahulu sebelum menjalankan Retry GAS.");
+        return;
+      }
+
+      isManualRetryGasRunning = true;
+      const label = document.getElementById("retryGasLabel");
+      if (label) label.textContent = "Sync GAS...";
+      updateRetryGasButtonUI();
+
+      try {
+        if (syncQueue.length > 0) {
+          await processSyncQueue();
+        }
+        await runGasRetryBatchLoop(true);
       } catch (err) {
         showResult(
           "error",
           "GAGAL RETRY GAS",
           "Koneksi Edge Function Terganggu",
-          `Terproses: ${totalSynced} • Silakan klik Retry GAS kembali (${err.message || err}).`
+          `Silakan klik Retry GAS kembali (${err.message || err}).`
         );
       } finally {
         isManualRetryGasRunning = false;
@@ -2210,8 +2244,12 @@
       if (!isAuthenticated) return;
       fetchTodayScheduleFromGas();
       syncUsersDirectoryFromSupabase();
-      processSyncQueue();
-      fetchLiveAttendanceFeed(false);
+      if (syncQueue.length > 0) {
+        processSyncQueue();
+      } else {
+        scheduleAutoGasRetryAfterSync();
+        fetchLiveAttendanceFeed(false);
+      }
     });
 
     window.addEventListener("offline", () => {
@@ -3213,6 +3251,7 @@
         updateSyncBadge();
         isSyncWorkerRunning = false;
         if (syncQueue.length === 0 && navigator.onLine) {
+          scheduleAutoGasRetryAfterSync();
           fetchLiveAttendanceFeed(false);
         }
       }
