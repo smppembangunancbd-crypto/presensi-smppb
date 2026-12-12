@@ -15,9 +15,11 @@ self.addEventListener("install", (event) => {
     caches.open(CACHE_NAME).then(async (cache) => {
       for (const url of PRECACHE_ASSETS) {
         try {
-          const req = new Request(url, { mode: "no-cors" });
-          const res = await fetch(req);
-          if (res) {
+          const isSameOrigin = url.startsWith("./") || url.startsWith("/");
+          const res = isSameOrigin
+            ? await fetch(url)
+            : await fetch(new Request(url, { mode: "no-cors" }));
+          if (res && (res.ok || res.type === "opaque")) {
             await cache.put(url, res);
           }
         } catch (err) {
@@ -42,8 +44,15 @@ self.addEventListener("activate", (event) => {
 
 async function refreshInBackground(req, cacheKey) {
   try {
-    const networkRes = await fetch(req);
-    if (networkRes && (networkRes.status === 200 || networkRes.type === "opaque")) {
+    let networkRes = null;
+    try {
+      networkRes = await fetch(req);
+    } catch (corsErr) {
+      if (req.url && !req.url.startsWith(self.location.origin)) {
+        networkRes = await fetch(new Request(req.url, { mode: "no-cors" }));
+      }
+    }
+    if (networkRes && (networkRes.ok || networkRes.type === "opaque")) {
       const cache = await caches.open(CACHE_NAME);
       await cache.put(cacheKey, networkRes.clone());
     }
@@ -68,7 +77,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Navigasi halaman: utamakan cache agar buka offline & jaringan lemot langsung muncul, update di latar belakang
+  // Navigasi halaman: utamakan cache agar buka offline & jaringan lemot langsung muncul
   if (req.mode === "navigate") {
     event.respondWith(
       (async () => {
@@ -84,7 +93,10 @@ self.addEventListener("fetch", (event) => {
         }
 
         const networkRes = await refreshInBackground(req, "./index.html");
-        return networkRes || new Response("Halaman belum tersedia di cache offline.", { status: 503 });
+        return networkRes || new Response("Halaman belum tersedia di cache offline.", {
+          status: 503,
+          headers: { "Content-Type": "text/plain; charset=utf-8" }
+        });
       })()
     );
     return;
@@ -93,13 +105,14 @@ self.addEventListener("fetch", (event) => {
   // Aset statis & CDN: cache-first + perbarui cache di latar belakang
   event.respondWith(
     (async () => {
-      const cachedRes = await caches.match(req);
+      const cache = await caches.open(CACHE_NAME);
+      const cachedRes = (await cache.match(req)) || (await cache.match(req.url));
       if (cachedRes) {
-        event.waitUntil(refreshInBackground(req, req));
+        event.waitUntil(refreshInBackground(req, req.url));
         return cachedRes;
       }
 
-      const networkRes = await refreshInBackground(req, req);
+      const networkRes = await refreshInBackground(req, req.url);
       return networkRes || new Response("", { status: 504 });
     })()
   );
