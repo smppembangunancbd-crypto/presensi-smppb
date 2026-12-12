@@ -120,7 +120,7 @@
           <button type="button" id="btnAudio" onclick="toggleSound()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-bold" title="Suara Notifikasi">
             <i class="fa-solid fa-volume-high"></i>
           </button>
-          <button type="button" onclick="toggleConfigModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5">
+          <button type="button" id="btnConfigGas" onclick="toggleConfigModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5">
             <i class="fa-solid fa-link"></i> <span class="hidden sm:inline">URL GAS</span>
           </button>
           <button type="button" onclick="lockKioskSession()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-amber-500/20 text-amber-300 text-xs font-bold" title="Kunci Layar Scanner">
@@ -133,7 +133,7 @@
     <!-- Konten Utama -->
     <main class="max-w-lg lg:max-w-6xl w-full mx-auto px-4 py-4 flex-1 space-y-3.5">
 
-      <!-- Peringatan URL GAS -->
+      <!-- Peringatan URL GAS (Khusus Admin) -->
       <div id="alertNoUrl" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-2xl p-3.5 text-xs text-amber-200 flex items-start gap-3">
         <i class="fa-solid fa-triangle-exclamation text-amber-400 text-base mt-0.5"></i>
         <div class="flex-1">
@@ -210,7 +210,7 @@
                     <p class="text-slate-400 leading-relaxed">Scanner 1 memakai jalur HID/tertetap &amp; Scanner 2 memakai jalur Web Serial COM terpisah agar pindaian bersamaan masuk ke slot yang tepat.</p>
                   </div>
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div id="adminSerialControls" class="flex items-center gap-1.5 shrink-0">
                   <button type="button" id="btnConnectSerial2" onclick="openSerial2DevicePicker()" class="px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold text-[11px] flex items-center gap-1.5 transition">
                     <i class="fa-solid fa-sliders"></i> Atur / Hubungkan Scanner
                   </button>
@@ -440,7 +440,7 @@
     </div>
   </div>
 
-  <!-- Modal Pilih, Tukar & Tetapkan Peran Scanner 1 / Scanner 2 -->
+  <!-- Modal Pilih, Tukar & Tetapkan Peran Scanner 1 / Scanner 2 (Khusus Admin) -->
   <div id="serialPickerModal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl">
       <div class="flex justify-between items-center gap-2 pb-2.5 border-b border-slate-800">
@@ -476,7 +476,7 @@
     </div>
   </div>
 
-  <!-- Modal Pengaturan URL GAS -->
+  <!-- Modal Pengaturan URL GAS (Khusus Admin) -->
   <div id="configModal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
       <div class="flex justify-between items-center pb-2 border-b border-slate-800">
@@ -510,13 +510,50 @@
     let isAppBootstrapped = false;
     let currentPinBuffer = "";
 
-    function getActiveKioskBackendToken() {
+    function getSessionRole() {
       try {
         const state = sessionStorage.getItem(KIOSK_SESSION_KEY);
-        return (state === "PIKET" || state === "ADMIN") ? KIOSK_BACKEND_TOKEN : KIOSK_BACKEND_TOKEN;
+        return state === "ADMIN" ? "ADMIN" : (state === "PIKET" ? "PIKET" : "");
       } catch (e) {
-        return KIOSK_BACKEND_TOKEN;
+        return "";
       }
+    }
+
+    function isAdminSession() {
+      return getSessionRole() === "ADMIN";
+    }
+
+    function getActiveKioskBackendToken() {
+      const role = getSessionRole();
+      return (role === "PIKET" || role === "ADMIN") ? KIOSK_BACKEND_TOKEN : KIOSK_BACKEND_TOKEN;
+    }
+
+    function applyRolePermissions(roleType = "PIKET") {
+      const admin = roleType === "ADMIN";
+
+      const btnConfig = document.getElementById("btnConfigGas");
+      const adminSerialControls = document.getElementById("adminSerialControls");
+      const btnRetry = document.getElementById("btnRetryGas");
+      const alertNoUrl = document.getElementById("alertNoUrl");
+
+      if (btnConfig) btnConfig.classList.toggle("hidden", !admin);
+      if (adminSerialControls) adminSerialControls.classList.toggle("hidden", !admin);
+      if (btnRetry) btnRetry.classList.toggle("hidden", !admin);
+      if (alertNoUrl && !admin) {
+        alertNoUrl.classList.add("hidden");
+      } else if (alertNoUrl && admin) {
+        updateUrlAlertVisibility();
+      }
+    }
+
+    function denyNonAdminAccess(actionName = "pengaturan ini") {
+      showResult(
+        "error",
+        "KHUSUS ADMIN",
+        "Akses Dibatasi untuk Piket Gerbang",
+        `Masuk menggunakan PIN Admin untuk mengakses ${actionName}.`
+      );
+      keepScannerInputFocused();
     }
 
     function updatePinDotsUI(isError = false) {
@@ -550,8 +587,9 @@
     }
 
     function unlockKioskSessionSuccess(roleType = "PIKET") {
+      const normalizedRole = roleType === "ADMIN" ? "ADMIN" : "PIKET";
       try {
-        sessionStorage.setItem(KIOSK_SESSION_KEY, roleType);
+        sessionStorage.setItem(KIOSK_SESSION_KEY, normalizedRole);
       } catch (e) {}
 
       isAuthenticated = true;
@@ -560,14 +598,16 @@
       const roleBadge = document.getElementById("sessionRoleBadge");
       const roleText = document.getElementById("sessionRoleText");
       if (roleBadge && roleText) {
-        if (roleType === "ADMIN") {
+        if (normalizedRole === "ADMIN") {
           roleBadge.className = "hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-[11px] font-bold text-amber-300";
-          roleText.textContent = "Admin Uji Coba";
+          roleText.textContent = "Admin";
         } else {
           roleBadge.className = "hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-cyan-300";
           roleText.textContent = "Piket Gerbang";
         }
       }
+
+      applyRolePermissions(normalizedRole);
 
       const overlay = document.getElementById("pinKeypadOverlay");
       if (overlay) {
@@ -645,11 +685,7 @@
     }
 
     function initKioskLockGate() {
-      let unlockedRole = null;
-      try {
-        unlockedRole = sessionStorage.getItem(KIOSK_SESSION_KEY);
-      } catch (e) {}
-
+      const unlockedRole = getSessionRole();
       if (unlockedRole === "PIKET" || unlockedRole === "ADMIN") {
         unlockKioskSessionSuccess(unlockedRole);
       } else {
@@ -952,6 +988,11 @@
     }
 
     async function swapSerialScannerRoles() {
+      if (!isAdminSession()) {
+        denyNonAdminAccess("pengaturan peran scanner");
+        return;
+      }
+
       const list = loadPairedSerialRegistry();
       const map = loadSerialRoleAssignments();
       const allKeys = new Set([
@@ -1066,6 +1107,11 @@
     }
 
     function openSerial2DevicePicker() {
+      if (!isAdminSession()) {
+        denyNonAdminAccess("pengaturan perangkat scanner");
+        return;
+      }
+
       unlockScannerAudio();
       if (!("serial" in navigator)) {
         showErrorModal(
@@ -1202,6 +1248,11 @@
     }
 
     async function connectCandidateWithRole(index, targetSlot) {
+      if (!isAdminSession()) {
+        denyNonAdminAccess("koneksi perangkat scanner");
+        return;
+      }
+
       const candidate = serialPickerCandidates[index];
       if (!candidate) return;
       const roleSlot = targetSlot === 1 ? 1 : 2;
@@ -1216,6 +1267,11 @@
     }
 
     async function pairAndConnectNewSerialDevice(targetSlot = 2) {
+      if (!isAdminSession()) {
+        denyNonAdminAccess("penambahan perangkat scanner");
+        return;
+      }
+
       const roleSlot = targetSlot === 1 ? 1 : 2;
       unlockScannerAudio();
       if (!("serial" in navigator)) {
@@ -1370,6 +1426,11 @@
     }
 
     async function connectSerialScannerBySlot(targetSlot, targetPort = null, portIndex = 0) {
+      if (!isAdminSession()) {
+        denyNonAdminAccess("koneksi perangkat scanner");
+        return;
+      }
+
       const slot = targetSlot === 1 ? 1 : 2;
       const otherSlot = slot === 1 ? 2 : 1;
       unlockScannerAudio();
@@ -1512,6 +1573,11 @@
     }
 
     async function disconnectAllSerialScanners() {
+      if (!isAdminSession()) {
+        denyNonAdminAccess("pemutusan port serial scanner");
+        return;
+      }
+
       await disconnectSerialSlot(1, false);
       await disconnectSerialSlot(2, false);
       updateSerialConnectionUI();
@@ -1888,6 +1954,11 @@
     }
 
     async function triggerManualRetryGas() {
+      if (!isAdminSession()) {
+        denyNonAdminAccess("Retry GAS manual");
+        return;
+      }
+
       if (isManualRetryGasRunning) return;
       if (!navigator.onLine) {
         showResult("error", "OFFLINE", "Tidak Ada Koneksi Internet", "Hubungkan internet terlebih dahulu sebelum menjalankan Retry GAS.");
@@ -2267,6 +2338,7 @@
       const savedUrl = localStorage.getItem(GAS_URL_KEY) || DEFAULT_GAS_URL;
       document.getElementById("gasUrlInput").value = savedUrl;
       updateUrlAlertVisibility();
+      applyRolePermissions(getSessionRole() || "PIKET");
 
       renderWibClockUI();
       setInterval(renderWibClockUI, 1000);
@@ -2324,11 +2396,22 @@
     }
 
     function updateUrlAlertVisibility() {
+      const alertEl = document.getElementById("alertNoUrl");
+      if (!alertEl) return;
+      if (!isAdminSession()) {
+        alertEl.classList.add("hidden");
+        return;
+      }
       const hasUrl = getGasUrl().startsWith("http");
-      document.getElementById("alertNoUrl").classList.toggle("hidden", hasUrl);
+      alertEl.classList.toggle("hidden", hasUrl);
     }
 
     function toggleConfigModal() {
+      if (!isAdminSession()) {
+        denyNonAdminAccess("pengaturan URL GAS");
+        return;
+      }
+
       const modal = document.getElementById("configModal");
       modal.classList.toggle("hidden");
       modal.classList.toggle("flex");
@@ -2338,6 +2421,11 @@
     }
 
     function saveGasUrl() {
+      if (!isAdminSession()) {
+        denyNonAdminAccess("penyimpanan URL GAS");
+        return;
+      }
+
       const val = document.getElementById("gasUrlInput").value.trim();
       localStorage.setItem(GAS_URL_KEY, val);
       updateUrlAlertVisibility();
