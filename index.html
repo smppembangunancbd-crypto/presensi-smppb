@@ -45,7 +45,7 @@
 </head>
 <body class="bg-slate-950 text-white min-h-screen flex flex-col justify-between">
 
-  <!-- LAYAR KUNCI KEYPAD PIN 4 DIGIT -->
+  <!-- LAYAR KUNCI KEYPAD PIN 4 DIGIT + INDIKATOR JARAK GPS REAL-TIME -->
   <div id="pinKeypadOverlay" class="hidden fixed inset-0 z-[100] bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4 select-none">
     <div id="pinKeypadCard" class="w-full max-w-sm bg-slate-900 border-2 border-emerald-500/40 rounded-3xl p-6 text-center shadow-2xl space-y-4">
       <div class="space-y-1.5">
@@ -56,7 +56,15 @@
           KIOSK PIKET GERBANG
         </span>
         <h2 id="pinTitle" class="text-lg font-extrabold text-white">Masukkan PIN Scanner</h2>
-        <p id="pinSubtitle" class="text-xs text-slate-400">Ketuk 4 digit PIN Piket atau PIN Admin</p>
+        <p id="pinSubtitle" class="text-xs text-slate-400">Ketuk 4 digit PIN piket (di area sekolah) atau PIN Admin</p>
+
+        <!-- Indikator Jarak GPS Real-Time -->
+        <div class="pt-1">
+          <div id="geoLiveDistanceBox" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/90 border border-slate-700/80 text-[11px] font-semibold text-slate-300 transition-colors">
+            <span id="geoStatusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+            <span id="geoDistanceText" class="truncate">Mendeteksi lokasi GPS...</span>
+          </div>
+        </div>
       </div>
 
       <!-- Indikator 4 Titik PIN -->
@@ -87,6 +95,13 @@
         <button type="button" onclick="pressPinDigit('0')" class="h-14 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-emerald-600 text-white font-extrabold text-xl shadow transition">0</button>
         <button type="button" onclick="backspacePinDigit()" class="h-14 rounded-2xl bg-slate-800/60 hover:bg-slate-700 active:scale-95 text-slate-300 font-bold text-lg flex items-center justify-center transition" title="Hapus 1 digit">
           <i class="fa-solid fa-delete-left"></i>
+        </button>
+      </div>
+
+      <!-- Tombol Refresh GPS Manual -->
+      <div class="pt-0.5">
+        <button type="button" onclick="startRealtimeGeoWatcher(true)" class="w-full py-2 rounded-xl bg-slate-800/70 hover:bg-slate-800 text-slate-400 hover:text-emerald-300 font-bold text-[11px] flex items-center justify-center gap-1.5 transition">
+          <i class="fa-solid fa-location-crosshairs"></i> Segarkan Sinyal GPS
         </button>
       </div>
     </div>
@@ -506,12 +521,16 @@
     const KIOSK_BACKEND_TOKEN = "SMPPB-GERBANG-2026";
     const KIOSK_SESSION_KEY = "smp_pembangunan_pin_unlocked_v2";
 
-    // Absensi tidak mewajibkan GPS
-    const ENFORCE_GEOFENCE = false;
+    const SCHOOL_LAT = -6.872082803725016;
+    const SCHOOL_LNG = 106.72950452845414;
+    const MAX_RADIUS_METERS = 100;
+    const ENFORCE_GEOFENCE = true;
 
     let isAuthenticated = false;
     let isAppBootstrapped = false;
     let currentPinBuffer = "";
+    let isGeoVerified = false;
+    let geoWatchId = null;
 
     function getActiveKioskBackendToken() {
       try {
@@ -519,6 +538,121 @@
         return (state === "PIKET" || state === "ADMIN") ? KIOSK_BACKEND_TOKEN : "";
       } catch (e) {
         return isAuthenticated ? KIOSK_BACKEND_TOKEN : "";
+      }
+    }
+
+    function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return Math.round(R * c);
+    }
+
+    function updateGeoDistanceUI(distanceMeters, accuracyMeters) {
+      const box = document.getElementById("geoLiveDistanceBox");
+      const dot = document.getElementById("geoStatusDot");
+      const textEl = document.getElementById("geoDistanceText");
+      const badge = document.getElementById("pinBadge");
+      const iconBox = document.getElementById("pinIconBox");
+      const icon = document.getElementById("pinLockIcon");
+      if (!box || !dot || !textEl) return;
+
+      const isInside = distanceMeters <= MAX_RADIUS_METERS;
+      isGeoVerified = isInside;
+
+      const formattedDist = distanceMeters >= 1000
+        ? `${(distanceMeters / 1000).toFixed(2)} km`
+        : `${distanceMeters} m`;
+
+      if (isInside) {
+        box.className = "inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-950/70 border border-emerald-500/40 text-[11px] font-semibold text-emerald-300 transition-colors";
+        dot.className = "w-2 h-2 rounded-full bg-emerald-400 shrink-0";
+        textEl.textContent = `Di dalam area (${formattedDist} • akurasi ±${Math.round(accuracyMeters)}m)`;
+        if (badge) {
+          badge.className = "inline-block px-3 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-500/20 text-emerald-300";
+          badge.textContent = "AREA SEKOLAH TERVERIFIKASI";
+        }
+        if (iconBox) iconBox.className = "w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-2xl transition-colors";
+        if (icon) icon.className = "fa-solid fa-shield-halved";
+      } else {
+        box.className = "inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-950/70 border border-amber-500/40 text-[11px] font-semibold text-amber-300 transition-colors";
+        dot.className = "w-2 h-2 rounded-full bg-amber-400 animate-ping shrink-0";
+        textEl.textContent = `Di luar area: ${formattedDist} (Batas ${MAX_RADIUS_METERS}m)`;
+        if (badge) {
+          badge.className = "inline-block px-3 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300";
+          badge.textContent = "DI LUAR AREA • KHUSUS PIN ADMIN";
+        }
+        if (iconBox) iconBox.className = "w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center text-2xl transition-colors";
+        if (icon) icon.className = "fa-solid fa-location-dot";
+      }
+    }
+
+    function startRealtimeGeoWatcher(isManualRefresh = false) {
+      const box = document.getElementById("geoLiveDistanceBox");
+      const textEl = document.getElementById("geoDistanceText");
+      const dot = document.getElementById("geoStatusDot");
+
+      if (!ENFORCE_GEOFENCE) {
+        isGeoVerified = true;
+        if (box) box.className = "inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-sky-950/70 border border-sky-500/40 text-[11px] font-semibold text-sky-300";
+        if (textEl) textEl.textContent = "Geofence Nonaktif • Semua PIN Aktif";
+        if (dot) dot.className = "w-2 h-2 rounded-full bg-sky-400 shrink-0";
+        return;
+      }
+
+      if (!("geolocation" in navigator)) {
+        isGeoVerified = false;
+        if (textEl) textEl.textContent = "Browser tidak mendukung GPS • Gunakan PIN Admin";
+        if (dot) dot.className = "w-2 h-2 rounded-full bg-rose-500 shrink-0";
+        return;
+      }
+
+      if (isManualRefresh && textEl) {
+        textEl.textContent = "Memperbarui sinyal GPS...";
+      }
+
+      stopRealtimeGeoWatcher();
+
+      geoWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          const distance = calculateDistanceMeters(SCHOOL_LAT, SCHOOL_LNG, latitude, longitude);
+          updateGeoDistanceUI(distance, accuracy);
+        },
+        (err) => {
+          if (err && err.code === 2) {
+            isGeoVerified = true;
+            if (textEl) textEl.textContent = "Perangkat Desktop Non-GPS • PIN Siap";
+            if (dot) dot.className = "w-2 h-2 rounded-full bg-emerald-400 shrink-0";
+            return;
+          }
+          isGeoVerified = false;
+          if (box) box.className = "inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-rose-950/70 border border-rose-500/40 text-[11px] font-semibold text-rose-300";
+          if (dot) dot.className = "w-2 h-2 rounded-full bg-rose-500 shrink-0";
+          if (textEl) {
+            textEl.textContent = (err && err.code === err.PERMISSION_DENIED)
+              ? "Izin GPS ditolak • Gunakan PIN Admin"
+              : "Sinyal GPS lemah • Gunakan PIN Admin";
+          }
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: isManualRefresh ? 0 : 30000,
+          timeout: 5000
+        }
+      );
+    }
+
+    function stopRealtimeGeoWatcher() {
+      if (geoWatchId !== null && "geolocation" in navigator) {
+        navigator.geolocation.clearWatch(geoWatchId);
+        geoWatchId = null;
       }
     }
 
@@ -550,6 +684,8 @@
         overlay.classList.remove("hidden");
         overlay.classList.add("flex");
       }
+
+      startRealtimeGeoWatcher(false);
     }
 
     function unlockKioskSessionSuccess(roleType = "PIKET") {
@@ -557,6 +693,7 @@
         sessionStorage.setItem(KIOSK_SESSION_KEY, roleType);
       } catch (e) {}
 
+      stopRealtimeGeoWatcher();
       isAuthenticated = true;
       currentPinBuffer = "";
 
@@ -605,7 +742,7 @@
 
       if (currentPinBuffer.length === 4) {
         const isAdminPin = currentPinBuffer === ADMIN_BYPASS_PIN;
-        const isPiketPinValid = currentPinBuffer === KIOSK_PIN_CODE;
+        const isPiketPinValid = currentPinBuffer === KIOSK_PIN_CODE && isGeoVerified;
 
         if (isAdminPin || isPiketPinValid) {
           playBeep(true);
@@ -623,7 +760,9 @@
             card.classList.add("animate-pin-shake");
           }
           if (errEl) {
-            errEl.textContent = "PIN 4 digit salah! Silakan ulangi.";
+            errEl.textContent = (currentPinBuffer === KIOSK_PIN_CODE && !isGeoVerified)
+              ? "PIN Piket hanya aktif di area sekolah! Gunakan PIN Admin."
+              : "PIN 4 digit salah! Silakan ulangi.";
             errEl.classList.remove("hidden");
           }
           setTimeout(() => {
