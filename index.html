@@ -32,215 +32,74 @@
     .new-live-row {
       animation: rowSlideIn 0.65s ease-out forwards;
     }
+    @keyframes pinShake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-8px); }
+      40%, 80% { transform: translateX(8px); }
+    }
+    .animate-pin-shake {
+      animation: pinShake 0.35s ease-in-out;
+    }
   </style>
 </head>
 <body class="bg-slate-950 text-white min-h-screen flex flex-col justify-between">
 
-  <!-- HALAMAN LOGIN (Tampil Pertama Sebelum Aplikasi Dibuka) -->
-  <div id="loginGate" class="fixed inset-0 z-[100] bg-slate-950 flex items-center justify-center p-4 overflow-y-auto">
-    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5 my-auto">
-      <div class="text-center space-y-2">
-        <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500 text-slate-950 flex items-center justify-center text-2xl font-extrabold shadow-lg shadow-emerald-500/20">
-          <i id="loginHeaderIcon" class="fa-solid fa-shield-halved"></i>
+  <!-- LAYAR KUNCI KEYPAD PIN 4 DIGIT LAYAR SENTUH -->
+  <div id="pinKeypadOverlay" class="hidden fixed inset-0 z-[100] bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4 select-none">
+    <div id="pinKeypadCard" class="w-full max-w-sm bg-slate-900 border-2 border-emerald-500/40 rounded-3xl p-6 text-center shadow-2xl space-y-5">
+      <div class="space-y-1.5">
+        <div id="pinIconBox" class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-2xl transition-colors">
+          <i id="pinLockIcon" class="fa-solid fa-shield-halved"></i>
         </div>
-        <div>
-          <h1 id="loginHeaderTitle" class="text-lg font-extrabold text-white tracking-tight">Login Scanner Presensi</h1>
-          <p id="loginHeaderSubtitle" class="text-xs text-emerald-400 font-semibold">SMP Pembangunan</p>
-        </div>
+        <span id="pinBadge" class="inline-block px-3 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-500/20 text-emerald-300">
+          KIOSK PIKET GERBANG
+        </span>
+        <h2 id="pinTitle" class="text-lg font-extrabold text-white">Masukkan PIN Scanner</h2>
+        <p id="pinSubtitle" class="text-xs text-slate-400">Ketuk 4 digit PIN petugas piket untuk membuka sesi scanner</p>
       </div>
 
-      <!-- Alert Error -->
-      <div id="loginErrorAlert" class="hidden bg-rose-500/15 border border-rose-500/40 rounded-2xl px-3.5 py-2.5 text-xs text-rose-200 flex items-center gap-2.5">
-        <i class="fa-solid fa-circle-exclamation text-rose-400 shrink-0"></i>
-        <span id="loginErrorText">Username atau password salah!</span>
+      <!-- Indikator 4 Titik PIN -->
+      <div id="pinDotsContainer" class="flex items-center justify-center gap-4 py-1">
+        <span id="pinDot0" class="w-4 h-4 rounded-full border-2 border-slate-600 bg-slate-800 transition-all duration-150"></span>
+        <span id="pinDot1" class="w-4 h-4 rounded-full border-2 border-slate-600 bg-slate-800 transition-all duration-150"></span>
+        <span id="pinDot2" class="w-4 h-4 rounded-full border-2 border-slate-600 bg-slate-800 transition-all duration-150"></span>
+        <span id="pinDot3" class="w-4 h-4 rounded-full border-2 border-slate-600 bg-slate-800 transition-all duration-150"></span>
       </div>
 
-      <!-- Alert Sukses -->
-      <div id="loginSuccessAlert" class="hidden bg-emerald-500/15 border border-emerald-500/40 rounded-2xl px-3.5 py-2.5 text-xs text-emerald-200 flex items-center gap-2.5">
-        <i class="fa-solid fa-circle-check text-emerald-400 shrink-0"></i>
-        <span id="loginSuccessText">Password berhasil diperbarui!</span>
-      </div>
+      <!-- Pesan Error / Status GPS -->
+      <p id="pinErrorMsg" class="hidden text-xs font-bold text-rose-400 bg-rose-500/15 border border-rose-500/30 rounded-xl py-2 px-3"></p>
 
-      <!-- FORM 1: LOGIN UTAMA -->
-      <form id="loginForm" onsubmit="handleLoginSubmit(event)" class="space-y-3.5">
-        <div class="space-y-1.5">
-          <label for="loginUsername" class="block text-xs font-bold text-slate-300">Username</label>
-          <div class="relative">
-            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 text-xs">
-              <i class="fa-solid fa-user"></i>
-            </span>
-            <input
-              type="text"
-              id="loginUsername"
-              autocomplete="username"
-              required
-              placeholder="Masukkan username..."
-              class="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30"
-            />
-          </div>
-        </div>
-
-        <div class="space-y-1.5">
-          <div class="flex items-center justify-between">
-            <label for="loginPassword" class="block text-xs font-bold text-slate-300">Password</label>
-            <button
-              type="button"
-              onclick="switchAuthView('FORGOT')"
-              class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 transition"
-            >
-              Lupa Password?
-            </button>
-          </div>
-          <div class="relative">
-            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 text-xs">
-              <i class="fa-solid fa-lock"></i>
-            </span>
-            <input
-              type="password"
-              id="loginPassword"
-              autocomplete="current-password"
-              required
-              placeholder="Masukkan password..."
-              class="w-full pl-9 pr-10 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30"
-            />
-            <button
-              type="button"
-              onclick="togglePasswordField('loginPassword', 'loginEyeIcon')"
-              class="absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-slate-200 text-xs"
-              title="Tampilkan / Sembunyikan Password"
-            >
-              <i id="loginEyeIcon" class="fa-solid fa-eye"></i>
-            </button>
-          </div>
-        </div>
-
-        <button
-          type="submit"
-          class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-600/20 transition flex items-center justify-center gap-2"
-        >
-          <i class="fa-solid fa-right-to-bracket"></i> Masuk ke Aplikasi Scanner
+      <!-- Tombol Keypad Angka 0-9 Layar Sentuh -->
+      <div id="pinGridButtons" class="grid grid-cols-3 gap-2.5 pt-1">
+        <button type="button" onclick="pressPinDigit('1')" class="h-14 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-emerald-600 text-white font-extrabold text-xl shadow transition">1</button>
+        <button type="button" onclick="pressPinDigit('2')" class="h-14 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-emerald-600 text-white font-extrabold text-xl shadow transition">2</button>
+        <button type="button" onclick="pressPinDigit('3')" class="h-14 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-emerald-600 text-white font-extrabold text-xl shadow transition">3</button>
+        <button type="button" onclick="pressPinDigit('4')" class="h-14 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-emerald-600 text-white font-extrabold text-xl shadow transition">4</button>
+        <button type="button" onclick="pressPinDigit('5')" class="h-14 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-emerald-600 text-white font-extrabold text-xl shadow transition">5</button>
+        <button type="button" onclick="pressPinDigit('6')" class="h-14 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-emerald-600 text-white font-extrabold text-xl shadow transition">6</button>
+        <button type="button" onclick="pressPinDigit('7')" class="h-14 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-emerald-600 text-white font-extrabold text-xl shadow transition">7</button>
+        <button type="button" onclick="pressPinDigit('8')" class="h-14 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-emerald-600 text-white font-extrabold text-xl shadow transition">8</button>
+        <button type="button" onclick="pressPinDigit('9')" class="h-14 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-emerald-600 text-white font-extrabold text-xl shadow transition">9</button>
+        <button type="button" onclick="clearPinEntry()" class="h-14 rounded-2xl bg-slate-800/60 hover:bg-rose-500/20 active:scale-95 text-rose-300 font-bold text-xs uppercase tracking-wider transition">
+          Reset
         </button>
-      </form>
+        <button type="button" onclick="pressPinDigit('0')" class="h-14 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-emerald-600 text-white font-extrabold text-xl shadow transition">0</button>
+        <button type="button" onclick="backspacePinDigit()" class="h-14 rounded-2xl bg-slate-800/60 hover:bg-slate-700 active:scale-95 text-slate-300 font-bold text-lg flex items-center justify-center transition" title="Hapus 1 digit">
+          <i class="fa-solid fa-delete-left"></i>
+        </button>
+      </div>
 
-      <!-- FORM 2: LUPA PASSWORD / RESET PASSWORD -->
-      <form id="forgotPasswordForm" onsubmit="handleForgotPasswordSubmit(event)" class="hidden space-y-3.5">
-        <div class="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3 text-[11px] text-amber-200 leading-relaxed">
-          <i class="fa-solid fa-key text-amber-400 mr-1"></i>
-          Masukkan <b>Username</b> dan <b>Kode Pemulihan Admin</b> sekolah untuk membuat password baru.
-        </div>
-
-        <div class="space-y-1.5">
-          <label for="resetUsername" class="block text-xs font-bold text-slate-300">Username Akun</label>
-          <div class="relative">
-            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 text-xs">
-              <i class="fa-solid fa-user"></i>
-            </span>
-            <input
-              type="text"
-              id="resetUsername"
-              required
-              placeholder="Contoh: administrator"
-              class="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-500/30"
-            />
-          </div>
-        </div>
-
-        <div class="space-y-1.5">
-          <label for="resetRecoveryKey" class="block text-xs font-bold text-slate-300">Kode Pemulihan Admin</label>
-          <div class="relative">
-            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 text-xs">
-              <i class="fa-solid fa-shield-halved"></i>
-            </span>
-            <input
-              type="password"
-              id="resetRecoveryKey"
-              required
-              placeholder="Masukkan kode pemulihan..."
-              class="w-full pl-9 pr-10 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-500/30"
-            />
-            <button
-              type="button"
-              onclick="togglePasswordField('resetRecoveryKey', 'recoveryEyeIcon')"
-              class="absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-slate-200 text-xs"
-            >
-              <i id="recoveryEyeIcon" class="fa-solid fa-eye"></i>
-            </button>
-          </div>
-        </div>
-
-        <div class="space-y-1.5">
-          <label for="resetNewPassword" class="block text-xs font-bold text-slate-300">Password Baru</label>
-          <div class="relative">
-            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 text-xs">
-              <i class="fa-solid fa-lock"></i>
-            </span>
-            <input
-              type="password"
-              id="resetNewPassword"
-              required
-              minlength="6"
-              placeholder="Minimal 6 karakter..."
-              class="w-full pl-9 pr-10 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30"
-            />
-            <button
-              type="button"
-              onclick="togglePasswordField('resetNewPassword', 'newPassEyeIcon')"
-              class="absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-slate-200 text-xs"
-            >
-              <i id="newPassEyeIcon" class="fa-solid fa-eye"></i>
-            </button>
-          </div>
-        </div>
-
-        <div class="space-y-1.5">
-          <label for="resetConfirmPassword" class="block text-xs font-bold text-slate-300">Konfirmasi Password Baru</label>
-          <div class="relative">
-            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 text-xs">
-              <i class="fa-solid fa-check-double"></i>
-            </span>
-            <input
-              type="password"
-              id="resetConfirmPassword"
-              required
-              minlength="6"
-              placeholder="Ulangi password baru..."
-              class="w-full pl-9 pr-10 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30"
-            />
-            <button
-              type="button"
-              onclick="togglePasswordField('resetConfirmPassword', 'confirmPassEyeIcon')"
-              class="absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-slate-200 text-xs"
-            >
-              <i id="confirmPassEyeIcon" class="fa-solid fa-eye"></i>
-            </button>
-          </div>
-        </div>
-
-        <div class="pt-1 space-y-2">
-          <button
-            type="submit"
-            class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-amber-500/20 transition flex items-center justify-center gap-2"
-          >
-            <i class="fa-solid fa-rotate"></i> Simpan Password Baru
-          </button>
-          <button
-            type="button"
-            onclick="switchAuthView('LOGIN')"
-            class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition flex items-center justify-center gap-1.5"
-          >
-            <i class="fa-solid fa-arrow-left"></i> Kembali ke Halaman Login
-          </button>
-        </div>
-      </form>
-
-      <p class="text-center text-[11px] text-slate-500">
-        Sistem Presensi Digital • SMP Pembangunan
-      </p>
+      <!-- Tombol Cek Ulang GPS (Muncul hanya jika di luar area sekolah) -->
+      <div id="pinRetryGeoBox" class="hidden pt-1">
+        <button type="button" onclick="verifyPinAndGeofence(true)" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center justify-center gap-2">
+          <i class="fa-solid fa-location-crosshairs"></i> Cek Ulang Lokasi GPS Sekolah
+        </button>
+      </div>
     </div>
   </div>
 
-  <!-- KONTEN APLIKASI UTAMA (Disembunyikan Sebelum Login Berhasil) -->
-  <div id="appContainer" class="hidden min-h-screen flex-col justify-between">
+  <!-- KONTEN APLIKASI UTAMA -->
+  <div id="appContainer" class="min-h-screen flex flex-col justify-between">
     <!-- Header -->
     <header class="bg-slate-900 border-b border-slate-800 px-4 py-3.5 sticky top-0 z-30">
       <div class="max-w-lg lg:max-w-6xl mx-auto flex items-center justify-between gap-2">
@@ -267,11 +126,8 @@
           <button type="button" onclick="toggleConfigModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5">
             <i class="fa-solid fa-link"></i> <span class="hidden sm:inline">URL GAS</span>
           </button>
-          <button type="button" onclick="toggleChangePassModal()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold" title="Ganti Password Login">
-            <i class="fa-solid fa-key"></i>
-          </button>
-          <button type="button" onclick="handleLogout()" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center gap-1.5" title="Kunci / Keluar Sesi">
-            <i class="fa-solid fa-right-from-bracket"></i> <span class="hidden sm:inline">Keluar</span>
+          <button type="button" onclick="lockKioskSession()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-amber-500/20 text-amber-300 text-xs font-bold" title="Kunci Layar Scanner">
+            <i class="fa-solid fa-lock"></i>
           </button>
         </div>
       </div>
@@ -599,37 +455,6 @@
     </div>
   </div>
 
-  <!-- Modal Ganti Password (Saat Sudah Login) -->
-  <div id="changePassModal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
-      <div class="flex justify-between items-center pb-2 border-b border-slate-800">
-        <h3 class="font-extrabold text-sm text-white"><i class="fa-solid fa-key text-amber-400 mr-1.5"></i> Ganti Password Login</h3>
-        <button type="button" onclick="toggleChangePassModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
-      </div>
-
-      <div id="changePassAlert" class="hidden rounded-xl px-3 py-2 text-xs"></div>
-
-      <form onsubmit="handleChangePasswordInApp(event)" class="space-y-3 text-xs">
-        <div class="space-y-1">
-          <label class="block font-bold text-slate-300">Password Lama</label>
-          <input type="password" id="oldPassInput" required placeholder="Masukkan password saat ini..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-amber-500" />
-        </div>
-        <div class="space-y-1">
-          <label class="block font-bold text-slate-300">Password Baru</label>
-          <input type="password" id="newPassInAppInput" required minlength="6" placeholder="Minimal 6 karakter..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-        </div>
-        <div class="space-y-1">
-          <label class="block font-bold text-slate-300">Ulangi Password Baru</label>
-          <input type="password" id="confirmPassInAppInput" required minlength="6" placeholder="Konfirmasi password baru..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-        </div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" onclick="toggleChangePassModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Batal</button>
-          <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">Update Password</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <!-- Modal Pilih, Tukar & Tetapkan Peran Scanner 1 / Scanner 2 -->
   <div id="serialPickerModal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl">
@@ -685,278 +510,121 @@
   </div>
 
   <script>
-    // Konfigurasi Login, Reset Password & Auto-Logout saat Browser Ditutup
-    const AUTH_USER = "administrator";
-    const DEFAULT_AUTH_PASS = "Smppb@1990";
-    const ADMIN_RECOVERY_KEY = "SMPPB-ADMIN-2026";
-    const AUTH_PASS_STORAGE_KEY = "smp_pembangunan_scanner_pass_v1";
-    const AUTH_SESSION_KEY = "smp_pembangunan_scanner_auth_v1";
-    const AUTH_HEARTBEAT_KEY = "smp_pembangunan_scanner_heartbeat_v1";
-    const SESSION_CLOSE_GRACE_MS = 6000; // Toleransi reload halaman (6 detik); tutup browser melebihi ini otomatis logout
+    // =========================================================================
+    // PENGAMAN KEYPAD PIN 4 DIGIT SEKALI SESI + GEOFENCING AREA SEKOLAH
+    // =========================================================================
+    const KIOSK_PIN_CODE = "2026"; // Ubah 4 digit PIN piket sesuai kebutuhan sekolah
+    const KIOSK_BACKEND_TOKEN = "SMPPB-GERBANG-2026"; // Token internal yang dikirim ke kolom kiosk_key Supabase
+    const KIOSK_SESSION_KEY = "smp_pembangunan_pin_unlocked_v1";
+
+    // Koordinat Pusat SMP Pembangunan Cibadak (Sesuaikan dengan titik gerbang sekolah Anda)
+    const SCHOOL_LAT = -6.889800;
+    const SCHOOL_LNG = 106.782500;
+    const MAX_RADIUS_METERS = 150;
+    const ENFORCE_GEOFENCE = true; // Ubah ke false jika perangkat PC/Laptop gerbang tidak memiliki modul GPS
 
     let isAuthenticated = false;
     let isAppBootstrapped = false;
-    let sessionHeartbeatTimer = null;
+    let currentPinBuffer = "";
+    let isGeoVerified = false;
 
-    function startSessionHeartbeat() {
-      stopSessionHeartbeat();
+    function getActiveKioskBackendToken() {
       try {
-        localStorage.setItem(AUTH_HEARTBEAT_KEY, String(Date.now()));
-      } catch (e) {}
-      sessionHeartbeatTimer = setInterval(() => {
-        if (!isAuthenticated) return;
-        try {
-          localStorage.setItem(AUTH_HEARTBEAT_KEY, String(Date.now()));
-        } catch (e) {}
-      }, 2000);
-    }
-
-    function stopSessionHeartbeat() {
-      if (sessionHeartbeatTimer) {
-        clearInterval(sessionHeartbeatTimer);
-        sessionHeartbeatTimer = null;
+        return sessionStorage.getItem(KIOSK_SESSION_KEY) === "UNLOCKED"
+          ? KIOSK_BACKEND_TOKEN
+          : "";
+      } catch (e) {
+        return isAuthenticated ? KIOSK_BACKEND_TOKEN : "";
       }
     }
 
-    function clearAuthSessionStorage() {
-      stopSessionHeartbeat();
-      try {
-        sessionStorage.removeItem(AUTH_SESSION_KEY);
-      } catch (e) {}
-      try {
-        localStorage.removeItem(AUTH_HEARTBEAT_KEY);
-      } catch (e) {}
+    function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371e3;
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return R * c;
     }
 
-    // Otomatis hapus sesi login saat tab/browser HP atau komputer ditutup
-    window.addEventListener("pagehide", function () {
-      if (isAuthenticated) {
-        clearAuthSessionStorage();
-      }
-    });
-
-    window.addEventListener("beforeunload", function () {
-      if (isAuthenticated) {
-        clearAuthSessionStorage();
-      }
-    });
-
-    // Jika halaman dipulihkan dari bfcache (misal tombol Back atau membuka ulang browser di HP)
-    window.addEventListener("pageshow", function (event) {
-      if (event.persisted) {
-        handleLogout();
-      }
-    });
-
-    function getActiveAuthPassword() {
-      try {
-        const saved = localStorage.getItem(AUTH_PASS_STORAGE_KEY);
-        if (saved && saved.length >= 6) return saved;
-      } catch (e) {}
-      return DEFAULT_AUTH_PASS;
-    }
-
-    function setActiveAuthPassword(newPass) {
-      try {
-        localStorage.setItem(AUTH_PASS_STORAGE_KEY, newPass);
-      } catch (e) {}
-    }
-
-    function togglePasswordField(inputId, iconId) {
-      const inp = document.getElementById(inputId);
-      const icon = document.getElementById(iconId);
-      if (!inp || !icon) return;
-      if (inp.type === "password") {
-        inp.type = "text";
-        icon.className = "fa-solid fa-eye-slash";
-      } else {
-        inp.type = "password";
-        icon.className = "fa-solid fa-eye";
-      }
-    }
-
-    function hideAuthAlerts() {
-      const errAlert = document.getElementById("loginErrorAlert");
-      const okAlert = document.getElementById("loginSuccessAlert");
-      if (errAlert) errAlert.classList.add("hidden");
-      if (okAlert) okAlert.classList.add("hidden");
-    }
-
-    function showAuthError(msg) {
-      hideAuthAlerts();
-      const errAlert = document.getElementById("loginErrorAlert");
-      const errText = document.getElementById("loginErrorText");
-      if (errText) errText.textContent = msg;
-      if (errAlert) errAlert.classList.remove("hidden");
-    }
-
-    function showAuthSuccess(msg) {
-      hideAuthAlerts();
-      const okAlert = document.getElementById("loginSuccessAlert");
-      const okText = document.getElementById("loginSuccessText");
-      if (okText) okText.textContent = msg;
-      if (okAlert) okAlert.classList.remove("hidden");
-    }
-
-    function switchAuthView(view) {
-      hideAuthAlerts();
-      const loginForm = document.getElementById("loginForm");
-      const forgotForm = document.getElementById("forgotPasswordForm");
-      const titleEl = document.getElementById("loginHeaderTitle");
-      const subEl = document.getElementById("loginHeaderSubtitle");
-      const iconEl = document.getElementById("loginHeaderIcon");
-
-      if (view === "FORGOT") {
-        if (loginForm) loginForm.classList.add("hidden");
-        if (forgotForm) forgotForm.classList.remove("hidden");
-        if (titleEl) titleEl.textContent = "Reset Password Admin";
-        if (subEl) subEl.textContent = "Pemulihan Akses Scanner • SMP Pembangunan";
-        if (iconEl) iconEl.className = "fa-solid fa-key";
-        const currentUserVal = (document.getElementById("loginUsername")?.value || "").trim();
-        const resetUserInp = document.getElementById("resetUsername");
-        if (resetUserInp) {
-          resetUserInp.value = currentUserVal || AUTH_USER;
-          document.getElementById("resetRecoveryKey")?.focus();
-        }
-      } else {
-        if (forgotForm) forgotForm.classList.add("hidden");
-        if (loginForm) loginForm.classList.remove("hidden");
-        if (titleEl) titleEl.textContent = "Login Scanner Absensi";
-        if (subEl) subEl.textContent = "SMP Pembangunan • Akses Terbatas Petugas";
-        if (iconEl) iconEl.className = "fa-solid fa-shield-halved";
-        document.getElementById("loginPassword")?.focus();
-      }
-    }
-
-    function handleLoginSubmit(e) {
-      if (e) e.preventDefault();
-      hideAuthAlerts();
-      const userInp = document.getElementById("loginUsername");
-      const passInp = document.getElementById("loginPassword");
-
-      const uVal = (userInp ? userInp.value : "").trim();
-      const pVal = passInp ? passInp.value : "";
-
-      if (uVal === AUTH_USER && pVal === getActiveAuthPassword()) {
-        isAuthenticated = true;
-        try {
-          sessionStorage.setItem(AUTH_SESSION_KEY, "1");
-        } catch (err) {}
-        startSessionHeartbeat();
-        unlockAppInterface();
-      } else {
-        showAuthError("Username atau password tidak sesuai!");
-        if (passInp) {
-          passInp.value = "";
-          passInp.focus();
+    function updatePinDotsUI(isError = false) {
+      for (let i = 0; i < 4; i++) {
+        const dot = document.getElementById(`pinDot${i}`);
+        if (!dot) continue;
+        if (isError) {
+          dot.className = "w-4 h-4 rounded-full border-2 border-rose-400 bg-rose-500 scale-110 transition-all duration-150";
+        } else if (i < currentPinBuffer.length) {
+          dot.className = "w-4 h-4 rounded-full border-2 border-emerald-400 bg-emerald-400 scale-110 shadow-[0_0_10px_#10b981] transition-all duration-150";
+        } else {
+          dot.className = "w-4 h-4 rounded-full border-2 border-slate-600 bg-slate-800 transition-all duration-150";
         }
       }
     }
 
-    function handleForgotPasswordSubmit(e) {
-      if (e) e.preventDefault();
-      const uVal = (document.getElementById("resetUsername")?.value || "").trim();
-      const keyVal = (document.getElementById("resetRecoveryKey")?.value || "").trim();
-      const newPass = document.getElementById("resetNewPassword")?.value || "";
-      const confirmPass = document.getElementById("resetConfirmPassword")?.value || "";
+    function showPinOverlay(mode = "PIN_REQUIRED", customMsg = "") {
+      isAuthenticated = false;
+      stopCamera();
+      currentPinBuffer = "";
+      updatePinDotsUI(false);
 
-      if (uVal !== AUTH_USER) {
-        showAuthError("Username tidak ditemukan!");
-        return;
-      }
+      const overlay = document.getElementById("pinKeypadOverlay");
+      const iconBox = document.getElementById("pinIconBox");
+      const icon = document.getElementById("pinLockIcon");
+      const badge = document.getElementById("pinBadge");
+      const title = document.getElementById("pinTitle");
+      const subtitle = document.getElementById("pinSubtitle");
+      const errEl = document.getElementById("pinErrorMsg");
+      const gridBtns = document.getElementById("pinGridButtons");
+      const dotsBox = document.getElementById("pinDotsContainer");
+      const retryGeoBox = document.getElementById("pinRetryGeoBox");
 
-      if (keyVal !== ADMIN_RECOVERY_KEY) {
-        showAuthError("Kode Pemulihan Admin tidak valid!");
-        return;
-      }
+      if (!overlay) return;
+      overlay.classList.remove("hidden");
+      overlay.classList.add("flex");
 
-      if (newPass.length < 6) {
-        showAuthError("Password baru minimal 6 karakter!");
-        return;
-      }
-
-      if (newPass !== confirmPass) {
-        showAuthError("Konfirmasi password baru tidak cocok!");
-        return;
-      }
-
-      setActiveAuthPassword(newPass);
-
-      document.getElementById("resetRecoveryKey").value = "";
-      document.getElementById("resetNewPassword").value = "";
-      document.getElementById("resetConfirmPassword").value = "";
-      document.getElementById("loginUsername").value = AUTH_USER;
-      document.getElementById("loginPassword").value = "";
-
-      switchAuthView("LOGIN");
-      showAuthSuccess("Password berhasil diperbarui! Silakan login dengan password baru.");
-    }
-
-    function toggleChangePassModal() {
-      const modal = document.getElementById("changePassModal");
-      const alertBox = document.getElementById("changePassAlert");
-      if (!modal) return;
-
-      modal.classList.toggle("hidden");
-      modal.classList.toggle("flex");
-
-      if (!modal.classList.contains("hidden")) {
-        if (alertBox) alertBox.classList.add("hidden");
-        document.getElementById("oldPassInput").value = "";
-        document.getElementById("newPassInAppInput").value = "";
-        document.getElementById("confirmPassInAppInput").value = "";
-        document.getElementById("oldPassInput").focus();
+      if (mode === "OUT_OF_RANGE") {
+        iconBox.className = "w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center text-2xl";
+        icon.className = "fa-solid fa-location-dot";
+        badge.className = "inline-block px-3 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300";
+        badge.textContent = "DI LUAR AREA SEKOLAH";
+        title.textContent = "Lokasi Tidak Diizinkan";
+        subtitle.textContent = "Perangkat terdeteksi di luar area SMP Pembangunan";
+        errEl.innerHTML = customMsg || `Pastikan perangkat berada dalam radius <b>${MAX_RADIUS_METERS} meter</b> dari area sekolah.`;
+        errEl.classList.remove("hidden");
+        gridBtns.classList.add("hidden");
+        dotsBox.classList.add("hidden");
+        retryGeoBox.classList.remove("hidden");
       } else {
-        keepScannerInputFocused();
+        iconBox.className = "w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-2xl";
+        icon.className = "fa-solid fa-shield-halved";
+        badge.className = "inline-block px-3 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-500/20 text-emerald-300";
+        badge.textContent = "KIOSK PIKET GERBANG";
+        title.textContent = "Masukkan PIN Scanner";
+        subtitle.textContent = "Ketuk 4 digit PIN petugas piket untuk membuka sesi scanner";
+        errEl.classList.add("hidden");
+        gridBtns.classList.remove("hidden");
+        dotsBox.classList.remove("hidden");
+        retryGeoBox.classList.add("hidden");
       }
     }
 
-    function handleChangePasswordInApp(e) {
-      if (e) e.preventDefault();
-      const alertBox = document.getElementById("changePassAlert");
-      const oldPass = document.getElementById("oldPassInput").value;
-      const newPass = document.getElementById("newPassInAppInput").value;
-      const confirmPass = document.getElementById("confirmPassInAppInput").value;
+    function unlockKioskSessionSuccess() {
+      try {
+        sessionStorage.setItem(KIOSK_SESSION_KEY, "UNLOCKED");
+      } catch (e) {}
 
-      function showModalMsg(isOk, text) {
-        if (!alertBox) return;
-        alertBox.className = isOk
-          ? "rounded-xl px-3 py-2 text-xs bg-emerald-500/15 border border-emerald-500/40 text-emerald-200"
-          : "rounded-xl px-3 py-2 text-xs bg-rose-500/15 border border-rose-500/40 text-rose-200";
-        alertBox.textContent = text;
-        alertBox.classList.remove("hidden");
+      isAuthenticated = true;
+      currentPinBuffer = "";
+      const overlay = document.getElementById("pinKeypadOverlay");
+      if (overlay) {
+        overlay.classList.add("hidden");
+        overlay.classList.remove("flex");
       }
 
-      if (oldPass !== getActiveAuthPassword()) {
-        showModalMsg(false, "Password lama tidak sesuai!");
-        return;
-      }
-      if (newPass.length < 6) {
-        showModalMsg(false, "Password baru minimal 6 karakter!");
-        return;
-      }
-      if (newPass !== confirmPass) {
-        showModalMsg(false, "Konfirmasi password baru tidak cocok!");
-        return;
-      }
-
-      setActiveAuthPassword(newPass);
-      showModalMsg(true, "Password berhasil diganti!");
-      setTimeout(() => {
-        toggleChangePassModal();
-        showResult("success", "PASSWORD DIPERBARUI", "Password Login Berhasil Diganti", "Gunakan password baru untuk sesi login berikutnya.");
-      }, 900);
-    }
-
-    function unlockAppInterface() {
-      const gate = document.getElementById("loginGate");
-      const app = document.getElementById("appContainer");
-      if (gate) gate.classList.add("hidden");
-      if (app) {
-        app.classList.remove("hidden");
-        app.classList.add("flex");
-      }
-      startSessionHeartbeat();
       if (!isAppBootstrapped) {
         isAppBootstrapped = true;
         bootstrapScannerApp();
@@ -965,23 +633,135 @@
       }
     }
 
-    function handleLogout() {
-      isAuthenticated = false;
-      clearAuthSessionStorage();
-      stopCamera();
-      const gate = document.getElementById("loginGate");
-      const app = document.getElementById("appContainer");
-      const userInp = document.getElementById("loginUsername");
-      const passInp = document.getElementById("loginPassword");
-      if (app) {
-        app.classList.add("hidden");
-        app.classList.remove("flex");
-      }
-      if (gate) gate.classList.remove("hidden");
-      switchAuthView("LOGIN");
-      if (passInp) passInp.value = "";
-      if (userInp) userInp.focus();
+    function lockKioskSession() {
+      try {
+        sessionStorage.removeItem(KIOSK_SESSION_KEY);
+      } catch (e) {}
+      showPinOverlay("PIN_REQUIRED");
     }
+
+    function pressPinDigit(digit) {
+      if (!isGeoVerified) return;
+      if (currentPinBuffer.length >= 4) return;
+
+      unlockScannerAudio();
+      const errEl = document.getElementById("pinErrorMsg");
+      if (errEl) errEl.classList.add("hidden");
+
+      currentPinBuffer += String(digit);
+      updatePinDotsUI(false);
+
+      if (currentPinBuffer.length === 4) {
+        if (currentPinBuffer === KIOSK_PIN_CODE) {
+          playBeep(true);
+          setTimeout(() => {
+            unlockKioskSessionSuccess();
+          }, 120);
+        } else {
+          playBeep(false);
+          updatePinDotsUI(true);
+          const card = document.getElementById("pinKeypadCard");
+          if (card) {
+            card.classList.remove("animate-pin-shake");
+            void card.offsetWidth;
+            card.classList.add("animate-pin-shake");
+          }
+          if (errEl) {
+            errEl.textContent = "PIN 4 digit salah! Silakan ulangi.";
+            errEl.classList.remove("hidden");
+          }
+          setTimeout(() => {
+            currentPinBuffer = "";
+            updatePinDotsUI(false);
+          }, 420);
+        }
+      }
+    }
+
+    function backspacePinDigit() {
+      if (currentPinBuffer.length === 0) return;
+      currentPinBuffer = currentPinBuffer.slice(0, -1);
+      updatePinDotsUI(false);
+    }
+
+    function clearPinEntry() {
+      currentPinBuffer = "";
+      updatePinDotsUI(false);
+      const errEl = document.getElementById("pinErrorMsg");
+      if (errEl) errEl.classList.add("hidden");
+    }
+
+    function verifyPinAndGeofence(forceGeoCheck = false) {
+      const proceedAfterGeo = () => {
+        isGeoVerified = true;
+        let alreadyUnlocked = false;
+        try {
+          alreadyUnlocked = sessionStorage.getItem(KIOSK_SESSION_KEY) === "UNLOCKED";
+        } catch (e) {}
+
+        if (alreadyUnlocked) {
+          unlockKioskSessionSuccess();
+        } else {
+          showPinOverlay("PIN_REQUIRED");
+        }
+      };
+
+      if (!ENFORCE_GEOFENCE || !("geolocation" in navigator)) {
+        proceedAfterGeo();
+        return;
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const dist = Math.round(
+            calculateDistanceMeters(
+              pos.coords.latitude,
+              pos.coords.longitude,
+              SCHOOL_LAT,
+              SCHOOL_LNG
+            )
+          );
+          if (dist <= MAX_RADIUS_METERS) {
+            proceedAfterGeo();
+          } else {
+            isGeoVerified = false;
+            showPinOverlay(
+              "OUT_OF_RANGE",
+              `Jarak perangkat Anda sekitar <b>${dist} meter</b> dari sekolah (batas maksimal <b>${MAX_RADIUS_METERS} m</b>).`
+            );
+          }
+        },
+        (geoErr) => {
+          // Jika desktop/PC gerbang tidak memiliki modul GPS (POSITION_UNAVAILABLE), lanjutkan ke layar PIN
+          if (geoErr && geoErr.code === 2) {
+            proceedAfterGeo();
+          } else {
+            isGeoVerified = false;
+            showPinOverlay(
+              "OUT_OF_RANGE",
+              "Izin lokasi (GPS) ditolak browser. Aktifkan izin lokasi pada browser perangkat piket lalu klik tombol di bawah."
+            );
+          }
+        },
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: forceGeoCheck ? 0 : 60000 }
+      );
+    }
+
+    // Dukungan ketik angka 0-9 langsung dari keyboard saat layar kunci PIN aktif
+    window.addEventListener("keydown", function(e) {
+      const overlay = document.getElementById("pinKeypadOverlay");
+      if (!overlay || overlay.classList.contains("hidden")) return;
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        pressPinDigit(e.key);
+      } else if (e.key === "Backspace") {
+        e.preventDefault();
+        backspacePinDigit();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        clearPinEntry();
+      }
+    });
 
     const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
     const SUPABASE_API_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
@@ -2022,12 +1802,12 @@
       if (!isAuthenticated || !navigator.onLine) return;
       try {
         let res = await sb
-          .from("users")
+          .from("users_public")
           .select("id_user, nama, kelas_jabatan, role");
 
         if (res.error) {
           res = await sb
-            .from("users")
+            .from("users_public")
             .select("id_user, nama, kelas_jabatan");
         }
 
@@ -2193,7 +1973,7 @@
     function keepScannerInputFocused() {
       if (!isAuthenticated) return;
       if (deviceMode !== "MULTI_SCANNER") return;
-      if (isModalOpen("configModal") || isModalOpen("serialPickerModal") || isModalOpen("changePassModal")) return;
+      if (isModalOpen("configModal") || isModalOpen("serialPickerModal")) return;
       const multiInp = document.getElementById("multiScannerInput");
       if (!multiInp) return;
       if (document.activeElement !== multiInp) {
@@ -2343,7 +2123,7 @@
       document.addEventListener("click", function(e) {
         if (!isAuthenticated) return;
         if (deviceMode !== "MULTI_SCANNER") return;
-        if (isModalOpen("configModal") || isModalOpen("serialPickerModal") || isModalOpen("changePassModal")) return;
+        if (isModalOpen("configModal") || isModalOpen("serialPickerModal")) return;
         const tag = e.target ? e.target.tagName.toLowerCase() : "";
         if (tag !== "input" && tag !== "select" && tag !== "textarea" && tag !== "button") {
           keepScannerInputFocused();
@@ -2353,7 +2133,7 @@
       if (multiInput) {
         multiInput.addEventListener("blur", function() {
           if (!isAuthenticated) return;
-          if (deviceMode === "MULTI_SCANNER" && !isModalOpen("configModal") && !isModalOpen("serialPickerModal") && !isModalOpen("changePassModal")) {
+          if (deviceMode === "MULTI_SCANNER" && !isModalOpen("configModal") && !isModalOpen("serialPickerModal")) {
             setTimeout(keepScannerInputFocused, 40);
           }
         });
@@ -2414,7 +2194,7 @@
       window.addEventListener("keydown", function(e) {
         if (!isAuthenticated) return;
         if (deviceMode !== "MULTI_SCANNER") return;
-        if (isModalOpen("configModal") || isModalOpen("serialPickerModal") || isModalOpen("changePassModal")) return;
+        if (isModalOpen("configModal") || isModalOpen("serialPickerModal")) return;
         if (e.ctrlKey || e.altKey || e.metaKey) return;
 
         const activeEl = document.activeElement;
@@ -2526,22 +2306,7 @@
     });
 
     document.addEventListener("DOMContentLoaded", () => {
-      try {
-        const hasSessionFlag = sessionStorage.getItem(AUTH_SESSION_KEY) === "1";
-        const lastHeartbeat = Number(localStorage.getItem(AUTH_HEARTBEAT_KEY) || "0");
-        const isFreshReload = hasSessionFlag && lastHeartbeat > 0 && (Date.now() - lastHeartbeat) <= SESSION_CLOSE_GRACE_MS;
-
-        if (isFreshReload) {
-          isAuthenticated = true;
-          unlockAppInterface();
-          return;
-        }
-      } catch (err) {}
-
-      // Jika browser sebelumnya ditutup, bersihkan sesi & tampilkan halaman login
-      clearAuthSessionStorage();
-      const userInp = document.getElementById("loginUsername");
-      if (userInp) userInp.focus();
+      verifyPinAndGeofence(false);
     });
 
     function bootstrapScannerApp() {
@@ -3376,7 +3141,8 @@
               const insertPayload = {
                 id_user: job.code,
                 mode: job.mode,
-                metode: `${baseMetode}${offlineTag}`
+                metode: `${baseMetode}${offlineTag}`,
+                kiosk_key: getActiveKioskBackendToken()
               };
 
               if (job.alasan) {
@@ -3398,14 +3164,14 @@
               let effectiveProfile = getCachedUserProfile(job.code);
               if (!effectiveProfile) {
                 let userRes = await sb
-                  .from("users")
+                  .from("users_public")
                   .select("nama, kelas_jabatan, role")
                   .eq("id_user", job.code)
                   .maybeSingle();
 
                 if (userRes.error) {
                   userRes = await sb
-                    .from("users")
+                    .from("users_public")
                     .select("nama, kelas_jabatan")
                     .eq("id_user", job.code)
                     .maybeSingle();
@@ -3878,7 +3644,6 @@
 
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && isAuthenticated) {
-        startSessionHeartbeat();
         if (syncQueue.length > 0) processSyncQueue();
         fetchLiveAttendanceFeed(false);
         keepScannerInputFocused();
@@ -3887,7 +3652,6 @@
 
     window.addEventListener("focus", () => {
       if (!isAuthenticated) return;
-      startSessionHeartbeat();
       if (syncQueue.length > 0) processSyncQueue();
       fetchLiveAttendanceFeed(false);
       keepScannerInputFocused();
