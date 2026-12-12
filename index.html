@@ -237,7 +237,6 @@
 
               <!-- Panel Status Terpisah Scanner 1 & Scanner 2 -->
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <!-- Kartu Scanner 1 -->
                 <div id="scannerCard1" class="bg-slate-950/90 border border-slate-800 rounded-2xl p-3 space-y-2 transition-all">
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
@@ -258,7 +257,6 @@
                   </div>
                 </div>
 
-                <!-- Kartu Scanner 2 -->
                 <div id="scannerCard2" class="bg-slate-950/90 border border-slate-800 rounded-2xl p-3 space-y-2 transition-all">
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
@@ -309,12 +307,10 @@
                 </div>
               </div>
 
-              <!-- Kontainer Video -->
               <div class="relative rounded-2xl overflow-hidden bg-black h-[280px] sm:h-[340px] flex items-center justify-center">
                 <video id="videoPreview" playsinline autoplay muted class="hidden"></video>
                 <canvas id="scanCanvas" class="hidden"></canvas>
 
-                <!-- Bingkai Target Scan Lebih Luas (82%) -->
                 <div id="scanTargetBox" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center">
                   <div id="targetFrame" class="w-64 h-64 sm:w-72 sm:h-72 border-2 border-emerald-400/85 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.35)]">
                     <div id="laserLine" class="scan-laser"></div>
@@ -338,7 +334,6 @@
                 </button>
               </div>
 
-              <!-- Input Manual NIS/NIP saat Mode Kamera -->
               <div class="pt-2.5 border-t border-slate-800 space-y-1.5">
                 <span class="text-[11px] text-slate-400 block"><i class="fa-solid fa-keyboard text-emerald-400 mr-1"></i>Input Manual NIS / NIP</span>
                 <form onsubmit="handleManualInput(event)" class="flex gap-2">
@@ -353,7 +348,6 @@
 
         <!-- Kolom Kanan -->
         <div class="lg:col-span-5 space-y-3.5">
-          <!-- Kartu Status Scan Terakhir -->
           <div id="resultCard" class="bg-slate-900 rounded-2xl border border-slate-800 p-3.5 transition-all">
             <div class="flex items-center gap-3">
               <div id="resultIcon" class="w-11 h-11 rounded-xl bg-slate-800 text-slate-400 flex items-center justify-center text-lg shrink-0">
@@ -367,7 +361,6 @@
             </div>
           </div>
 
-          <!-- Live Feed Kehadiran Hari Ini -->
           <div class="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
             <div class="px-4 py-2.5 border-b border-slate-800 space-y-2">
               <div class="flex flex-wrap justify-between items-center gap-2">
@@ -389,7 +382,6 @@
                 </div>
               </div>
 
-              <!-- Filter Slot Scanner 1 / Scanner 2 -->
               <div class="flex items-center justify-between gap-2 pt-0.5">
                 <div class="inline-flex items-center gap-1 bg-slate-950/90 p-1 rounded-xl border border-slate-800 text-[10px] font-extrabold">
                   <button type="button" id="filterSlotAll" onclick="setHistorySlotFilter('ALL')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white transition">
@@ -417,7 +409,7 @@
     </main>
   </div>
 
-  <!-- Pop-up Notifikasi: 2 Slot Kiri/Kanan (2 Scanner) & Kartu Tunggal Tengah (Kamera HD) -->
+  <!-- Pop-up Notifikasi -->
   <div id="notifOverlay" onclick="handleNotifOverlayClick(event)" class="fixed inset-0 bg-slate-950/70 z-50 hidden items-center justify-center p-4 cursor-pointer transition-opacity duration-75">
     <div id="notifDualGrid" class="max-w-2xl w-full grid grid-cols-1 sm:grid-cols-2 gap-3.5 pointer-events-none">
       <div id="notifSlot1" onclick="event.stopPropagation(); hideNotifSlot(1)" class="pointer-events-auto hidden bg-slate-900 border-2 border-emerald-500 rounded-3xl w-full p-5 text-center shadow-2xl space-y-2 transform transition-all duration-75 scale-100">
@@ -518,18 +510,12 @@
   </div>
 
   <script>
-    // =========================================================================
-    // REGISTRASI SERVICE WORKER AGAR APLIKASI DAPAT DIMUAT SAAT OFFLINE TOTAL
-    // =========================================================================
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("./sw.js").catch(() => {});
       });
     }
 
-    // =========================================================================
-    // PENGAMAN KEYPAD PIN 4 DIGIT + BYPASS ADMIN + INDIKATOR JARAK GPS REAL-TIME
-    // =========================================================================
     const KIOSK_PIN_CODE = "0790";
     const ADMIN_BYPASS_PIN = "9999";
     const KIOSK_BACKEND_TOKEN = "SMPPB-GERBANG-2026";
@@ -657,8 +643,8 @@
         },
         {
           enableHighAccuracy: true,
-          maximumAge: isManualRefresh ? 0 : 3000,
-          timeout: 10000
+          maximumAge: isManualRefresh ? 0 : 30000,
+          timeout: 5000
         }
       );
     }
@@ -1905,6 +1891,7 @@
       const txt = document.getElementById("networkStatusText");
       const banner = document.getElementById("offlineBanner");
       const pendingBadge = document.getElementById("offlinePendingCount");
+      const updEl = document.getElementById("liveLastUpdate");
 
       if (pill && dot && txt) {
         if (online) {
@@ -1923,6 +1910,10 @@
         if (pendingBadge) {
           pendingBadge.textContent = `${syncQueue.length} antrean`;
         }
+      }
+
+      if (!online && updEl && updEl.textContent === "Menghubungkan...") {
+        updEl.textContent = "Offline • Cache Lokal";
       }
     }
 
@@ -2389,9 +2380,14 @@
       updateRetryGasButtonUI();
       updateSerialConnectionUI();
 
-      fetchTodayScheduleFromGas();
-      setInterval(fetchTodayScheduleFromGas, 180000);
-      syncUsersDirectoryFromSupabase();
+      if (navigator.onLine) {
+        fetchTodayScheduleFromGas();
+        syncUsersDirectoryFromSupabase();
+      }
+      setInterval(() => {
+        if (navigator.onLine) fetchTodayScheduleFromGas();
+      }, 180000);
+
       setDeviceMode("MULTI_SCANNER", false);
 
       if (syncQueue.length > 0) {
@@ -2410,13 +2406,17 @@
             job.scannerSlot || 1
           );
         });
-        processSyncQueue();
+        if (navigator.onLine) {
+          processSyncQueue();
+        }
       }
 
       setupHardwareScannerListener();
       evaluateAutoScanMode();
       setInterval(evaluateAutoScanMode, 10000);
-      subscribeScanLogsRealtime();
+      if (navigator.onLine) {
+        subscribeScanLogsRealtime();
+      }
       startLiveFeedPolling();
     }
 
@@ -2443,9 +2443,11 @@
       localStorage.setItem(GAS_URL_KEY, val);
       updateUrlAlertVisibility();
       toggleConfigModal();
-      fetchTodayScheduleFromGas();
-      processSyncQueue();
-      fetchLiveAttendanceFeed(true);
+      if (navigator.onLine) {
+        fetchTodayScheduleFromGas();
+        processSyncQueue();
+        fetchLiveAttendanceFeed(true);
+      }
     }
 
     function timeToMinutes(hhmm) {
@@ -3356,9 +3358,10 @@
     }
 
     function scheduleOfflineRetry() {
+      if (!navigator.onLine) return;
       if (offlineRetryTimer) clearTimeout(offlineRetryTimer);
       offlineRetryTimer = setTimeout(() => {
-        if (syncQueue.length > 0) {
+        if (syncQueue.length > 0 && navigator.onLine) {
           processSyncQueue();
         }
       }, 4000);
@@ -3677,13 +3680,14 @@
     }
 
     function subscribeScanLogsRealtime() {
+      if (!navigator.onLine) return;
       try {
         sb.channel("live-scan-logs-today")
           .on(
             "postgres_changes",
             { event: "*", schema: "public", table: "scan_logs" },
             () => {
-              if (isAuthenticated) fetchLiveAttendanceFeed(false);
+              if (isAuthenticated && navigator.onLine) fetchLiveAttendanceFeed(false);
             }
           )
           .subscribe();
@@ -3694,8 +3698,10 @@
       if (livePollTimer) clearTimeout(livePollTimer);
 
       const runLoop = async () => {
-        if (isAuthenticated) {
+        if (isAuthenticated && navigator.onLine) {
           await fetchLiveAttendanceFeed(false);
+        } else {
+          updateNetworkUI();
         }
         livePollTimer = setTimeout(runLoop, LIVE_POLL_INTERVAL_MS);
       };
@@ -3705,21 +3711,40 @@
 
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && isAuthenticated) {
-        if (syncQueue.length > 0) processSyncQueue();
-        fetchLiveAttendanceFeed(false);
+        if (navigator.onLine) {
+          if (syncQueue.length > 0) processSyncQueue();
+          fetchLiveAttendanceFeed(false);
+        } else {
+          updateNetworkUI();
+        }
         keepScannerInputFocused();
       }
     });
 
     window.addEventListener("focus", () => {
       if (!isAuthenticated) return;
-      if (syncQueue.length > 0) processSyncQueue();
-      fetchLiveAttendanceFeed(false);
+      if (navigator.onLine) {
+        if (syncQueue.length > 0) processSyncQueue();
+        fetchLiveAttendanceFeed(false);
+      } else {
+        updateNetworkUI();
+      }
       keepScannerInputFocused();
     });
 
     async function fetchLiveAttendanceFeed(isManual = false) {
       if (!isAuthenticated) return;
+      const updEl = document.getElementById("liveLastUpdate");
+      const dot = document.getElementById("liveDot");
+
+      if (!navigator.onLine) {
+        updateNetworkUI();
+        if (updEl) updEl.textContent = "Offline • Cache Lokal";
+        if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400";
+        renderHistoryList();
+        return;
+      }
+
       if (isFetchingLiveFeed && !isManual && (Date.now() - fetchStartedAt) < 4000) {
         return;
       }
@@ -3727,8 +3752,6 @@
       isFetchingLiveFeed = true;
       fetchStartedAt = Date.now();
       const icon = document.getElementById("liveRefreshIcon");
-      const updEl = document.getElementById("liveLastUpdate");
-      const dot = document.getElementById("liveDot");
       if (icon && isManual) icon.classList.add("fa-spin");
 
       try {
@@ -3891,9 +3914,11 @@
       document.getElementById("scanCounterBadge").textContent = `${visibleLogs.length} log`;
 
       if (visibleLogs.length === 0) {
-        const emptyMsg = historySlotFilter === "ALL"
-          ? "Belum ada data kehadiran hari ini di Supabase."
-          : `Belum ada log kehadiran untuk Scanner ${historySlotFilter} hari ini.`;
+        const emptyMsg = !navigator.onLine
+          ? "Mode offline aktif: belum ada log tersimpan lokal hari ini."
+          : (historySlotFilter === "ALL"
+              ? "Belum ada data kehadiran hari ini di Supabase."
+              : `Belum ada log kehadiran untuk Scanner ${historySlotFilter} hari ini.`);
         container.innerHTML = `<div class="p-4 text-center text-slate-500">${emptyMsg}</div>`;
         return;
       }
