@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#020617" />
   <title>Scanner Kamera & Multi-Scanner - SMP Pembangunan</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
@@ -160,7 +161,7 @@
       <div id="offlineBanner" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-2xl px-3.5 py-2.5 text-xs text-amber-200 flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
           <i class="fa-solid fa-wifi text-amber-400"></i>
-          <span><b>Mode Offline Aktif:</b> Hasil scan &amp; waktu absen tetap tersimpan lokal dan otomatis dikirim saat internet menyala kembali.</span>
+          <span><b>Mode Offline Aktif:</b> Aplikasi berjalan dari cache lokal; hasil scan &amp; waktu absen tersimpan aman dan otomatis dikirim saat internet menyala kembali.</span>
         </div>
         <span id="offlinePendingCount" class="shrink-0 font-mono text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/25 text-amber-300">0 antrean</span>
       </div>
@@ -418,9 +419,7 @@
 
   <!-- Pop-up Notifikasi: 2 Slot Kiri/Kanan (2 Scanner) & Kartu Tunggal Tengah (Kamera HD) -->
   <div id="notifOverlay" onclick="handleNotifOverlayClick(event)" class="fixed inset-0 bg-slate-950/70 z-50 hidden items-center justify-center p-4 cursor-pointer transition-opacity duration-75">
-    <!-- Grid 2 Slot Kiri/Kanan khusus Mode 2 Scanner -->
     <div id="notifDualGrid" class="max-w-2xl w-full grid grid-cols-1 sm:grid-cols-2 gap-3.5 pointer-events-none">
-      <!-- Slot Pop-up Scanner 1 (Kiri) -->
       <div id="notifSlot1" onclick="event.stopPropagation(); hideNotifSlot(1)" class="pointer-events-auto hidden bg-slate-900 border-2 border-emerald-500 rounded-3xl w-full p-5 text-center shadow-2xl space-y-2 transform transition-all duration-75 scale-100">
         <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">SCANNER 1</div>
         <div id="notifIconCircle1" class="w-14 h-14 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-2xl shadow-lg">
@@ -435,7 +434,6 @@
         <p id="notifLateNote1" class="hidden text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-xl px-2.5 py-1"></p>
       </div>
 
-      <!-- Slot Pop-up Scanner 2 (Kanan) -->
       <div id="notifSlot2" onclick="event.stopPropagation(); hideNotifSlot(2)" class="pointer-events-auto hidden bg-slate-900 border-2 border-cyan-500 rounded-3xl w-full p-5 text-center shadow-2xl space-y-2 transform transition-all duration-75 scale-100">
         <div class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">SCANNER 2</div>
         <div id="notifIconCircle2" class="w-14 h-14 mx-auto rounded-full bg-cyan-500 text-slate-950 flex items-center justify-center text-2xl shadow-lg">
@@ -451,7 +449,6 @@
       </div>
     </div>
 
-    <!-- Kartu Notifikasi Tunggal di Tengah khusus Mode Kamera HD -->
     <div id="notifCameraCard" onclick="event.stopPropagation(); hideNotifCameraCard()" class="hidden bg-slate-900 border-2 border-emerald-500 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-2.5 transform transition-all duration-75 scale-100">
       <div id="notifCamIconCircle" class="w-16 h-16 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-3xl shadow-lg">
         <i id="notifCamIcon" class="fa-solid fa-check"></i>
@@ -522,14 +519,22 @@
 
   <script>
     // =========================================================================
+    // REGISTRASI SERVICE WORKER AGAR APLIKASI DAPAT DIMUAT SAAT OFFLINE TOTAL
+    // =========================================================================
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+
+    // =========================================================================
     // PENGAMAN KEYPAD PIN 4 DIGIT + BYPASS ADMIN + INDIKATOR JARAK GPS REAL-TIME
     // =========================================================================
-    const KIOSK_PIN_CODE = "0790";       // PIN Piket (Wajib berada di dalam radius sekolah)
-    const ADMIN_BYPASS_PIN = "9999";     // PIN Bypass Admin (Bisa uji coba dari rumah / luar sekolah)
-    const KIOSK_BACKEND_TOKEN = "SMPPB-GERBANG-2026"; // Token internal yang dikirim ke kolom kiosk_key Supabase
+    const KIOSK_PIN_CODE = "0790";
+    const ADMIN_BYPASS_PIN = "9999";
+    const KIOSK_BACKEND_TOKEN = "SMPPB-GERBANG-2026";
     const KIOSK_SESSION_KEY = "smp_pembangunan_pin_unlocked_v2";
 
-    // Koordinat Pusat SMP Pembangunan Cibadak (Sesuaikan dengan titik gerbang sekolah Anda)
     const SCHOOL_LAT = -6.872082803725016;
     const SCHOOL_LNG = 106.72950452845414;
     const MAX_RADIUS_METERS = 100;
@@ -635,7 +640,6 @@
           updateGeoDistanceUI(distance, accuracy);
         },
         (err) => {
-          // Jika desktop/PC gerbang tidak memiliki GPS (POSITION_UNAVAILABLE), izinkan PIN Piket
           if (err && err.code === 2) {
             isGeoVerified = true;
             if (textEl) textEl.textContent = "Perangkat Desktop Non-GPS • PIN Siap";
@@ -809,7 +813,6 @@
       }
     }
 
-    // Dukungan ketik angka 0-9 langsung dari keyboard saat layar kunci PIN aktif
     window.addEventListener("keydown", function(e) {
       const overlay = document.getElementById("pinKeypadOverlay");
       if (!overlay || overlay.classList.contains("hidden")) return;
@@ -841,11 +844,9 @@
     const SERIAL_ROLE_ASSIGNMENTS_KEY = "smp_pembangunan_serial_role_assignments_v1";
     const LIVE_POLL_INTERVAL_MS = 1800;
 
-    // Pengaturan jam otomatis sederhana (05:00 Masuk, 09:00 Pulang)
-    const AUTO_MASUK_START_HOUR = 5;  // 05:00 WIB
-    const AUTO_PULANG_START_HOUR = 9; // 09:00 WIB
+    const AUTO_MASUK_START_HOUR = 5;
+    const AUTO_PULANG_START_HOUR = 9;
 
-    // Durasi 1,4 - 1,7 detik untuk Scanner 1 & 2 maupun Mode Kamera HD
     const NOTIF_DURATION_SUCCESS_MS = 1400;
     const NOTIF_DURATION_LATE_MS = 1550;
     const NOTIF_DURATION_ERROR_MS = 1700;
@@ -854,20 +855,18 @@
     const CAMERA_NOTIF_DURATION_LATE_MS = 1550;
     const CAMERA_NOTIF_DURATION_ERROR_MS = 1700;
 
-    // Konstanta Sensitivitas Tinggi Scanner USB/Wireless & Kamera
     const SAME_CODE_SILENT_IGNORE_MS = 6000;
     const CAMERA_DEBOUNCE_MS = 1200;
     const SCANNER_BURST_GAP_MS = 120;
     const SCANNER_AUTO_FLUSH_MS = 90;
     const INPUT_AUTO_FLUSH_MS = 110;
 
-    // State Web Serial API untuk Scanner 1 & Scanner 2 (Jalur Terpisah dari HID)
     const serialSessions = {
       1: { port: null, reader: null, keepReading: false, lineBuffer: "", label: "" },
       2: { port: null, reader: null, keepReading: false, lineBuffer: "", label: "" }
     };
     let serialPickerCandidates = [];
-    let historySlotFilter = "ALL"; // "ALL" | 1 | 2
+    let historySlotFilter = "ALL";
 
     function getWibNowParts() {
       const parts = new Intl.DateTimeFormat("en-GB", {
@@ -3759,7 +3758,7 @@
       } catch (e) {
         updateNetworkUI();
         if (updEl) {
-          updEl.textContent = navigator.onLine ? "Mencoba ulang..." : "Offline • Menunggu koneksi";
+          updEl.textContent = navigator.onLine ? "Mencoba ulang..." : "Offline • Cache Lokal";
         }
         if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400";
       } finally {
