@@ -1,4 +1,4 @@
-const CACHE_NAME = "smppb-scanner-v1";
+const CACHE_NAME = "smppb-scanner-v2";
 
 const PRECACHE_ASSETS = [
   "./",
@@ -21,7 +21,7 @@ self.addEventListener("install", (event) => {
             await cache.put(url, res);
           }
         } catch (err) {
-          // Lewati jika satu aset gagal diunduh saat instalasi agar instalasi SW tetap berhasil
+          // Lewati jika satu aset gagal saat instalasi agar SW tetap terpasang
         }
       }
     }).then(() => self.skipWaiting())
@@ -40,6 +40,19 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+async function refreshInBackground(req, cacheKey) {
+  try {
+    const networkRes = await fetch(req);
+    if (networkRes && (networkRes.status === 200 || networkRes.type === "opaque")) {
+      const cache = await caches.open(CACHE_NAME);
+      await cache.put(cacheKey, networkRes.clone());
+    }
+    return networkRes;
+  } catch (e) {
+    return null;
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
@@ -55,41 +68,39 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Navigasi halaman: coba jaringan dulu, jika gagal (offline) ambil dari cache
+  // Navigasi halaman: utamakan cache agar buka offline & jaringan lemot langsung muncul, update di latar belakang
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req)
-        .then((networkRes) => {
-          const copy = networkRes.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", copy)).catch(() => {});
-          return networkRes;
-        })
-        .catch(async () => {
-          const cache = await caches.open(CACHE_NAME);
-          return (
-            (await cache.match(req)) ||
-            (await cache.match("./index.html")) ||
-            (await cache.match("./"))
-          );
-        })
+      (async () => {
+        const cache = await caches.open(CACHE_NAME);
+        const cachedPage =
+          (await cache.match("./index.html")) ||
+          (await cache.match("./")) ||
+          (await cache.match(req));
+
+        if (cachedPage) {
+          event.waitUntil(refreshInBackground(req, "./index.html"));
+          return cachedPage;
+        }
+
+        const networkRes = await refreshInBackground(req, "./index.html");
+        return networkRes || new Response("Halaman belum tersedia di cache offline.", { status: 503 });
+      })()
     );
     return;
   }
 
-  // Aset statis & CDN (Tailwind, FontAwesome, jsQR, Supabase JS, Fonts): cache-first + update latar belakang
+  // Aset statis & CDN: cache-first + perbarui cache di latar belakang
   event.respondWith(
-    caches.match(req).then((cachedRes) => {
-      const networkFetch = fetch(req)
-        .then((networkRes) => {
-          if (networkRes && (networkRes.status === 200 || networkRes.type === "opaque")) {
-            const copy = networkRes.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
-          }
-          return networkRes;
-        })
-        .catch(() => cachedRes);
+    (async () => {
+      const cachedRes = await caches.match(req);
+      if (cachedRes) {
+        event.waitUntil(refreshInBackground(req, req));
+        return cachedRes;
+      }
 
-      return cachedRes || networkFetch;
-    })
+      const networkRes = await refreshInBackground(req, req);
+      return networkRes || new Response("", { status: 504 });
+    })()
   );
 });
