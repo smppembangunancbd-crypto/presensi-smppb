@@ -107,6 +107,9 @@
           </div>
         </div>
         <div class="flex items-center gap-1.5">
+          <button type="button" onclick="openManualAttendanceGate()" class="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 text-xs font-extrabold flex items-center gap-1.5 transition" title="Input Manual Lupa Kartu / Kartu Hilang">
+            <i class="fa-solid fa-user-pen"></i> <span class="hidden sm:inline">Input Manual</span>
+          </button>
           <span id="sessionRoleBadge" class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-cyan-300">
             <i class="fa-solid fa-user-shield"></i> <span id="sessionRoleText">Piket</span>
           </span>
@@ -273,6 +276,9 @@
                 <form onsubmit="handleMultiScannerInput(event)" class="flex gap-2">
                   <input type="text" id="multiScannerInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Jalur Scanner 1 (HID) • Scanner 2 otomatis lewat Web Serial COM..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border-2 border-emerald-500/40 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/40" />
                   <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shrink-0">Kirim</button>
+                  <button type="button" onclick="openManualAttendanceGate()" class="px-3 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 font-extrabold text-xs shrink-0 flex items-center gap-1.5 transition" title="Input Manual Lupa Kartu / Kartu Hilang">
+                    <i class="fa-solid fa-user-pen"></i> <span class="hidden sm:inline">Manual</span>
+                  </button>
                 </form>
               </div>
             </div>
@@ -320,7 +326,12 @@
               </div>
 
               <div class="pt-2.5 border-t border-slate-800 space-y-1.5">
-                <span class="text-[11px] text-slate-400 block"><i class="fa-solid fa-keyboard text-emerald-400 mr-1"></i>Input Manual NIS / NIP</span>
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] text-slate-400"><i class="fa-solid fa-keyboard text-emerald-400 mr-1"></i>Input Cepat NIS / NIP</span>
+                  <button type="button" onclick="openManualAttendanceGate()" class="text-[11px] font-extrabold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1">
+                    <i class="fa-solid fa-user-pen"></i> Lupa Kartu / Kartu Hilang
+                  </button>
+                </div>
                 <form onsubmit="handleManualInput(event)" class="flex gap-2">
                   <input type="text" id="manualCodeInput" autocomplete="off" placeholder="Ketik NIS/NIP jika QR tidak terbaca..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                   <button type="submit" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shrink-0">Kirim</button>
@@ -440,6 +451,150 @@
     </div>
   </div>
 
+  <!-- MODAL GERBANG PIN INPUT MANUAL (PIKET / ADMIN) -->
+  <div id="manualPinGateModal" onclick="if(event.target===this) closeManualPinGate()" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-[70] hidden items-center justify-center p-4 select-none">
+    <div id="manualPinGateCard" class="w-full max-w-xs bg-slate-900 border-2 border-amber-500/50 rounded-3xl p-5 text-center shadow-2xl space-y-3.5">
+      <div class="flex items-center justify-between">
+        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300">
+          VERIFIKASI INPUT MANUAL
+        </span>
+        <button type="button" onclick="closeManualPinGate()" class="text-slate-400 hover:text-white p-1" title="Tutup">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="space-y-1">
+        <div class="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center text-xl">
+          <i class="fa-solid fa-key"></i>
+        </div>
+        <h3 class="text-base font-extrabold text-white">Masukkan PIN Piket / Admin</h3>
+        <p class="text-[11px] text-slate-400">Ketuk 4 digit PIN untuk membuka form Lupa Kartu / Kartu Hilang</p>
+      </div>
+
+      <div class="flex items-center justify-center gap-3.5 py-1">
+        <span id="manualPinDot0" class="w-3.5 h-3.5 rounded-full border-2 border-slate-600 bg-slate-800 transition-all duration-150"></span>
+        <span id="manualPinDot1" class="w-3.5 h-3.5 rounded-full border-2 border-slate-600 bg-slate-800 transition-all duration-150"></span>
+        <span id="manualPinDot2" class="w-3.5 h-3.5 rounded-full border-2 border-slate-600 bg-slate-800 transition-all duration-150"></span>
+        <span id="manualPinDot3" class="w-3.5 h-3.5 rounded-full border-2 border-slate-600 bg-slate-800 transition-all duration-150"></span>
+      </div>
+
+      <p id="manualPinGateError" class="hidden text-xs font-bold text-rose-400 bg-rose-500/15 border border-rose-500/30 rounded-xl py-1.5 px-2.5"></p>
+
+      <div class="grid grid-cols-3 gap-2 pt-0.5">
+        <button type="button" onclick="pressManualPinDigit('1')" class="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-amber-600 text-white font-extrabold text-lg transition">1</button>
+        <button type="button" onclick="pressManualPinDigit('2')" class="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-amber-600 text-white font-extrabold text-lg transition">2</button>
+        <button type="button" onclick="pressManualPinDigit('3')" class="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-amber-600 text-white font-extrabold text-lg transition">3</button>
+        <button type="button" onclick="pressManualPinDigit('4')" class="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-amber-600 text-white font-extrabold text-lg transition">4</button>
+        <button type="button" onclick="pressManualPinDigit('5')" class="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-amber-600 text-white font-extrabold text-lg transition">5</button>
+        <button type="button" onclick="pressManualPinDigit('6')" class="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-amber-600 text-white font-extrabold text-lg transition">6</button>
+        <button type="button" onclick="pressManualPinDigit('7')" class="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-amber-600 text-white font-extrabold text-lg transition">7</button>
+        <button type="button" onclick="pressManualPinDigit('8')" class="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-amber-600 text-white font-extrabold text-lg transition">8</button>
+        <button type="button" onclick="pressManualPinDigit('9')" class="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-amber-600 text-white font-extrabold text-lg transition">9</button>
+        <button type="button" onclick="clearManualPinEntry()" class="h-12 rounded-xl bg-slate-800/60 hover:bg-rose-500/20 text-rose-300 font-bold text-[11px] uppercase transition">Reset</button>
+        <button type="button" onclick="pressManualPinDigit('0')" class="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 active:bg-amber-600 text-white font-extrabold text-lg transition">0</button>
+        <button type="button" onclick="backspaceManualPinDigit()" class="h-12 rounded-xl bg-slate-800/60 hover:bg-slate-700 text-slate-300 font-bold text-base flex items-center justify-center transition" title="Hapus 1 digit">
+          <i class="fa-solid fa-delete-left"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL FORM INPUT MANUAL (LUPA KARTU / KARTU HILANG) -->
+  <div id="manualAttendanceModal" onclick="if(event.target===this) closeManualAttendanceModal()" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[75] hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-slate-900 border border-amber-500/40 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl my-auto">
+      <div class="flex justify-between items-start gap-2 pb-2.5 border-b border-slate-800">
+        <div>
+          <div class="flex items-center gap-2">
+            <h3 class="font-extrabold text-sm text-white"><i class="fa-solid fa-user-pen text-amber-400 mr-1.5"></i> Input Manual Presensi</h3>
+            <span id="manualActorRoleBadge" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">PIKET</span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-0.5">Khusus Siswa / Guru yang lupa kartu atau kartu hilang</p>
+        </div>
+        <button type="button" onclick="closeManualAttendanceModal()" class="text-slate-400 hover:text-white p-1">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <form id="manualAttendanceForm" onsubmit="submitManualAttendanceForm(event)" class="space-y-3 text-xs">
+        <!-- Pilihan Kategori: Siswa / Guru -->
+        <div class="space-y-1">
+          <label class="block font-bold text-slate-200">Kategori</label>
+          <div class="grid grid-cols-2 gap-2 bg-slate-950 p-1 rounded-xl border border-slate-800">
+            <button type="button" id="btnManualCatSiswa" onclick="setManualCategory('SISWA')" class="py-2 rounded-lg font-extrabold text-xs bg-emerald-600 text-white transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-user-graduate"></i> Siswa (7A–9F)
+            </button>
+            <button type="button" id="btnManualCatGuru" onclick="setManualCategory('GURU')" class="py-2 rounded-lg font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-chalkboard-user"></i> Guru / Tendik
+            </button>
+          </div>
+          <input type="hidden" id="manualCategoryValue" value="SISWA" />
+        </div>
+
+        <!-- Pilihan Kelas 7A - 9F (Khusus Siswa) -->
+        <div id="manualClassGroup" class="space-y-1">
+          <label for="manualClassSelect" class="block font-bold text-slate-200">Kelas (7A – 9F)</label>
+          <select id="manualClassSelect" onchange="populateManualPersonDropdown()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500">
+          </select>
+        </div>
+
+        <!-- Pilihan Nama (Terfilter per Kelas atau Daftar Guru) -->
+        <div class="space-y-1">
+          <div class="flex items-center justify-between">
+            <label for="manualPersonSelect" id="manualPersonLabel" class="block font-bold text-slate-200">Nama Siswa</label>
+            <span id="manualPersonCountInfo" class="text-[10px] font-mono text-slate-400">0 data</span>
+          </div>
+          <select id="manualPersonSelect" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500">
+            <option value="">-- Pilih Nama --</option>
+          </select>
+        </div>
+
+        <!-- Tanggal & Pukul (Otomatis & Bisa Diedit) -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="space-y-1">
+            <label for="manualDateInput" class="block font-bold text-slate-200">Tanggal <span class="text-[10px] font-normal text-slate-400">(Bisa diedit)</span></label>
+            <input type="date" id="manualDateInput" required class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          </div>
+          <div class="space-y-1">
+            <label for="manualTimeInput" class="block font-bold text-slate-200">Pukul (WIB) <span class="text-[10px] font-normal text-slate-400">(Bisa diedit)</span></label>
+            <input type="time" id="manualTimeInput" step="1" required class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          </div>
+        </div>
+
+        <!-- Mode Masuk / Pulang (Otomatis Mengikuti Mode/Jadwal Scanner & Bisa Diubah) -->
+        <div class="space-y-1">
+          <div class="flex items-center justify-between">
+            <label for="manualModeSelect" class="block font-bold text-slate-200">Mode Presensi</label>
+            <span id="manualModeAutoHint" class="text-[10px] font-semibold text-emerald-300">Otomatis sesuai jadwal scanner</span>
+          </div>
+          <select id="manualModeSelect" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-extrabold focus:outline-none focus:ring-2 focus:ring-amber-500">
+            <option value="IN">ABSEN MASUK</option>
+            <option value="OUT">ABSEN PULANG</option>
+          </select>
+        </div>
+
+        <!-- Pilihan Alasan: Lupa Kartu / Kartu Hilang -->
+        <div class="space-y-1">
+          <label for="manualReasonSelect" class="block font-bold text-slate-200">Alasan</label>
+          <select id="manualReasonSelect" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500">
+            <option value="Lupa Kartu">Lupa Kartu</option>
+            <option value="Kartu Hilang">Kartu Hilang</option>
+          </select>
+        </div>
+
+        <p id="manualFormError" class="hidden text-xs font-bold text-rose-300 bg-rose-500/15 border border-rose-500/30 rounded-xl px-3 py-2"></p>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+          <button type="button" onclick="closeManualAttendanceModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">
+            Batal
+          </button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-lg">
+            <i class="fa-solid fa-floppy-disk"></i> Simpan
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal Pilih, Tukar & Tetapkan Peran Scanner 1 / Scanner 2 (Khusus Admin) -->
   <div id="serialPickerModal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl">
@@ -509,6 +664,18 @@
     let isAuthenticated = false;
     let isAppBootstrapped = false;
     let currentPinBuffer = "";
+    let manualPinBuffer = "";
+    let verifiedManualActorRole = "";
+
+    const KELAS_LIST_7A_9F = (() => {
+      const list = [];
+      ["7", "8", "9"].forEach(tingkat => {
+        ["A", "B", "C", "D", "E", "F"].forEach(rombel => {
+          list.push(`${tingkat}${rombel}`);
+        });
+      });
+      return list;
+    })();
 
     function getSessionRole() {
       try {
@@ -627,6 +794,8 @@
       try {
         sessionStorage.removeItem(KIOSK_SESSION_KEY);
       } catch (e) {}
+      closeManualPinGate();
+      closeManualAttendanceModal();
       showPinOverlay();
     }
 
@@ -694,19 +863,352 @@
     }
 
     window.addEventListener("keydown", function(e) {
-      const overlay = document.getElementById("pinKeypadOverlay");
-      if (!overlay || overlay.classList.contains("hidden")) return;
-      if (/^[0-9]$/.test(e.key)) {
-        e.preventDefault();
-        pressPinDigit(e.key);
-      } else if (e.key === "Backspace") {
-        e.preventDefault();
-        backspacePinDigit();
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        clearPinEntry();
+      const mainOverlay = document.getElementById("pinKeypadOverlay");
+      if (mainOverlay && !mainOverlay.classList.contains("hidden")) {
+        if (/^[0-9]$/.test(e.key)) {
+          e.preventDefault();
+          pressPinDigit(e.key);
+        } else if (e.key === "Backspace") {
+          e.preventDefault();
+          backspacePinDigit();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          clearPinEntry();
+        }
+        return;
+      }
+
+      const manualGate = document.getElementById("manualPinGateModal");
+      if (manualGate && !manualGate.classList.contains("hidden")) {
+        if (/^[0-9]$/.test(e.key)) {
+          e.preventDefault();
+          pressManualPinDigit(e.key);
+        } else if (e.key === "Backspace") {
+          e.preventDefault();
+          backspaceManualPinDigit();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          closeManualPinGate();
+        }
       }
     });
+
+    /* ================= FITUR INPUT MANUAL (GERBANG PIN + FORM LUPA KARTU / KARTU HILANG) ================= */
+
+    function updateManualPinDotsUI(isError = false) {
+      for (let i = 0; i < 4; i++) {
+        const dot = document.getElementById(`manualPinDot${i}`);
+        if (!dot) continue;
+        if (isError) {
+          dot.className = "w-3.5 h-3.5 rounded-full border-2 border-rose-400 bg-rose-500 scale-110 transition-all duration-150";
+        } else if (i < manualPinBuffer.length) {
+          dot.className = "w-3.5 h-3.5 rounded-full border-2 border-amber-400 bg-amber-400 scale-110 shadow-[0_0_8px_#f59e0b] transition-all duration-150";
+        } else {
+          dot.className = "w-3.5 h-3.5 rounded-full border-2 border-slate-600 bg-slate-800 transition-all duration-150";
+        }
+      }
+    }
+
+    function openManualAttendanceGate() {
+      if (!isAuthenticated) return;
+      unlockScannerAudio();
+      verifiedManualActorRole = "";
+      manualPinBuffer = "";
+      updateManualPinDotsUI(false);
+
+      const errEl = document.getElementById("manualPinGateError");
+      if (errEl) errEl.classList.add("hidden");
+
+      const gate = document.getElementById("manualPinGateModal");
+      if (gate) {
+        gate.classList.remove("hidden");
+        gate.classList.add("flex");
+      }
+    }
+
+    function closeManualPinGate() {
+      manualPinBuffer = "";
+      const gate = document.getElementById("manualPinGateModal");
+      if (gate) {
+        gate.classList.add("hidden");
+        gate.classList.remove("flex");
+      }
+      keepScannerInputFocused();
+    }
+
+    function pressManualPinDigit(digit) {
+      if (manualPinBuffer.length >= 4) return;
+      unlockScannerAudio();
+
+      const errEl = document.getElementById("manualPinGateError");
+      if (errEl) errEl.classList.add("hidden");
+
+      manualPinBuffer += String(digit);
+      updateManualPinDotsUI(false);
+
+      if (manualPinBuffer.length === 4) {
+        const isAdminPin = manualPinBuffer === ADMIN_BYPASS_PIN;
+        const isPiketPin = manualPinBuffer === KIOSK_PIN_CODE;
+
+        if (isAdminPin || isPiketPin) {
+          playBeep(true);
+          verifiedManualActorRole = isAdminPin ? "ADMIN" : "PIKET";
+          setTimeout(() => {
+            closeManualPinGate();
+            openManualAttendanceFormModal();
+          }, 110);
+        } else {
+          playBeep(false);
+          updateManualPinDotsUI(true);
+          const card = document.getElementById("manualPinGateCard");
+          if (card) {
+            card.classList.remove("animate-pin-shake");
+            void card.offsetWidth;
+            card.classList.add("animate-pin-shake");
+          }
+          if (errEl) {
+            errEl.textContent = "PIN salah! Gunakan PIN Piket atau PIN Admin.";
+            errEl.classList.remove("hidden");
+          }
+          setTimeout(() => {
+            manualPinBuffer = "";
+            updateManualPinDotsUI(false);
+          }, 400);
+        }
+      }
+    }
+
+    function backspaceManualPinDigit() {
+      if (manualPinBuffer.length === 0) return;
+      manualPinBuffer = manualPinBuffer.slice(0, -1);
+      updateManualPinDotsUI(false);
+    }
+
+    function clearManualPinEntry() {
+      manualPinBuffer = "";
+      updateManualPinDotsUI(false);
+      const errEl = document.getElementById("manualPinGateError");
+      if (errEl) errEl.classList.add("hidden");
+    }
+
+    function normalizeClassCode(rawKelas) {
+      const cleaned = String(rawKelas || "")
+        .toUpperCase()
+        .replace(/^KELAS\s*/i, "")
+        .replace(/[^0-9A-Z]/g, "");
+      const match = cleaned.match(/([789][A-F])/);
+      return match ? match[1] : "";
+    }
+
+    function getActiveScheduleModeForManual() {
+      if (isAutoScheduleMode) {
+        const bukaMasukMinutes = AUTO_MASUK_START_HOUR * 60;
+        const bukaPulangMinutes = AUTO_PULANG_START_HOUR * 60;
+        const nowMinutes = getCurrentWibMinutes();
+        return (nowMinutes >= bukaMasukMinutes && nowMinutes < bukaPulangMinutes) ? "IN" : "OUT";
+      }
+      return scanMode === "OUT" ? "OUT" : "IN";
+    }
+
+    function openManualAttendanceFormModal() {
+      if (!verifiedManualActorRole) {
+        openManualAttendanceGate();
+        return;
+      }
+
+      const roleBadge = document.getElementById("manualActorRoleBadge");
+      if (roleBadge) {
+        if (verifiedManualActorRole === "ADMIN") {
+          roleBadge.className = "px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40";
+          roleBadge.textContent = "ADMIN";
+        } else {
+          roleBadge.className = "px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30";
+          roleBadge.textContent = "PIKET";
+        }
+      }
+
+      const classSelect = document.getElementById("manualClassSelect");
+      if (classSelect && classSelect.options.length === 0) {
+        classSelect.innerHTML = KELAS_LIST_7A_9F.map(cls => `<option value="${cls}">Kelas ${cls}</option>`).join("");
+      }
+
+      const p = getWibNowParts();
+      const dateInput = document.getElementById("manualDateInput");
+      const timeInput = document.getElementById("manualTimeInput");
+      const modeSelect = document.getElementById("manualModeSelect");
+      const modeHint = document.getElementById("manualModeAutoHint");
+      const reasonSelect = document.getElementById("manualReasonSelect");
+      const errEl = document.getElementById("manualFormError");
+
+      if (dateInput) dateInput.value = `${p.year}-${p.month}-${p.day}`;
+      if (timeInput) timeInput.value = `${p.hour}:${p.minute}:${p.second}`;
+
+      const activeMode = getActiveScheduleModeForManual();
+      if (modeSelect) modeSelect.value = activeMode;
+      if (modeHint) {
+        modeHint.textContent = isAutoScheduleMode
+          ? `Otomatis jadwal (${activeMode === "IN" ? "Masuk" : "Pulang"}) • Bisa diubah`
+          : `Mengikuti mode scanner (${activeMode === "IN" ? "Masuk" : "Pulang"}) • Bisa diubah`;
+      }
+
+      if (reasonSelect) reasonSelect.value = "Lupa Kartu";
+      if (errEl) errEl.classList.add("hidden");
+
+      setManualCategory("SISWA");
+
+      const modal = document.getElementById("manualAttendanceModal");
+      if (modal) {
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      }
+    }
+
+    function closeManualAttendanceModal() {
+      verifiedManualActorRole = "";
+      const modal = document.getElementById("manualAttendanceModal");
+      if (modal) {
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      }
+      keepScannerInputFocused();
+    }
+
+    function setManualCategory(category) {
+      const isGuru = category === "GURU";
+      const catInput = document.getElementById("manualCategoryValue");
+      const classGroup = document.getElementById("manualClassGroup");
+      const btnSiswa = document.getElementById("btnManualCatSiswa");
+      const btnGuru = document.getElementById("btnManualCatGuru");
+      const personLabel = document.getElementById("manualPersonLabel");
+
+      if (catInput) catInput.value = isGuru ? "GURU" : "SISWA";
+      if (classGroup) classGroup.classList.toggle("hidden", isGuru);
+      if (personLabel) personLabel.textContent = isGuru ? "Nama Guru / Kepsek / Tendik" : "Nama Siswa";
+
+      if (btnSiswa && btnGuru) {
+        if (isGuru) {
+          btnGuru.className = "py-2 rounded-lg font-extrabold text-xs bg-cyan-600 text-white transition flex items-center justify-center gap-1.5";
+          btnSiswa.className = "py-2 rounded-lg font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5";
+        } else {
+          btnSiswa.className = "py-2 rounded-lg font-extrabold text-xs bg-emerald-600 text-white transition flex items-center justify-center gap-1.5";
+          btnGuru.className = "py-2 rounded-lg font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5";
+        }
+      }
+
+      populateManualPersonDropdown();
+    }
+
+    function populateManualPersonDropdown() {
+      const cat = document.getElementById("manualCategoryValue")?.value || "SISWA";
+      const selectedClass = document.getElementById("manualClassSelect")?.value || "7A";
+      const personSelect = document.getElementById("manualPersonSelect");
+      const countInfo = document.getElementById("manualPersonCountInfo");
+      if (!personSelect) return;
+
+      const entries = Object.entries(usersDirectoryMap || {});
+      const matched = [];
+
+      entries.forEach(([idKey, prof]) => {
+        if (!prof || !prof.nama) return;
+        const role = detectRoleFromFields(idKey, prof.role, prof.kelas_jabatan);
+        if (cat === "GURU") {
+          if (role === "GURU") {
+            matched.push({
+              id: idKey,
+              nama: prof.nama,
+              sub: prof.kelas_jabatan || "Guru / Tendik"
+            });
+          }
+        } else {
+          if (role === "SISWA") {
+            const normCls = normalizeClassCode(prof.kelas_jabatan);
+            if (normCls === selectedClass) {
+              matched.push({
+                id: idKey,
+                nama: prof.nama,
+                sub: prof.kelas_jabatan || selectedClass
+              });
+            }
+          }
+        }
+      });
+
+      matched.sort((a, b) => a.nama.localeCompare(b.nama, "id"));
+
+      if (countInfo) {
+        countInfo.textContent = `${matched.length} orang`;
+      }
+
+      if (matched.length === 0) {
+        personSelect.innerHTML = cat === "GURU"
+          ? `<option value="">-- Belum ada data Guru di cache --</option>`
+          : `<option value="">-- Belum ada data siswa Kelas ${selectedClass} --</option>`;
+        return;
+      }
+
+      const placeholder = cat === "GURU"
+        ? "-- Pilih Nama Guru / Tendik --"
+        : `-- Pilih Nama Siswa (${selectedClass}) --`;
+
+      personSelect.innerHTML = `<option value="">${placeholder}</option>` + matched.map(item => {
+        return `<option value="${item.id}">${item.nama} (${item.id})</option>`;
+      }).join("");
+    }
+
+    function submitManualAttendanceForm(e) {
+      e.preventDefault();
+      if (!isAuthenticated || !verifiedManualActorRole) {
+        openManualAttendanceGate();
+        return;
+      }
+
+      const errEl = document.getElementById("manualFormError");
+      const cat = document.getElementById("manualCategoryValue")?.value || "SISWA";
+      const selectedClass = document.getElementById("manualClassSelect")?.value || "";
+      const selectedCode = String(document.getElementById("manualPersonSelect")?.value || "").trim();
+      const dateVal = String(document.getElementById("manualDateInput")?.value || "").trim();
+      const timeValRaw = String(document.getElementById("manualTimeInput")?.value || "").trim();
+      const chosenMode = document.getElementById("manualModeSelect")?.value === "OUT" ? "OUT" : "IN";
+      const chosenReason = String(document.getElementById("manualReasonSelect")?.value || "Lupa Kartu").trim();
+
+      if (!selectedCode) {
+        if (errEl) {
+          errEl.textContent = cat === "GURU" ? "Silakan pilih nama guru terlebih dahulu." : "Silakan pilih nama siswa terlebih dahulu.";
+          errEl.classList.remove("hidden");
+        }
+        return;
+      }
+
+      if (!dateVal || !timeValRaw) {
+        if (errEl) {
+          errEl.textContent = "Tanggal dan pukul wajib diisi.";
+          errEl.classList.remove("hidden");
+        }
+        return;
+      }
+
+      const timeParts = timeValRaw.split(":");
+      const hh = String(timeParts[0] || "00").padStart(2, "0");
+      const mm = String(timeParts[1] || "00").padStart(2, "0");
+      const ss = String(timeParts[2] || "00").padStart(2, "0");
+      const waktuScanHHMM = `${hh}:${mm}`;
+      const timeNowHMS = `${hh}:${mm}:${ss}`;
+
+      const actorRole = verifiedManualActorRole;
+      const sourceLabel = `Input Manual (${chosenReason} • ${actorRole})`;
+
+      closeManualAttendanceModal();
+
+      submitScanEntry(selectedCode, sourceLabel, 1, {
+        overrideMode: chosenMode,
+        customTanggal: dateVal,
+        customWaktuHHMM: waktuScanHHMM,
+        customTimeHMS: timeNowHMS,
+        customAlasan: `${chosenReason} (Input ${actorRole}${cat === "SISWA" && selectedClass ? " • Kelas " + selectedClass : ""})`
+      });
+    }
+
+    /* ================= AKHIR FITUR INPUT MANUAL ================= */
 
     const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
     const SUPABASE_API_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
@@ -1789,6 +2291,9 @@
               saveCachedUserProfile(u.id_user, u.nama, u.kelas_jabatan, u.role);
             }
           });
+          if (isModalOpen("manualAttendanceModal")) {
+            populateManualPersonDropdown();
+          }
         }
       } catch (e) {}
     }
@@ -1988,10 +2493,19 @@
       }
     }
 
+    function isAnyBlockingOverlayOpen() {
+      return (
+        isModalOpen("configModal") ||
+        isModalOpen("serialPickerModal") ||
+        isModalOpen("manualPinGateModal") ||
+        isModalOpen("manualAttendanceModal")
+      );
+    }
+
     function keepScannerInputFocused() {
       if (!isAuthenticated) return;
       if (deviceMode !== "MULTI_SCANNER") return;
-      if (isModalOpen("configModal") || isModalOpen("serialPickerModal")) return;
+      if (isAnyBlockingOverlayOpen()) return;
       const multiInp = document.getElementById("multiScannerInput");
       if (!multiInp) return;
       if (document.activeElement !== multiInp) {
@@ -2141,7 +2655,7 @@
       document.addEventListener("click", function(e) {
         if (!isAuthenticated) return;
         if (deviceMode !== "MULTI_SCANNER") return;
-        if (isModalOpen("configModal") || isModalOpen("serialPickerModal")) return;
+        if (isAnyBlockingOverlayOpen()) return;
         const tag = e.target ? e.target.tagName.toLowerCase() : "";
         if (tag !== "input" && tag !== "select" && tag !== "textarea" && tag !== "button") {
           keepScannerInputFocused();
@@ -2151,7 +2665,7 @@
       if (multiInput) {
         multiInput.addEventListener("blur", function() {
           if (!isAuthenticated) return;
-          if (deviceMode === "MULTI_SCANNER" && !isModalOpen("configModal") && !isModalOpen("serialPickerModal")) {
+          if (deviceMode === "MULTI_SCANNER" && !isAnyBlockingOverlayOpen()) {
             setTimeout(keepScannerInputFocused, 40);
           }
         });
@@ -2212,7 +2726,7 @@
       window.addEventListener("keydown", function(e) {
         if (!isAuthenticated) return;
         if (deviceMode !== "MULTI_SCANNER") return;
-        if (isModalOpen("configModal") || isModalOpen("serialPickerModal")) return;
+        if (isAnyBlockingOverlayOpen()) return;
         if (e.ctrlKey || e.altKey || e.metaKey) return;
 
         const activeEl = document.activeElement;
@@ -2268,39 +2782,41 @@
       });
     }
 
-    function getTodayDateKey() {
-      return `${DAILY_LOCK_PREFIX}${getTodayWibDateStr()}`;
+    function getTodayDateKey(dateOverride = "") {
+      const d = dateOverride || getTodayWibDateStr();
+      return `${DAILY_LOCK_PREFIX}${d}`;
     }
 
-    function getDailyAttendanceRecord() {
+    function getDailyAttendanceRecord(dateOverride = "") {
       try {
         const todayKey = getTodayDateKey();
         for (let i = localStorage.length - 1; i >= 0; i--) {
           const k = localStorage.key(i);
-          if (k && k.startsWith(DAILY_LOCK_PREFIX) && k !== todayKey) {
+          if (k && k.startsWith(DAILY_LOCK_PREFIX) && k !== todayKey && (!dateOverride || k !== getTodayDateKey(dateOverride))) {
             localStorage.removeItem(k);
           }
         }
-        return JSON.parse(localStorage.getItem(todayKey) || "{}");
+        return JSON.parse(localStorage.getItem(getTodayDateKey(dateOverride)) || "{}");
       } catch (e) {
         return {};
       }
     }
 
-    function hasAttendedToday(code, mode) {
+    function hasAttendedToday(code, mode, dateOverride = "") {
       const normalizedCode = String(code || "").trim().toUpperCase();
-      const records = getDailyAttendanceRecord();
+      const records = getDailyAttendanceRecord(dateOverride);
       return Boolean(records[normalizedCode] && records[normalizedCode][mode]);
     }
 
-    function markAttendedToday(code, mode, infoText) {
+    function markAttendedToday(code, mode, infoText, dateOverride = "") {
       const normalizedCode = String(code || "").trim().toUpperCase();
-      const records = getDailyAttendanceRecord();
+      const targetKey = getTodayDateKey(dateOverride);
+      const records = getDailyAttendanceRecord(dateOverride);
       if (!records[normalizedCode]) records[normalizedCode] = {};
       const p = getWibNowParts();
       records[normalizedCode][mode] = infoText || `${p.hour}:${p.minute}`;
       try {
-        localStorage.setItem(getTodayDateKey(), JSON.stringify(records));
+        localStorage.setItem(targetKey, JSON.stringify(records));
       } catch (e) {}
     }
 
@@ -2374,7 +2890,8 @@
             job.logId,
             job.isLate ? (isOfflineNow ? "TERLAMBAT (OFFLINE)" : "TERLAMBAT") : (isOfflineNow ? "Antrean Offline" : "Menyimpan..."),
             job.code,
-            job.scannerSlot || 1
+            job.scannerSlot || 1,
+            job.mode
           );
         });
         if (navigator.onLine) {
@@ -3002,10 +3519,15 @@
       }
     }
 
-    function submitScanEntry(code, sourceLabel = "Scanner 1 (HID)", scannerSlot = 0) {
+    function submitScanEntry(code, sourceLabel = "Scanner 1 (HID)", scannerSlot = 0, manualOpts = null) {
       if (!isAuthenticated) return;
       const cleanCode = String(code || "").trim();
       if (!cleanCode) return;
+
+      const isManualEntry = Boolean(manualOpts && typeof manualOpts === "object");
+      const effectiveMode = (isManualEntry && (manualOpts.overrideMode === "IN" || manualOpts.overrideMode === "OUT"))
+        ? manualOpts.overrideMode
+        : scanMode;
 
       const resolvedSlot = scannerSlot === 2 ? 2 : 1;
 
@@ -3016,26 +3538,45 @@
       }
 
       const normCode = cleanCode.toUpperCase();
-      const codeModeKey = `${normCode}_${scanMode}`;
+      const codeModeKey = `${normCode}_${effectiveMode}`;
       const nowMs = Date.now();
 
-      const prevSubmitTs = recentSubmittedMap.get(codeModeKey) || 0;
-      if (prevSubmitTs > 0 && (nowMs - prevSubmitTs) < SAME_CODE_SILENT_IGNORE_MS) {
-        keepScannerInputFocused();
-        return;
+      if (!isManualEntry) {
+        const prevSubmitTs = recentSubmittedMap.get(codeModeKey) || 0;
+        if (prevSubmitTs > 0 && (nowMs - prevSubmitTs) < SAME_CODE_SILENT_IGNORE_MS) {
+          keepScannerInputFocused();
+          return;
+        }
       }
 
       const cachedProfile = getCachedUserProfile(cleanCode);
       const isGuru = isGuruProfile(cleanCode, cachedProfile);
       const activeSchedule = getEffectiveScheduleForUser(cleanCode, cachedProfile);
 
+      const wibParts = getWibNowParts();
+      const tanggalScan = (isManualEntry && manualOpts.customTanggal)
+        ? manualOpts.customTanggal
+        : `${wibParts.year}-${wibParts.month}-${wibParts.day}`;
+      const waktuScan = (isManualEntry && manualOpts.customWaktuHHMM)
+        ? manualOpts.customWaktuHHMM
+        : `${wibParts.hour}:${wibParts.minute}`;
+      const timeNow = (isManualEntry && manualOpts.customTimeHMS)
+        ? manualOpts.customTimeHMS
+        : `${wibParts.hour}:${wibParts.minute}:${wibParts.second}`;
+
       const isPulangAwalToday =
-        scanMode === "OUT" &&
+        effectiveMode === "OUT" &&
         !activeSchedule.isKepsek &&
-        todayScheduleConfig.dateStr === getTodayWibDateStr() &&
+        todayScheduleConfig.dateStr === tanggalScan &&
         Boolean(activeSchedule.isPulangAwal && activeSchedule.alasanPulangAwal);
-      const alasanPulangAwal = isPulangAwalToday ? activeSchedule.alasanPulangAwal : "";
-      const modeLabel = scanMode === "IN" ? "MASUK" : (isPulangAwalToday ? "PULANG AWAL" : "PULANG");
+
+      const alasanFinal = isManualEntry
+        ? String(manualOpts.customAlasan || "").trim()
+        : (isPulangAwalToday ? activeSchedule.alasanPulangAwal : "");
+
+      const modeLabel = effectiveMode === "IN"
+        ? "MASUK"
+        : (isPulangAwalToday ? "PULANG AWAL" : "PULANG");
 
       const displayNameMain = cachedProfile && cachedProfile.nama ? cachedProfile.nama : `ID: ${cleanCode}`;
       const roleTag = activeSchedule.isKepsek ? "KEPALA SEKOLAH" : (isGuru ? "GURU/TENDIK" : "SISWA");
@@ -3044,16 +3585,11 @@
         : `${roleTag} • ${cleanCode}`;
       const displayTitleFull = formatUserDisplay(cleanCode, cachedProfile);
 
-      const wibParts = getWibNowParts();
-      const waktuScan = `${wibParts.hour}:${wibParts.minute}`;
-      const timeNow = `${wibParts.hour}:${wibParts.minute}:${wibParts.second}`;
-      const tanggalScan = `${wibParts.year}-${wibParts.month}-${wibParts.day}`;
-
-      if (hasAttendedToday(cleanCode, scanMode)) {
+      if (hasAttendedToday(cleanCode, effectiveMode, tanggalScan)) {
         recentSubmittedMap.set(codeModeKey, nowMs);
         playBeep(false);
-        const alreadyMsg = `Sudah melakukan Absen ${modeLabel} hari ini (maksimal 1x per hari).`;
-        if (deviceMode !== "CAMERA" && (scannerSlot === 1 || scannerSlot === 2)) {
+        const alreadyMsg = `Sudah melakukan Absen ${modeLabel} pada tanggal ${tanggalScan} (maksimal 1x per hari).`;
+        if (!isManualEntry && deviceMode !== "CAMERA" && (scannerSlot === 1 || scannerSlot === 2)) {
           updateScannerUnitCard(scannerSlot, {
             rawCode: cleanCode,
             status: "error",
@@ -3076,11 +3612,11 @@
       lastScannedCode = cleanCode;
       lastScannedTime = nowMs;
 
-      const hasCheckedInToday = hasAttendedToday(cleanCode, "IN");
-      const isDirectOutWithoutIn = (scanMode === "OUT" && !hasCheckedInToday);
-      const lateInfo = checkLateStatus(scanMode, waktuScan, cachedProfile, cleanCode);
+      const hasCheckedInToday = hasAttendedToday(cleanCode, "IN", tanggalScan);
+      const isDirectOutWithoutIn = (effectiveMode === "OUT" && !hasCheckedInToday);
+      const lateInfo = checkLateStatus(effectiveMode, waktuScan, cachedProfile, cleanCode);
 
-      if (deviceMode !== "CAMERA" && (scannerSlot === 1 || scannerSlot === 2)) {
+      if (!isManualEntry && deviceMode !== "CAMERA" && (scannerSlot === 1 || scannerSlot === 2)) {
         updateScannerUnitCard(scannerSlot, {
           rawCode: cleanCode,
           status: lateInfo.isLate ? "late" : "success",
@@ -3092,30 +3628,34 @@
         });
       }
 
-      markAttendedToday(cleanCode, scanMode, waktuScan);
+      markAttendedToday(cleanCode, effectiveMode, waktuScan, tanggalScan);
       playBeep(true);
 
       const isOfflineNow = !navigator.onLine;
       const statusBadgeText = lateInfo.isLate
         ? `TERLAMBAT • ${modeLabel}`
         : (isOfflineNow ? `OFFLINE • ${modeLabel}` : `TERCATAT • ${modeLabel}`);
-      const instantMsg = lateInfo.isLate
-        ? `Absen ${modeLabel} pukul ${waktuScan} • Terlambat`
-        : (isOfflineNow
-            ? `Tersimpan offline pukul ${waktuScan} • Akan dikirim otomatis saat online`
-            : isPulangAwalToday
-              ? `Pulang Awal (${alasanPulangAwal}) • Mengirim ke Supabase...`
-              : isDirectOutWithoutIn
-                ? `Absen PULANG langsung tercatat (${timeNow}) • Mengirim ke Supabase...`
-                : `Absen ${modeLabel} tercatat (${timeNow}) • Mengirim ke Supabase...`);
+      const instantMsg = isManualEntry
+        ? `${alasanFinal} (${tanggalScan} ${waktuScan} WIB) • ${isOfflineNow ? "Antrean Offline" : "Mengirim ke Supabase..."}`
+        : lateInfo.isLate
+          ? `Absen ${modeLabel} pukul ${waktuScan} • Terlambat`
+          : (isOfflineNow
+              ? `Tersimpan offline pukul ${waktuScan} • Akan dikirim otomatis saat online`
+              : isPulangAwalToday
+                ? `Pulang Awal (${alasanFinal}) • Mengirim ke Supabase...`
+                : isDirectOutWithoutIn
+                  ? `Absen PULANG langsung tercatat (${timeNow}) • Mengirim ke Supabase...`
+                  : `Absen ${modeLabel} tercatat (${timeNow}) • Mengirim ke Supabase...`);
 
       showResult(lateInfo.isLate ? "late" : "success", statusBadgeText, displayTitleFull, instantMsg, cleanCode);
       showSuccessModal(
-        scanMode,
+        effectiveMode,
         displayNameMain,
-        isPulangAwalToday
-          ? `Pulang Lebih Awal (${waktuScan}) • ${alasanPulangAwal}`
-          : `Absen ${modeLabel} Berhasil (${waktuScan})`,
+        isManualEntry
+          ? `Manual ${modeLabel} (${tanggalScan} ${waktuScan}) • ${alasanFinal}`
+          : isPulangAwalToday
+            ? `Pulang Lebih Awal (${waktuScan}) • ${alasanFinal}`
+            : `Absen ${modeLabel} Berhasil (${waktuScan})`,
         lateInfo,
         displaySubInfo,
         cleanCode,
@@ -3124,11 +3664,14 @@
       );
 
       const logId = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
-      const historyDetail = lateInfo.isLate
-        ? `Absen ${modeLabel} • Terlambat • ${sourceLabel}`
-        : isPulangAwalToday
-          ? `Pulang Awal (${alasanPulangAwal}) • ${sourceLabel}`
-          : `Absen ${modeLabel} • ${sourceLabel} • ${isOfflineNow ? "Antrean Offline" : "Mengirim ke Supabase..."}`;
+      const historyDetail = isManualEntry
+        ? `Manual ${modeLabel} • ${alasanFinal} (${tanggalScan} ${waktuScan})`
+        : lateInfo.isLate
+          ? `Absen ${modeLabel} • Terlambat • ${sourceLabel}`
+          : isPulangAwalToday
+            ? `Pulang Awal (${alasanFinal}) • ${sourceLabel}`
+            : `Absen ${modeLabel} • ${sourceLabel} • ${isOfflineNow ? "Antrean Offline" : "Mengirim ke Supabase..."}`;
+
       prependHistory(
         waktuScan,
         displayTitleFull,
@@ -3137,7 +3680,8 @@
         logId,
         lateInfo.isLate ? "TERLAMBAT" : (isOfflineNow ? "Offline" : "Menyimpan..."),
         cleanCode,
-        resolvedSlot
+        resolvedSlot,
+        effectiveMode
       );
 
       syncQueue.push({
@@ -3145,13 +3689,14 @@
         code: cleanCode,
         scannerSlot: resolvedSlot,
         role: isGuru ? "GURU" : "SISWA",
-        mode: scanMode,
+        mode: effectiveMode,
         modeLabel,
-        alasan: alasanPulangAwal,
+        alasan: alasanFinal,
         sourceLabel,
         waktuScan,
         tanggalScan,
         timeNow,
+        isManualEntry,
         isLate: lateInfo.isLate,
         lateText: lateInfo.text,
         allowOutWithoutIn: true,
@@ -3185,8 +3730,8 @@
               const targetSlot = job.scannerSlot === 2 ? 2 : 1;
               const baseMetode = job.sourceLabel || (targetSlot === 2 ? "Scanner 2 (Web Serial)" : "Scanner 1 (HID)");
               const offlineTag = job.isOfflineScan
-                ? ` • Offline Scan (${job.waktuScan} WIB)`
-                : "";
+                ? ` • Offline Scan (${job.tanggalScan} ${job.waktuScan} WIB)`
+                : (job.isManualEntry ? ` • ${job.tanggalScan} ${job.waktuScan} WIB` : "");
 
               const insertPayload = {
                 id_user: job.code,
@@ -3195,17 +3740,27 @@
                 kiosk_key: getActiveKioskBackendToken()
               };
 
+              if (job.isManualEntry && job.tanggalScan && job.timeNow) {
+                insertPayload.created_at = `${job.tanggalScan}T${job.timeNow}+07:00`;
+              }
+
               if (job.alasan) {
                 insertPayload.alasan = job.isOfflineScan
-                  ? `${job.alasan} [Scan Offline ${job.waktuScan} WIB]`
+                  ? `${job.alasan} [Scan Offline ${job.tanggalScan} ${job.waktuScan} WIB]`
                   : job.alasan;
               } else if (job.isOfflineScan) {
                 insertPayload.alasan = `Scan Offline pukul ${job.waktuScan} WIB`;
               }
 
-              const { error: insertErr } = await sb
+              let { error: insertErr } = await sb
                 .from("scan_logs")
                 .insert([insertPayload]);
+
+              if (insertErr && insertPayload.created_at) {
+                delete insertPayload.created_at;
+                const retryRes = await sb.from("scan_logs").insert([insertPayload]);
+                insertErr = retryRes.error;
+              }
 
               if (insertErr) {
                 throw new Error(insertErr.message);
@@ -3249,9 +3804,11 @@
                 }
               }
 
-              const baseMsg = job.alasan
-                ? `Pulang Awal (${job.alasan}) tersimpan (${job.waktuScan}) • WA & Sheet diproses`
-                : `Absen ${job.modeLabel} tersimpan (${job.waktuScan}) • WA & Sheet diproses`;
+              const baseMsg = job.isManualEntry
+                ? `Manual ${job.modeLabel} (${job.alasan}) tersimpan (${job.tanggalScan} ${job.waktuScan}) • WA & Sheet diproses`
+                : job.alasan
+                  ? `Pulang Awal (${job.alasan}) tersimpan (${job.waktuScan}) • WA & Sheet diproses`
+                  : `Absen ${job.modeLabel} tersimpan (${job.waktuScan}) • WA & Sheet diproses`;
               const fullMsg = verifiedLate.isLate ? `${baseMsg} • Terlambat` : baseMsg;
 
               updateHistoryItem(
@@ -3259,7 +3816,7 @@
                 namaDisplay,
                 fullMsg,
                 true,
-                verifiedLate.isLate ? "TERLAMBAT" : (job.mode === "OUT" ? (job.alasan ? "PULANG AWAL" : "PULANG") : "MASUK"),
+                verifiedLate.isLate ? "TERLAMBAT" : (job.mode === "OUT" ? (job.alasan && !job.isManualEntry ? "PULANG AWAL" : "PULANG") : "MASUK"),
                 false,
                 false
               );
@@ -3826,7 +4383,8 @@
 
         const profile = getCachedUserProfile(idUser);
         const isKepsekRow = isKepsekProfile(idUser, profile);
-        const alasan = isKepsekRow ? "" : String(row.alasan || "").trim();
+        const alasan = String(row.alasan || "").trim();
+        const isManualNote = alasan.startsWith("Lupa Kartu") || alasan.startsWith("Kartu Hilang") || metode.includes("Input Manual");
         const titleDisplay = formatUserDisplay(idUser, profile);
 
         const keyUnique = row.id ? `sb_${row.id}` : `${normCode}_${mode}_${jamWib}`;
@@ -3837,10 +4395,10 @@
         if (isBrandNew) knownRowKeys.add(keyUnique);
 
         const lateInfo = checkLateStatus(mode, jamWib, profile, idUser);
-        const isPulangAwal = mode === "OUT" && !isKepsekRow && Boolean(alasan) && !alasan.startsWith("Scan Offline");
+        const isPulangAwal = mode === "OUT" && !isKepsekRow && !isManualNote && Boolean(alasan) && !alasan.startsWith("Scan Offline");
         const modeText = mode === "OUT"
-          ? (isPulangAwal ? `Pulang Awal (${alasan})` : "Pulang")
-          : (lateInfo.isLate ? "Masuk • Terlambat" : "Masuk • Hadir");
+          ? (isPulangAwal ? `Pulang Awal (${alasan})` : (isManualNote ? `Pulang (${alasan})` : "Pulang"))
+          : (lateInfo.isLate ? "Masuk • Terlambat" : (isManualNote ? `Masuk (${alasan})` : "Masuk • Hadir"));
 
         let syncInfo = "";
         if (statusWa === "SENT" && statusGas === "SYNCED") {
@@ -3947,12 +4505,12 @@
       sessionLogs.forEach(item => { item.isNew = false; });
     }
 
-    function prependHistory(time, title, detail, ok, logId, initialStatusLabel = "Menyimpan...", rawCode = "", scannerSlot = 1) {
+    function prependHistory(time, title, detail, ok, logId, initialStatusLabel = "Menyimpan...", rawCode = "", scannerSlot = 1, entryMode = scanMode) {
       const codeMatch = rawCode || String(title).replace("ID:", "").trim();
       sessionLogs.unshift({
         id: logId,
         rawCode: codeMatch,
-        mode: scanMode,
+        mode: entryMode === "OUT" ? "OUT" : "IN",
         scannerSlot: scannerSlot === 2 ? 2 : 1,
         isOptimistic: true,
         sortTime: time,
