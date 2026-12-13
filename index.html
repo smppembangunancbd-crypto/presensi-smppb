@@ -3849,8 +3849,7 @@
               const insertPayload = {
                 id_user: job.code,
                 mode: job.mode,
-                metode: `${baseMetode}${offlineTag}`,
-                kiosk_key: getActiveKioskBackendToken()
+                metode: `${baseMetode}${offlineTag}`
               };
 
               if (job.isManualEntry && job.tanggalScan && job.timeNow) {
@@ -4014,7 +4013,7 @@
         }
       }
     }
-
+    
     function scheduleOfflineRetry() {
       if (!navigator.onLine) return;
       if (offlineRetryTimer) clearTimeout(offlineRetryTimer);
