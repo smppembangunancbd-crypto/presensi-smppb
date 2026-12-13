@@ -1368,22 +1368,33 @@
     let inputAutoSubmitTimer = null;
     let inputLastTypedTs = 0;
 
+    function normalizeScannerSlot(slotVal, fallback = 1) {
+      if (slotVal === "CAM" || String(slotVal).toUpperCase() === "CAM") return "CAM";
+      if (slotVal === 2 || String(slotVal) === "2") return 2;
+      if (slotVal === 1 || String(slotVal) === "1") return 1;
+      return fallback;
+    }
+
     function detectSlotFromMetode(metodeText, fallbackSlot = 1) {
       const m = String(metodeText || "").toUpperCase();
+      if (m.includes("KAMERA") || m.includes("CAMERA")) {
+        return "CAM";
+      }
       if (m.includes("SCANNER 2") || m.includes("SERIAL-2") || m.includes("COM2")) {
         return 2;
       }
       if (m.includes("SCANNER 1") || m.includes("SERIAL-1") || m.includes("HID")) {
         return 1;
       }
-      return fallbackSlot === 2 ? 2 : 1;
+      return normalizeScannerSlot(fallbackSlot, 1);
     }
 
     function setHistorySlotFilter(filterVal) {
-      historySlotFilter = (filterVal === 1 || filterVal === 2) ? filterVal : "ALL";
+      historySlotFilter = (filterVal === 1 || filterVal === 2 || filterVal === "CAM") ? filterVal : "ALL";
       const btnAll = document.getElementById("filterSlotAll");
       const btn1 = document.getElementById("filterSlot1");
       const btn2 = document.getElementById("filterSlot2");
+      const btnCam = document.getElementById("filterSlotCam");
 
       if (btnAll) {
         btnAll.className = historySlotFilter === "ALL"
@@ -1400,11 +1411,16 @@
           ? "px-2.5 py-1 rounded-lg bg-cyan-600 text-white transition"
           : "px-2.5 py-1 rounded-lg text-cyan-300 hover:bg-cyan-500/15 transition";
       }
+      if (btnCam) {
+        btnCam.className = historySlotFilter === "CAM"
+          ? "px-2.5 py-1 rounded-lg bg-purple-600 text-white transition"
+          : "px-2.5 py-1 rounded-lg text-purple-300 hover:bg-purple-500/15 transition";
+      }
 
       renderHistoryList();
       keepScannerInputFocused();
     }
-
+    
     function loadPairedSerialRegistry() {
       try {
         const raw = localStorage.getItem(PAIRED_SERIAL_DEVICES_KEY);
