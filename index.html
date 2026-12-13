@@ -370,7 +370,7 @@
                 </div>
               </div>
 
-              <div class="flex items-center justify-between gap-2 pt-0.5">
+              <div class="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
                 <div class="inline-flex items-center gap-1 bg-slate-950/90 p-1 rounded-xl border border-slate-800 text-[10px] font-extrabold">
                   <button type="button" id="filterSlotAll" onclick="setHistorySlotFilter('ALL')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white transition">
                     Semua
@@ -385,7 +385,7 @@
                     Kamera HD
                   </button>
                 </div>
-                <span id="historySlotSummary" class="text-[10px] font-mono text-slate-400 truncate">S1: 0 • S2: 0</span>
+                <span id="historySlotSummary" class="text-[10px] font-mono text-slate-400 truncate">S1: 0 • S2: 0 • Cam: 0</span>
               </div>
             </div>
 
@@ -1420,7 +1420,7 @@
       renderHistoryList();
       keepScannerInputFocused();
     }
-    
+
     function loadPairedSerialRegistry() {
       try {
         const raw = localStorage.getItem(PAIRED_SERIAL_DEVICES_KEY);
@@ -2894,7 +2894,7 @@
             job.logId,
             job.isLate ? (isOfflineNow ? "TERLAMBAT (OFFLINE)" : "TERLAMBAT") : (isOfflineNow ? "Antrean Offline" : "Menyimpan..."),
             job.code,
-            job.scannerSlot || 1,
+            normalizeScannerSlot(job.scannerSlot, 1),
             job.mode
           );
         });
@@ -3488,7 +3488,7 @@
 
       lastScannedCode = code;
       lastScannedTime = now;
-      submitScanEntry(code, sourceLabel, 1);
+      submitScanEntry(code, sourceLabel, "CAM");
     }
 
     function handleManualInput(e) {
@@ -3533,11 +3533,12 @@
         ? manualOpts.overrideMode
         : scanMode;
 
-      const resolvedSlot = scannerSlot === 2 ? 2 : 1;
+      const isCameraSource = scannerSlot === "CAM" || String(sourceLabel || "").toUpperCase().includes("KAMERA");
+      const resolvedSlot = isCameraSource ? "CAM" : (scannerSlot === 2 ? 2 : 1);
 
       if (deviceMode === "CAMERA") {
         hideNotifCameraCard();
-      } else if (scannerSlot === 1 || scannerSlot === 2) {
+      } else if (resolvedSlot === 1 || resolvedSlot === 2) {
         hideNotifSlot(resolvedSlot);
       }
 
@@ -3593,8 +3594,8 @@
         recentSubmittedMap.set(codeModeKey, nowMs);
         playBeep(false);
         const alreadyMsg = `Sudah melakukan Absen ${modeLabel} pada tanggal ${tanggalScan} (maksimal 1x per hari).`;
-        if (!isManualEntry && deviceMode !== "CAMERA" && (scannerSlot === 1 || scannerSlot === 2)) {
-          updateScannerUnitCard(scannerSlot, {
+        if (!isManualEntry && deviceMode !== "CAMERA" && (resolvedSlot === 1 || resolvedSlot === 2)) {
+          updateScannerUnitCard(resolvedSlot, {
             rawCode: cleanCode,
             status: "error",
             badgeText: "DUPLIKAT",
@@ -3605,7 +3606,7 @@
           });
         }
         showResult("error", `SUDAH ABSEN ${modeLabel}`, displayTitleFull, alreadyMsg, cleanCode);
-        showErrorModal(displayTitleFull, alreadyMsg, cleanCode, resolvedSlot);
+        showErrorModal(displayTitleFull, alreadyMsg, cleanCode, resolvedSlot === 2 ? 2 : 1);
         lastScannedCode = cleanCode;
         lastScannedTime = nowMs;
         keepScannerInputFocused();
@@ -3620,8 +3621,8 @@
       const isDirectOutWithoutIn = (effectiveMode === "OUT" && !hasCheckedInToday);
       const lateInfo = checkLateStatus(effectiveMode, waktuScan, cachedProfile, cleanCode);
 
-      if (!isManualEntry && deviceMode !== "CAMERA" && (scannerSlot === 1 || scannerSlot === 2)) {
-        updateScannerUnitCard(scannerSlot, {
+      if (!isManualEntry && deviceMode !== "CAMERA" && (resolvedSlot === 1 || resolvedSlot === 2)) {
+        updateScannerUnitCard(resolvedSlot, {
           rawCode: cleanCode,
           status: lateInfo.isLate ? "late" : "success",
           badgeText: lateInfo.isLate ? "TERLAMBAT" : modeLabel,
@@ -3664,7 +3665,7 @@
         displaySubInfo,
         cleanCode,
         isPulangAwalToday,
-        resolvedSlot
+        resolvedSlot === 2 ? 2 : 1
       );
 
       const logId = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
@@ -3731,8 +3732,12 @@
 
           const results = await Promise.allSettled(
             batch.map(async (job) => {
-              const targetSlot = job.scannerSlot === 2 ? 2 : 1;
-              const baseMetode = job.sourceLabel || (targetSlot === 2 ? "Scanner 2 (Web Serial)" : "Scanner 1 (HID)");
+              const targetSlot = normalizeScannerSlot(job.scannerSlot, 1);
+              const baseMetode = job.sourceLabel || (
+                targetSlot === "CAM"
+                  ? "Kamera HD"
+                  : (targetSlot === 2 ? "Scanner 2 (Web Serial)" : "Scanner 1 (HID)")
+              );
               const offlineTag = job.isOfflineScan
                 ? ` • Offline Scan (${job.tanggalScan} ${job.waktuScan} WIB)`
                 : (job.isManualEntry ? ` • ${job.tanggalScan} ${job.waktuScan} WIB` : "");
@@ -3797,7 +3802,7 @@
               const verifiedLate = checkLateStatus(job.mode, job.waktuScan, effectiveProfile, job.code);
 
               const normJobCode = String(job.code || "").trim().toUpperCase();
-              if (scannerUnitState[targetSlot].activeCode === normJobCode && effectiveProfile && effectiveProfile.nama) {
+              if ((targetSlot === 1 || targetSlot === 2) && scannerUnitState[targetSlot].activeCode === normJobCode && effectiveProfile && effectiveProfile.nama) {
                 const nEl = document.getElementById(`scannerName${targetSlot}`);
                 const sEl = document.getElementById(`scannerSub${targetSlot}`);
                 if (nEl) nEl.textContent = effectiveProfile.nama;
@@ -3847,7 +3852,7 @@
                       : `ID: ${job.code}`;
                     camSubEl.classList.remove("hidden");
                   }
-                } else if (slotNotifCodes[targetSlot] === job.code) {
+                } else if ((targetSlot === 1 || targetSlot === 2) && slotNotifCodes[targetSlot] === job.code) {
                   const nameEl = document.getElementById(`notifName${targetSlot}`);
                   const subEl = document.getElementById(`notifSubInfo${targetSlot}`);
                   if (nameEl) nameEl.textContent = effectiveProfile.nama;
@@ -4230,7 +4235,7 @@
 
     let realtimeChannel = null;
     let lastFeedFetchSeq = 0;
-    
+
     function subscribeScanLogsRealtime() {
       if (!navigator.onLine) return;
       try {
@@ -4238,7 +4243,7 @@
           sb.removeChannel(realtimeChannel);
           realtimeChannel = null;
         }
-    
+
         realtimeChannel = sb
           .channel("live-scan-logs-today")
           .on(
@@ -4253,13 +4258,13 @@
           .subscribe();
       } catch (e) {}
     }
-    
+
     function startLiveFeedPolling() {
       if (livePollTimer) {
         clearTimeout(livePollTimer);
         livePollTimer = null;
       }
-    
+
       const runLoop = async () => {
         if (isAuthenticated && navigator.onLine) {
           await fetchLiveAttendanceFeed(false);
@@ -4268,34 +4273,34 @@
         }
         livePollTimer = setTimeout(runLoop, 2500);
       };
-    
+
       runLoop();
     }
-    
+
     async function fetchLiveAttendanceFeed(isManualClick = false) {
       if (typeof isAuthenticated !== "undefined" && !isAuthenticated) return;
       if (typeof sb === "undefined" || !sb) return;
-    
+
       const icon = document.getElementById("liveRefreshIcon");
       const updEl = document.getElementById("liveLastUpdate");
-    
+
       if (!navigator.onLine) {
         if (typeof updateNetworkUI === "function") updateNetworkUI();
         if (updEl) updEl.textContent = "Offline • Cache Lokal";
         if (typeof renderHistoryList === "function") renderHistoryList();
         return;
       }
-    
+
       if (typeof isFetchingLiveFeed !== "undefined" && isFetchingLiveFeed) {
         if (isManualClick && updEl) updEl.textContent = "Sedang memuat...";
         return;
       }
-    
+
       if (typeof isFetchingLiveFeed !== "undefined") isFetchingLiveFeed = true;
       const fetchSeq = (typeof lastFeedFetchSeq !== "undefined" ? ++lastFeedFetchSeq : Date.now());
       if (icon) icon.classList.add("fa-spin");
       if (isManualClick && updEl) updEl.textContent = "Menyegarkan...";
-    
+
       const wibDateStr =
         typeof getTodayWibDateStr === "function"
           ? getTodayWibDateStr()
@@ -4305,7 +4310,7 @@
               month: "2-digit",
               day: "2-digit",
             }).format(new Date());
-    
+
       const toWibHHMM = (iso) => {
         if (typeof formatIsoToWibHHMM === "function") return formatIsoToWibHHMM(iso);
         if (!iso) return "--:--";
@@ -4320,11 +4325,11 @@
           .format(d)
           .replace(".", ":");
       };
-    
+
       try {
         const startWib = `${wibDateStr}T00:00:00+07:00`;
         const endWib = `${wibDateStr}T23:59:59.999+07:00`;
-    
+
         const { data, error } = await sb
           .from("scan_logs")
           .select("id, id_user, mode, metode, alasan, wa_status, gsheet_status, created_at")
@@ -4332,14 +4337,18 @@
           .lte("created_at", endWib)
           .order("created_at", { ascending: false })
           .limit(100);
-    
+
         if (error) throw error;
         if (typeof lastFeedFetchSeq !== "undefined" && fetchSeq !== lastFeedFetchSeq) return;
-    
+
         const serverRows = Array.isArray(data) ? data : [];
+        if (typeof syncLocalLockWithSupabaseLogs === "function") {
+          syncLocalLockWithSupabaseLogs(serverRows);
+        }
+
         const serverCodeModes = new Set();
         let rejectedCount = 0;
-    
+
         const mappedServer = serverRows.map((r) => {
           const code = String(r.id_user || "").trim().toUpperCase();
           const mode = String(r.mode || "IN").trim().toUpperCase();
@@ -4349,11 +4358,11 @@
           const statusGas = String(r.gsheet_status || "").trim();
           const prof = typeof getCachedUserProfile === "function" ? getCachedUserProfile(code) : null;
           const jamWib = toWibHHMM(r.created_at) || "--:--";
-    
+
           if (code && (mode === "IN" || mode === "OUT")) {
             serverCodeModes.add(`${code}_${mode}`);
           }
-    
+
           if (
             statusGas.startsWith("GAS_REJECTED") ||
             statusGas.startsWith("ERROR") ||
@@ -4361,17 +4370,17 @@
           ) {
             rejectedCount++;
           }
-    
+
           const lateInfo =
             typeof checkLateStatus === "function"
               ? checkLateStatus(mode, jamWib, prof, code)
               : { isLate: false };
-    
+
           const titleText =
             typeof formatUserDisplay === "function"
               ? formatUserDisplay(code, prof)
               : (prof?.nama ? `${prof.nama} (${code})` : code);
-    
+
           const syncParts = [];
           if (statusWa === "SENT" || statusWa === "QUEUED" || statusWa.includes("QUEUED")) {
             syncParts.push(statusWa === "SENT" ? "WA Terkirim" : "WA Antre");
@@ -4381,10 +4390,10 @@
           } else if (statusGas.startsWith("GAS_REJECTED")) {
             syncParts.push("Sheet Pending");
           }
-    
+
           const syncSuffix = syncParts.length > 0 ? ` • ${syncParts.join(" & ")}` : "";
           const alasanSuffix = alasan ? ` (${alasan})` : "";
-    
+
           return {
             id: r.id ? `sb_${r.id}` : `${code}_${mode}_${r.created_at}`,
             rawCode: code,
@@ -4400,31 +4409,31 @@
             isNew: false,
           };
         });
-    
+
         if (typeof failedGasCountToday !== "undefined") {
           failedGasCountToday = rejectedCount;
           if (typeof updateRetryGasButtonUI === "function") updateRetryGasButtonUI();
         }
-    
+
         const queueList = typeof syncQueue !== "undefined" && Array.isArray(syncQueue) ? syncQueue : [];
         const pendingQueueKeys = new Set(
           queueList.map((j) => `${String(j.code || "").trim().toUpperCase()}_${j.mode}`)
         );
-    
+
         const currentLogs = typeof sessionLogs !== "undefined" && Array.isArray(sessionLogs) ? sessionLogs : [];
         const keptPending = currentLogs.filter((item) => {
           if (!item.isOptimistic) return false;
           const key = `${String(item.rawCode || "").trim().toUpperCase()}_${item.mode || ""}`;
           return pendingQueueKeys.has(key) && !serverCodeModes.has(key);
         });
-    
+
         if (typeof sessionLogs !== "undefined") {
           sessionLogs = [...keptPending, ...mappedServer].slice(0, 80);
         }
         if (typeof renderHistoryList === "function") {
           renderHistoryList();
         }
-    
+
         if (updEl) {
           const nowWibStr = new Intl.DateTimeFormat("id-ID", {
             timeZone: "Asia/Jakarta",
@@ -4447,7 +4456,7 @@
         if (icon) icon.classList.remove("fa-spin");
       }
     }
-    
+
     function syncLocalLockWithSupabaseLogs(scanRows) {
       if (syncQueue.length > 0 || isSyncWorkerRunning) return;
 
@@ -4560,33 +4569,39 @@
     function renderHistoryList() {
       const container = document.getElementById("sessionHistoryList");
       const summaryEl = document.getElementById("historySlotSummary");
-      const s1Count = sessionLogs.filter(i => (i.scannerSlot || 1) === 1).length;
-      const s2Count = sessionLogs.filter(i => (i.scannerSlot || 1) === 2).length;
+      const s1Count = sessionLogs.filter(i => normalizeScannerSlot(i.scannerSlot, 1) === 1).length;
+      const s2Count = sessionLogs.filter(i => normalizeScannerSlot(i.scannerSlot, 1) === 2).length;
+      const camCount = sessionLogs.filter(i => normalizeScannerSlot(i.scannerSlot, 1) === "CAM").length;
       if (summaryEl) {
-        summaryEl.textContent = `S1: ${s1Count} • S2: ${s2Count}`;
+        summaryEl.textContent = `S1: ${s1Count} • S2: ${s2Count} • Cam: ${camCount}`;
       }
 
       const visibleLogs = historySlotFilter === "ALL"
         ? sessionLogs
-        : sessionLogs.filter(item => (item.scannerSlot || 1) === historySlotFilter);
+        : sessionLogs.filter(item => normalizeScannerSlot(item.scannerSlot, 1) === historySlotFilter);
 
       document.getElementById("scanCounterBadge").textContent = `${visibleLogs.length} log`;
 
       if (visibleLogs.length === 0) {
+        const emptyLabel = historySlotFilter === "CAM"
+          ? "Kamera HD"
+          : `Scanner ${historySlotFilter}`;
         const emptyMsg = !navigator.onLine
           ? "Mode offline aktif: belum ada log tersimpan lokal hari ini."
           : (historySlotFilter === "ALL"
               ? "Belum ada data kehadiran hari ini di Supabase."
-              : `Belum ada log kehadiran untuk Scanner ${historySlotFilter} hari ini.`);
+              : `Belum ada log kehadiran untuk ${emptyLabel} hari ini.`);
         container.innerHTML = `<div class="p-4 text-center text-slate-500">${emptyMsg}</div>`;
         return;
       }
 
       container.innerHTML = visibleLogs.map(item => {
-        const slotNum = item.scannerSlot === 2 ? 2 : 1;
-        const slotBadgeHtml = slotNum === 2
-          ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/35 shrink-0">SCANNER 2</span>`
-          : `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 shrink-0">SCANNER 1</span>`;
+        const slotVal = normalizeScannerSlot(item.scannerSlot, 1);
+        const slotBadgeHtml = slotVal === "CAM"
+          ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/35 shrink-0">KAMERA HD</span>`
+          : slotVal === 2
+            ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/35 shrink-0">SCANNER 2</span>`
+            : `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 shrink-0">SCANNER 1</span>`;
 
         const isLate = String(item.statusLabel || "").startsWith("TERLAMBAT");
         const isOut = item.mode === "OUT" || String(item.statusLabel || "").startsWith("PULANG");
@@ -4624,7 +4639,7 @@
         id: logId,
         rawCode: codeMatch,
         mode: entryMode === "OUT" ? "OUT" : "IN",
-        scannerSlot: scannerSlot === 2 ? 2 : 1,
+        scannerSlot: normalizeScannerSlot(scannerSlot, 1),
         isOptimistic: true,
         sortTime: time,
         time,
