@@ -397,8 +397,8 @@
 
       </div>
 
-      <!-- TEMPELKAN DI SINI (setelah </div> grid utama, sebelum </main>) -->
-      <div id="devScanTestPanel" style="display: none;" class="bg-amber-500/10 border-2 border-dashed border-amber-500/50 rounded-2xl p-3.5 space-y-2">
+      <!-- PANEL UJI COBA SCAN (DEV - ?test=1 + PIN ADMIN) -->
+      <div id="devScanTestPanel" style="display: none;" class="bg-amber-500/10 border-2 border-dashed border-amber-500/50 rounded-2xl p-3.5 space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
             <i class="fa-solid fa-flask mr-1"></i> Mode Uji Coba Scan (Dev)
@@ -411,8 +411,17 @@
             id="devTestUserId"
             autocomplete="off"
             placeholder="Ketik NIS / NIP uji..."
-            class="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:border-amber-400"
+            class="flex-1 min-w-[150px] px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:border-amber-400"
           />
+          <select
+            id="devTestSlotSelect"
+            title="Pilih Slot Perangkat Uji"
+            class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-amber-200 text-xs font-bold focus:outline-none focus:border-amber-400"
+          >
+            <option value="1">Slot: Scanner 1 (HID)</option>
+            <option value="2">Slot: Scanner 2 (Web Serial)</option>
+            <option value="CAM">Slot: Kamera HD</option>
+          </select>
           <button type="button" id="btnDevTestIn" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs transition">
             Uji Scan Masuk
           </button>
@@ -734,6 +743,9 @@
       } else if (alertNoUrl && admin) {
         updateUrlAlertVisibility();
       }
+      if (typeof syncDevScanTestPanelVisibility === "function") {
+        syncDevScanTestPanelVisibility();
+      }
     }
 
     function denyNonAdminAccess(actionName = "pengaturan ini") {
@@ -765,6 +777,10 @@
       stopCamera();
       currentPinBuffer = "";
       updatePinDotsUI(false);
+
+      if (typeof syncDevScanTestPanelVisibility === "function") {
+        syncDevScanTestPanelVisibility();
+      }
 
       const overlay = document.getElementById("pinKeypadOverlay");
       const errEl = document.getElementById("pinErrorMsg");
@@ -4716,11 +4732,12 @@
       syncDevScanTestPanelVisibility();
 
       const inputEl = document.getElementById("devTestUserId");
+      const slotSelectEl = document.getElementById("devTestSlotSelect");
       const btnIn = document.getElementById("btnDevTestIn");
       const btnOut = document.getElementById("btnDevTestOut");
       const btnReset = document.getElementById("btnDevResetLock");
       const statusEl = document.getElementById("devScanTestStatus");
-      if (!inputEl || !btnIn || !btnOut || !btnReset || devScanTestBound) return;
+      if (!inputEl || !slotSelectEl || !btnIn || !btnOut || !btnReset || devScanTestBound) return;
       devScanTestBound = true;
 
       const setStatus = (msg) => {
@@ -4752,13 +4769,21 @@
           return;
         }
 
+        const rawSlot = String(slotSelectEl.value || "1").trim().toUpperCase();
+        const chosenSlot = rawSlot === "CAM" ? "CAM" : (rawSlot === "2" ? 2 : 1);
+        const slotSourceText = chosenSlot === "CAM"
+          ? `Uji Kamera HD (${targetMode})`
+          : chosenSlot === 2
+            ? `Uji Scanner 2 (${targetMode})`
+            : `Uji Scanner 1 (${targetMode})`;
+
         recentSubmittedMap.delete(`${code}_${targetMode}`);
         lastScannedCode = "";
         lastScannedTime = 0;
 
         setScanMode(targetMode, true);
-        submitScanEntry(code, `Uji Coba (${targetMode})`, 1);
-        setStatus(`Uji ${targetMode} dikirim untuk ${code}`);
+        submitScanEntry(code, slotSourceText, chosenSlot);
+        setStatus(`Uji ${targetMode} (${chosenSlot === "CAM" ? "Kamera HD" : "Scanner " + chosenSlot}) dikirim untuk ${code}`);
       };
 
       btnIn.addEventListener("click", () => runDevTestScan("IN"));
