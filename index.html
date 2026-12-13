@@ -2267,20 +2267,14 @@
     async function syncUsersDirectoryFromSupabase() {
       if (!isAuthenticated || !navigator.onLine) return;
       try {
-        let res = await sb
+        const { data, error } = await sb
           .from("users_public")
-          .select("id_user, nama, kelas_jabatan, role");
-
-        if (res.error) {
-          res = await sb
-            .from("users_public")
-            .select("id_user, nama, kelas_jabatan");
-        }
-
-        if (!res.error && Array.isArray(res.data)) {
-          res.data.forEach(u => {
+          .select("id_user, nama, kelas_jabatan");
+    
+        if (!error && Array.isArray(data)) {
+          data.forEach(u => {
             if (u.id_user && u.nama) {
-              saveCachedUserProfile(u.id_user, u.nama, u.kelas_jabatan, u.role);
+              saveCachedUserProfile(u.id_user, u.nama, u.kelas_jabatan, "");
             }
           });
           if (isModalOpen("manualAttendanceModal")) {
@@ -4268,58 +4262,81 @@
       keepScannerInputFocused();
     });
 
-    async function fetchLiveAttendanceFeed(isManual = false) {
-      if (!isAuthenticated) return;
-      const updEl = document.getElementById("liveLastUpdate");
-      const dot = document.getElementById("liveDot");
-
-      if (!navigator.onLine) {
-        updateNetworkUI();
-        if (updEl) updEl.textContent = "Offline • Cache Lokal";
-        if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400";
-        renderHistoryList();
-        return;
-      }
-
-      if (isFetchingLiveFeed && !isManual && (Date.now() - fetchStartedAt) < 4000) {
-        return;
-      }
-
+    async function fetchLiveAttendanceFeed(isManualClick = false) {
+      if (!isAuthenticated || isFetchingLiveFeed) return;
       isFetchingLiveFeed = true;
       fetchStartedAt = Date.now();
+    
       const icon = document.getElementById("liveRefreshIcon");
-      if (icon && isManual) icon.classList.add("fa-spin");
-
+      const updEl = document.getElementById("liveLastUpdate");
+      if (icon) icon.classList.add("fa-spin");
+      if (isManualClick && updEl) updEl.textContent = "Menyegarkan...";
+    
       try {
-        if (Object.keys(usersDirectoryMap).length === 0) {
-          await syncUsersDirectoryFromSupabase();
-        }
-
-        const { startIso, endIso } = getTodayWibIsoRange();
+        const todayWib = getTodayWibDateStr();
+        const startWib = `${todayWib}T00:00:00+07:00`;
+        const endWib = `${todayWib}T23:59:59+07:00`;
+    
         const { data, error } = await sb
           .from("scan_logs")
-          .select("id, id_user, mode, metode, alasan, wa_status, gsheet_status, created_at")
-          .gte("created_at", startIso)
-          .lte("created_at", endIso)
+          .select("id, id_user, mode, metode, alasan, created_at")
+          .gte("created_at", startWib)
+          .lte("created_at", endWib)
           .order("created_at", { ascending: false })
           .limit(100);
-
-        if (error) {
-          throw new Error(error.message);
+    
+        if (error) throw error;
+    
+        const serverRows = Array.isArray(data) ? data : [];
+        const pendingByCodeMode = new Set(
+          (syncQueue || []).map(j => `${String(j.code || "").trim().toUpperCase()}_${j.mode}`)
+        );
+    
+        // Pertahankan hanya item antrean lokal yang belum ada di server
+        const keptPending = (sessionLogs || []).filter(item => {
+          const key = `${String(item.code || "").trim().toUpperCase()}_${item.mode || ""}`;
+          return item.isPending && pendingByCodeMode.has(key);
+        });
+    
+        const mappedServer = serverRows.map(r => {
+          const code = String(r.id_user || "").trim().toUpperCase();
+          const prof = getCachedUserProfile(code);
+          const createdDate = new Date(r.created_at);
+          const jamWib = isNaN(createdDate.getTime())
+            ? "--:--"
+            : new Intl.DateTimeFormat("en-GB", {
+                timeZone: "Asia/Jakarta",
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: false
+              }).format(createdDate);
+    
+          return {
+            id: r.id || `${code}_${r.created_at}`,
+            code,
+            mode: r.mode || "IN",
+            time: jamWib,
+            title: formatUserDisplay(code, prof),
+            detail: `${r.mode === "OUT" ? "Absen PULANG" : "Absen MASUK"} • ${r.metode || "Scanner"}${r.alasan ? ` (${r.alasan})` : ""}`,
+            isPending: false,
+            statusBadge: r.mode === "OUT" ? "PULANG" : "MASUK",
+            scannerSlot: detectSlotFromMetode(r.metode, 1),
+            ts: createdDate.getTime() || Date.now()
+          };
+        });
+    
+        sessionLogs = [...keptPending, ...mappedServer];
+        if (typeof renderHistoryList === "function") {
+          renderHistoryList();
         }
-
-        updateNetworkUI();
-        mergeSupabaseScanLogsFeed(Array.isArray(data) ? data : []);
-
-        const p = getWibNowParts();
-        if (updEl) updEl.textContent = `Supabase Live • ${p.hour}:${p.minute}:${p.second}`;
-        if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping";
-      } catch (e) {
-        updateNetworkUI();
         if (updEl) {
-          updEl.textContent = navigator.onLine ? "Mencoba ulang..." : "Offline • Cache Lokal";
+          const nowWib = getWibNowParts();
+          updEl.textContent = `${nowWib.hour}:${nowWib.minute}:${nowWib.second} WIB`;
         }
-        if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400";
+      } catch (e) {
+        if (updEl && !navigator.onLine) {
+          updEl.textContent = "Offline • Cache Lokal";
+        }
       } finally {
         isFetchingLiveFeed = false;
         if (icon) icon.classList.remove("fa-spin");
