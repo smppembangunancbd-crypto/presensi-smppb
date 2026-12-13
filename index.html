@@ -416,7 +416,7 @@
           <select
             id="devTestSlotSelect"
             title="Pilih Slot Perangkat Uji"
-            class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-amber-200 text-xs font-bold focus:outline-none focus:border-amber-400"
+            class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-amber-200 text-xs font-bold focus:outline-none focus:border-amber-400 cursor-pointer"
           >
             <option value="1">Slot: Scanner 1 (HID)</option>
             <option value="2">Slot: Scanner 2 (Web Serial)</option>
@@ -2542,7 +2542,12 @@
     }
 
     function isAnyBlockingOverlayOpen() {
+      const activeEl = document.activeElement;
+      const isInteractingWithDevPanel = Boolean(
+        activeEl && activeEl.closest && activeEl.closest("#devScanTestPanel")
+      );
       return (
+        isInteractingWithDevPanel ||
         isModalOpen("configModal") ||
         isModalOpen("serialPickerModal") ||
         isModalOpen("manualPinGateModal") ||
@@ -2704,6 +2709,7 @@
         if (!isAuthenticated) return;
         if (deviceMode !== "MULTI_SCANNER") return;
         if (isAnyBlockingOverlayOpen()) return;
+        if (e.target && e.target.closest && e.target.closest("#devScanTestPanel")) return;
         const tag = e.target ? e.target.tagName.toLowerCase() : "";
         if (tag !== "input" && tag !== "select" && tag !== "textarea" && tag !== "button") {
           keepScannerInputFocused();
@@ -4808,6 +4814,26 @@
         if (statusEl) statusEl.textContent = msg;
       };
 
+      const syncSlotWithDeviceMode = async () => {
+        const rawSlot = String(slotSelectEl.value || "1").trim().toUpperCase();
+        if (rawSlot === "CAM" && deviceMode !== "CAMERA") {
+          await setDeviceMode("CAMERA", false);
+        } else if (rawSlot !== "CAM" && deviceMode !== "MULTI_SCANNER") {
+          await setDeviceMode("MULTI_SCANNER", false);
+        }
+      };
+
+      const panelEl = document.getElementById("devScanTestPanel");
+      if (panelEl) {
+        ["mousedown", "click", "focusin"].forEach(evtName => {
+          panelEl.addEventListener(evtName, (e) => e.stopPropagation());
+        });
+      }
+
+      slotSelectEl.addEventListener("change", () => {
+        syncSlotWithDeviceMode();
+      });
+
       const clearUserDailyLock = (rawCode) => {
         const code = String(rawCode || "").trim().toUpperCase();
         if (!code || typeof getTodayDateKey !== "function") return;
@@ -4821,7 +4847,7 @@
         } catch (e) {}
       };
 
-      const runDevTestScan = (targetMode) => {
+      const runDevTestScan = async (targetMode) => {
         if (typeof isAdminSession !== "function" || !isAdminSession()) {
           syncDevScanTestPanelVisibility();
           setStatus("Khusus sesi PIN Admin.");
@@ -4832,6 +4858,8 @@
           setStatus("Isi NIS / NIP uji terlebih dahulu.");
           return;
         }
+
+        await syncSlotWithDeviceMode();
 
         const rawSlot = String(slotSelectEl.value || "1").trim().toUpperCase();
         const chosenSlot = rawSlot === "CAM" ? "CAM" : (rawSlot === "2" ? 2 : 1);
