@@ -1196,10 +1196,9 @@
       try {
         let deletedCount = 0;
         let edgeSucceeded = false;
-        let gasResetDone = false;
         let messageResult = "";
     
-        // 1. Panggil Edge Function process-scan
+        // 1. Panggil Edge Function process-scan untuk hapus di Supabase
         try {
           const res = await fetch(EDGE_PROCESS_SCAN_URL, {
             method: "POST",
@@ -1219,9 +1218,8 @@
           const data = await res.json().catch(() => null);
           if (res.ok && data && data.success) {
             edgeSucceeded = true;
-            gasResetDone = Boolean(data.gas_synced || data.sheet_deleted);
             deletedCount = Number(data.deleted_count ?? data.deleted ?? 0);
-            messageResult = data.message || `Berhasil mereset ${deletedCount} log absen untuk ${idUser}.`;
+            messageResult = data.message || `Supabase: ${deletedCount} log dihapus (${idUser}).`;
           }
         } catch (edgeErr) {}
     
@@ -1244,35 +1242,49 @@
           }
           deletedCount = Number(count || 0);
           messageResult = deletedCount > 0
-            ? `Berhasil mereset ${deletedCount} log absen hari ini untuk ${idUser}.`
-            : `Kunci lokal untuk ${idUser} dibersihkan.`;
+            ? `Supabase: ${deletedCount} log dihapus (${idUser}).`
+            : `Supabase: 0 log ditemukan untuk ${idUser}.`;
         }
     
-        // 3. Pastikan Google Sheet (sheet Absensi via GAS) juga ikut dihapus
-        const gasUrl = getGasUrl();
-        if (!gasResetDone && gasUrl && gasUrl.startsWith("http")) {
+        // 3. Wajib kirim perintah hapus langsung ke Google Sheet (sheet Absensi via GAS)
+        const gasUrl = typeof getGasUrl === "function" ? getGasUrl() : "";
+        if (gasUrl && gasUrl.startsWith("http")) {
           try {
             const gasRes = await fetch(gasUrl, {
               method: "POST",
               headers: { "Content-Type": "text/plain;charset=utf-8" },
               body: JSON.stringify({
                 action: "reset_scan_today",
-                token: getActiveKioskBackendToken(),
+                token: typeof getActiveKioskBackendToken === "function" ? getActiveKioskBackendToken() : "",
                 id_user: idUser,
                 mode: mode,
                 tanggal: todayDate
               })
             });
-            const gasJson = await gasRes.json().catch(() => null);
+            const gasText = await gasRes.text();
+            let gasJson = null;
+            try {
+              gasJson = JSON.parse(gasText);
+            } catch (parseErr) {}
+    
             if (gasJson && gasJson.success) {
-              const sheetDel = Number(gasJson.deleted_count ?? gasJson.deleted ?? 0);
-              if (sheetDel > 0) {
-                messageResult += ` (${sheetDel} baris di Google Sheet ikut dihapus).`;
-              }
+              const sheetAffected =
+                Number(gasJson.deleted_count ?? gasJson.deleted ?? 0) +
+                Number(gasJson.updated_count ?? 0);
+              messageResult += sheetAffected > 0
+                ? ` Sheet Absensi: ${sheetAffected} data dihapus.`
+                : ` Sheet Absensi: tidak ada baris cocok (${todayDate}).`;
+            } else {
+              const errDetail = (gasJson && gasJson.message)
+                ? gasJson.message
+                : "Respon GAS bukan JSON (cek versi deployment GAS).";
+              messageResult += ` [Sheet Gagal: ${errDetail}]`;
             }
           } catch (gasErr) {
-            console.warn("Gagal sinkron reset ke GAS:", gasErr);
+            messageResult += ` [Koneksi GAS Error: ${gasErr.message}]`;
           }
+        } else {
+          messageResult += " [URL GAS belum diatur]";
         }
     
         // 4. Bersihkan kunci harian localStorage & antrean lokal perangkat ini
@@ -1285,7 +1297,7 @@
         showResetFeedback(messageResult, true);
         showResult(
           "success",
-          "RESET ABSEN BERHASIL",
+          "RESET ABSEN SELESAI",
           displayUser,
           `${messageResult} Kartu dapat langsung di-scan ulang.`,
           idUser
@@ -1295,7 +1307,7 @@
     
         setTimeout(() => {
           closeResetAbsenModal();
-        }, 1200);
+        }, 1800);
       } catch (err) {
         playBeep(false);
         showResetFeedback(err.message || "Terjadi kesalahan saat mereset absen.", false);
@@ -5151,9 +5163,9 @@
       const btnOut = document.getElementById("btnDevTestOut");
       const statusEl = document.getElementById("devScanTestStatus");
       if (!inputId || !btnIn || !btnOut) return;
-
+    
       syncDevScanTestPanelVisibility();
-
+    
       const runTestScan = (targetMode) => {
         if (!isAuthenticated || !isAdminSession() || !isDevScanTestEnabled()) {
           syncDevScanTestPanelVisibility();
@@ -5165,30 +5177,33 @@
           inputId.focus();
           return;
         }
-
+    
+        const resetInput = document.getElementById("resetIdUserInput");
+        if (resetInput) resetInput.value = testId;
+    
         const slotVal = slotSelect ? slotSelect.value : "1";
         const resolvedSlot = slotVal === "CAM" ? "CAM" : (slotVal === "2" ? 2 : 1);
         const backendVal = backendSelect ? backendSelect.value : "LOCAL_ONLY";
         const isOnlineBackend = backendVal === "ONLINE_BACKEND";
-
+    
         const sourceMap = {
           "1": "Scanner 1 (HID)",
           "2": "Scanner 2 (Web Serial)",
           "CAM": "Kamera HD"
         };
         const sourceName = sourceMap[String(resolvedSlot)] || "Scanner 1 (HID)";
-
+    
         unlockScannerAudio();
         if (typeof setScanMode === "function") {
           setScanMode(targetMode, true);
         }
-
+    
         if (statusEl) {
           statusEl.textContent = isOnlineBackend
             ? `Uji ${targetMode} ONLINE [${sourceName}]: ${testId}`
             : `Uji ${targetMode} LOKAL [${sourceName}]: ${testId}`;
         }
-
+    
         if (typeof submitScanEntry === "function") {
           submitScanEntry(testId, sourceName, resolvedSlot, {
             overrideMode: targetMode,
@@ -5197,10 +5212,10 @@
           });
         }
       };
-
+    
       btnIn.addEventListener("click", () => runTestScan("IN"));
       btnOut.addEventListener("click", () => runTestScan("OUT"));
-
+    
       inputId.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
           e.preventDefault();
