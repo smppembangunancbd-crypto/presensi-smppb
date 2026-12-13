@@ -4301,14 +4301,6 @@
       if (icon) icon.classList.add("fa-spin");
       if (isManualClick && updEl) updEl.textContent = "Menyegarkan...";
 
-      if (isManualClick) {
-        if (typeof recentSubmittedMap !== "undefined" && recentSubmittedMap && typeof recentSubmittedMap.clear === "function") {
-          recentSubmittedMap.clear();
-        }
-        if (typeof lastScannedCode !== "undefined") lastScannedCode = "";
-        if (typeof lastScannedTime !== "undefined") lastScannedTime = 0;
-      }
-
       const wibDateStr =
         typeof getTodayWibDateStr === "function"
           ? getTodayWibDateStr()
@@ -4350,7 +4342,9 @@
         if (typeof lastFeedFetchSeq !== "undefined" && fetchSeq !== lastFeedFetchSeq) return;
 
         const serverRows = Array.isArray(data) ? data : [];
-        syncLocalLockWithSupabaseLogs(serverRows);
+        if (typeof syncLocalLockWithSupabaseLogs === "function") {
+          syncLocalLockWithSupabaseLogs(serverRows);
+        }
 
         const serverCodeModes = new Set();
         let rejectedCount = 0;
@@ -4464,50 +4458,24 @@
     }
 
     function syncLocalLockWithSupabaseLogs(scanRows) {
-      if (typeof syncQueue !== "undefined" && Array.isArray(syncQueue) && syncQueue.length > 0) return;
-      if (typeof isSyncWorkerRunning !== "undefined" && isSyncWorkerRunning) return;
+      if (syncQueue.length > 0 || isSyncWorkerRunning) return;
 
-      const rows = Array.isArray(scanRows) ? scanRows : [];
       const freshRecords = {};
-
-      rows.forEach(row => {
-        const idUser = String((row && row.id_user) || "").trim().toUpperCase();
-        const mode = String((row && row.mode) || "IN").trim().toUpperCase();
+      scanRows.forEach(row => {
+        const idUser = String(row.id_user || "").trim().toUpperCase();
+        const mode = String(row.mode || "IN").trim().toUpperCase();
         if (!idUser || (mode !== "IN" && mode !== "OUT")) return;
 
-        const jamWib = typeof formatIsoToWibHHMM === "function"
-          ? formatIsoToWibHHMM(row.created_at)
-          : "";
-        if (!freshRecords[idUser]) freshRecords[idUser] = {};
-        freshRecords[idUser][mode] = jamWib || freshRecords[idUser][mode] || "00:00";
+        const jamWib = formatIsoToWibHHMM(row.created_at);
+        if (jamWib) {
+          if (!freshRecords[idUser]) freshRecords[idUser] = {};
+          freshRecords[idUser][mode] = jamWib;
+        }
       });
 
-      const targetKey = typeof getTodayDateKey === "function"
-        ? getTodayDateKey()
-        : "smp_pembangunan_absen_harian_" + (
-            typeof getTodayWibDateStr === "function"
-              ? getTodayWibDateStr()
-              : new Intl.DateTimeFormat("en-CA", {
-                  timeZone: "Asia/Jakarta",
-                  year: "numeric",
-                  month: "2-digit",
-                  day: "2-digit"
-                }).format(new Date())
-          );
-
       try {
-        localStorage.setItem(targetKey, JSON.stringify(freshRecords));
+        localStorage.setItem(getTodayDateKey(), JSON.stringify(freshRecords));
       } catch (e) {}
-
-      if (typeof recentSubmittedMap !== "undefined" && recentSubmittedMap && typeof recentSubmittedMap.clear === "function") {
-        recentSubmittedMap.clear();
-      }
-      if (typeof lastScannedCode !== "undefined") {
-        lastScannedCode = "";
-      }
-      if (typeof lastScannedTime !== "undefined") {
-        lastScannedTime = 0;
-      }
     }
 
     function mergeSupabaseScanLogsFeed(scanRows) {
