@@ -397,6 +397,34 @@
 
       </div>
 
+      <!-- TEMPELKAN DI SINI (setelah </div> grid utama, sebelum </main>) -->
+      <div id="devScanTestPanel" style="display: none;" class="bg-amber-500/10 border-2 border-dashed border-amber-500/50 rounded-2xl p-3.5 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
+            <i class="fa-solid fa-flask mr-1"></i> Mode Uji Coba Scan (Dev)
+          </span>
+          <span id="devScanTestStatus" class="text-[11px] font-mono text-amber-200/90">Siap uji</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            id="devTestUserId"
+            autocomplete="off"
+            placeholder="Ketik NIS / NIP uji..."
+            class="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:border-amber-400"
+          />
+          <button type="button" id="btnDevTestIn" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs transition">
+            Uji Scan Masuk
+          </button>
+          <button type="button" id="btnDevTestOut" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs transition">
+            Uji Scan Pulang
+          </button>
+          <button type="button" id="btnDevResetLock" class="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 font-bold text-xs transition">
+            Reset Kunci ID
+          </button>
+        </div>
+      </div>
+
     </main>
   </div>
 
@@ -4667,6 +4695,91 @@
         fetchLiveAttendanceFeed(false);
       }
     }
+
+    let devScanTestBound = false;
+
+    function syncDevScanTestPanelVisibility() {
+      const panelEl = document.getElementById("devScanTestPanel");
+      if (!panelEl) return;
+
+      const hasTestParam = new URLSearchParams(window.location.search).get("test") === "1";
+      const isAdmin = typeof isAdminSession === "function" && isAdminSession();
+
+      if (hasTestParam && isAdmin) {
+        panelEl.style.display = "";
+      } else {
+        panelEl.style.display = "none";
+      }
+    }
+
+    (function initDevScanTestControls() {
+      syncDevScanTestPanelVisibility();
+
+      const inputEl = document.getElementById("devTestUserId");
+      const btnIn = document.getElementById("btnDevTestIn");
+      const btnOut = document.getElementById("btnDevTestOut");
+      const btnReset = document.getElementById("btnDevResetLock");
+      const statusEl = document.getElementById("devScanTestStatus");
+      if (!inputEl || !btnIn || !btnOut || !btnReset || devScanTestBound) return;
+      devScanTestBound = true;
+
+      const setStatus = (msg) => {
+        if (statusEl) statusEl.textContent = msg;
+      };
+
+      const clearUserDailyLock = (rawCode) => {
+        const code = String(rawCode || "").trim().toUpperCase();
+        if (!code || typeof getTodayDateKey !== "function") return;
+        try {
+          const key = getTodayDateKey();
+          const records = JSON.parse(localStorage.getItem(key) || "{}");
+          if (records[code]) {
+            delete records[code];
+            localStorage.setItem(key, JSON.stringify(records));
+          }
+        } catch (e) {}
+      };
+
+      const runDevTestScan = (targetMode) => {
+        if (typeof isAdminSession !== "function" || !isAdminSession()) {
+          syncDevScanTestPanelVisibility();
+          setStatus("Khusus sesi PIN Admin.");
+          return;
+        }
+        const code = String(inputEl.value || "").trim().toUpperCase();
+        if (!code) {
+          setStatus("Isi NIS / NIP uji terlebih dahulu.");
+          return;
+        }
+
+        recentSubmittedMap.delete(`${code}_${targetMode}`);
+        lastScannedCode = "";
+        lastScannedTime = 0;
+
+        setScanMode(targetMode, true);
+        submitScanEntry(code, `Uji Coba (${targetMode})`, 1);
+        setStatus(`Uji ${targetMode} dikirim untuk ${code}`);
+      };
+
+      btnIn.addEventListener("click", () => runDevTestScan("IN"));
+      btnOut.addEventListener("click", () => runDevTestScan("OUT"));
+      btnReset.addEventListener("click", () => {
+        if (typeof isAdminSession !== "function" || !isAdminSession()) {
+          syncDevScanTestPanelVisibility();
+          setStatus("Khusus sesi PIN Admin.");
+          return;
+        }
+        const code = String(inputEl.value || "").trim().toUpperCase();
+        if (!code) {
+          setStatus("Isi NIS / NIP untuk reset kunci.");
+          return;
+        }
+        clearUserDailyLock(code);
+        recentSubmittedMap.delete(`${code}_IN`);
+        recentSubmittedMap.delete(`${code}_OUT`);
+        setStatus(`Kunci lokal ${code} hari ini dihapus.`);
+      });
+    })();
   </script>
 </body>
 </html>
