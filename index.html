@@ -401,7 +401,7 @@
       <div id="devScanTestPanel" style="display: none;" class="bg-amber-500/10 border-2 border-dashed border-amber-500/50 rounded-2xl p-3.5 space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
-            <i class="fa-solid fa-flask mr-1"></i> Mode Uji Coba Scan (Dev)
+            <i class="fa-solid fa-flask mr-1"></i> Mode Uji Coba Scan (Dev) — Terisolasi (Tanpa Supabase &amp; WA)
           </span>
           <span id="devScanTestStatus" class="text-[11px] font-mono text-amber-200/90">Siap uji</span>
         </div>
@@ -3573,6 +3573,7 @@
       if (!cleanCode) return;
 
       const isManualEntry = Boolean(manualOpts && typeof manualOpts === "object");
+      const isDevTest = Boolean(isManualEntry && manualOpts.isDevTest === true);
       const effectiveMode = (isManualEntry && (manualOpts.overrideMode === "IN" || manualOpts.overrideMode === "OUT"))
         ? manualOpts.overrideMode
         : scanMode;
@@ -3580,9 +3581,10 @@
       const isCameraSource = scannerSlot === "CAM" || String(sourceLabel || "").toUpperCase().includes("KAMERA");
       const resolvedSlot = isCameraSource ? "CAM" : (scannerSlot === 2 ? 2 : 1);
 
-      if (deviceMode === "CAMERA") {
+      if (deviceMode === "CAMERA" || isDevTest) {
         hideNotifCameraCard();
-      } else if (resolvedSlot === 1 || resolvedSlot === 2) {
+      }
+      if (resolvedSlot === 1 || resolvedSlot === 2) {
         hideNotifSlot(resolvedSlot);
       }
 
@@ -3590,7 +3592,7 @@
       const codeModeKey = `${normCode}_${effectiveMode}`;
       const nowMs = Date.now();
 
-      if (!isManualEntry) {
+      if (!isManualEntry && !isDevTest) {
         const prevSubmitTs = recentSubmittedMap.get(codeModeKey) || 0;
         if (prevSubmitTs > 0 && (nowMs - prevSubmitTs) < SAME_CODE_SILENT_IGNORE_MS) {
           keepScannerInputFocused();
@@ -3634,7 +3636,7 @@
         : `${roleTag} • ${cleanCode}`;
       const displayTitleFull = formatUserDisplay(cleanCode, cachedProfile);
 
-      if (hasAttendedToday(cleanCode, effectiveMode, tanggalScan)) {
+      if (!isDevTest && hasAttendedToday(cleanCode, effectiveMode, tanggalScan)) {
         recentSubmittedMap.set(codeModeKey, nowMs);
         playBeep(false);
         const alreadyMsg = `Sudah melakukan Absen ${modeLabel} pada tanggal ${tanggalScan} (maksimal 1x per hari).`;
@@ -3657,19 +3659,21 @@
         return;
       }
 
-      recentSubmittedMap.set(codeModeKey, nowMs);
-      lastScannedCode = cleanCode;
-      lastScannedTime = nowMs;
+      if (!isDevTest) {
+        recentSubmittedMap.set(codeModeKey, nowMs);
+        lastScannedCode = cleanCode;
+        lastScannedTime = nowMs;
+      }
 
       const hasCheckedInToday = hasAttendedToday(cleanCode, "IN", tanggalScan);
       const isDirectOutWithoutIn = (effectiveMode === "OUT" && !hasCheckedInToday);
       const lateInfo = checkLateStatus(effectiveMode, waktuScan, cachedProfile, cleanCode);
 
-      if (!isManualEntry && deviceMode !== "CAMERA" && (resolvedSlot === 1 || resolvedSlot === 2)) {
+      if ((!isManualEntry || isDevTest) && (resolvedSlot === 1 || resolvedSlot === 2)) {
         updateScannerUnitCard(resolvedSlot, {
           rawCode: cleanCode,
           status: lateInfo.isLate ? "late" : "success",
-          badgeText: lateInfo.isLate ? "TERLAMBAT" : modeLabel,
+          badgeText: isDevTest ? `UJI ${modeLabel}` : (lateInfo.isLate ? "TERLAMBAT" : modeLabel),
           title: displayNameMain,
           subtitle: displaySubInfo,
           timeText: timeNow,
@@ -3677,8 +3681,56 @@
         });
       }
 
-      markAttendedToday(cleanCode, effectiveMode, waktuScan, tanggalScan);
       playBeep(true);
+
+      // JALUR ISOLASI SIMULASI DEV (TANPA SUPABASE, WHATSAPP, MAUPUN KUNCI LOKAL)
+      if (isDevTest) {
+        const simBadge = lateInfo.isLate
+          ? `SIMULASI TERLAMBAT • ${modeLabel}`
+          : `SIMULASI DEV • ${modeLabel}`;
+        const simDesc = `Uji coba lokal (${sourceLabel}) • Tidak dikirim ke Supabase & WA`;
+        const logId = "dev_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+
+        showResult(lateInfo.isLate ? "late" : "success", simBadge, displayTitleFull, simDesc, cleanCode);
+
+        const simModalPayload = {
+          kind: "success",
+          mode: effectiveMode,
+          title: displayNameMain,
+          detail: `[SIMULASI DEV] Absen ${modeLabel} (${waktuScan}) • ${sourceLabel}`,
+          isLate: lateInfo.isLate,
+          subInfoText: displaySubInfo,
+          rawCode: cleanCode,
+          isPulangAwal: isPulangAwalToday,
+          durationMs: lateInfo.isLate ? NOTIF_DURATION_LATE_MS : NOTIF_DURATION_SUCCESS_MS
+        };
+
+        if (resolvedSlot === "CAM" || deviceMode === "CAMERA") {
+          renderCameraCenterNotif(simModalPayload);
+        } else {
+          hideNotifCameraCard();
+          renderSlotNotif(resolvedSlot === 2 ? 2 : 1, simModalPayload);
+        }
+
+        prependHistory(
+          waktuScan,
+          displayTitleFull,
+          `[SIMULASI DEV] Absen ${modeLabel} • ${sourceLabel} • Lokal saja`,
+          true,
+          logId,
+          lateInfo.isLate ? "TERLAMBAT (SIM)" : "SIMULASI",
+          cleanCode,
+          resolvedSlot,
+          effectiveMode
+        );
+        const addedSim = sessionLogs.find(item => item.id === logId);
+        if (addedSim) addedSim.isOptimistic = false;
+
+        keepScannerInputFocused();
+        return;
+      }
+
+      markAttendedToday(cleanCode, effectiveMode, waktuScan, tanggalScan);
 
       const isOfflineNow = !navigator.onLine;
       const statusBadgeText = lateInfo.isLate
@@ -3977,7 +4029,7 @@
       const camVis = Boolean(camCard && !camCard.classList.contains("hidden"));
 
       if (dualGrid) {
-        dualGrid.classList.toggle("hidden", deviceMode === "CAMERA");
+        dualGrid.classList.toggle("hidden", !s1Vis && !s2Vis);
       }
 
       if (!overlay) return;
@@ -4465,14 +4517,15 @@
         );
 
         const currentLogs = typeof sessionLogs !== "undefined" && Array.isArray(sessionLogs) ? sessionLogs : [];
-        const keptPending = currentLogs.filter((item) => {
+        const keptLocal = currentLogs.filter((item) => {
+          if (String(item.id || "").startsWith("dev_")) return true;
           if (!item.isOptimistic) return false;
           const key = `${String(item.rawCode || "").trim().toUpperCase()}_${item.mode || ""}`;
           return pendingQueueKeys.has(key) && !serverCodeModes.has(key);
         });
 
         if (typeof sessionLogs !== "undefined") {
-          sessionLogs = [...keptPending, ...mappedServer].slice(0, 80);
+          sessionLogs = [...keptLocal, ...mappedServer].slice(0, 80);
         }
         if (typeof renderHistoryList === "function") {
           renderHistoryList();
@@ -4596,6 +4649,7 @@
       updateRetryGasButtonUI();
 
       const pendingOptimistic = sessionLogs.filter(item => {
+        if (String(item.id || "").startsWith("dev_")) return true;
         if (!item.isOptimistic || syncQueue.length === 0) return false;
         const codeModeKey = `${String(item.rawCode || "").trim().toUpperCase()}_${item.mode}`;
         return !serverCodeModes.has(codeModeKey);
@@ -4716,6 +4770,8 @@
 
     function syncDevScanTestPanelVisibility() {
       const panelEl = document.getElementById("devScanTestPanel");
+      const slotSelectEl = document.getElementById("devTestSlotSelect");
+      const inputEl = document.getElementById("devTestUserId");
       if (!panelEl) return;
 
       const hasTestParam = new URLSearchParams(window.location.search).get("test") === "1";
@@ -4723,6 +4779,14 @@
 
       if (hasTestParam && isAdmin) {
         panelEl.style.display = "";
+        if (slotSelectEl) {
+          slotSelectEl.disabled = false;
+          slotSelectEl.removeAttribute("disabled");
+        }
+        if (inputEl) {
+          inputEl.disabled = false;
+          inputEl.removeAttribute("disabled");
+        }
       } else {
         panelEl.style.display = "none";
       }
@@ -4782,8 +4846,11 @@
         lastScannedTime = 0;
 
         setScanMode(targetMode, true);
-        submitScanEntry(code, slotSourceText, chosenSlot);
-        setStatus(`Uji ${targetMode} (${chosenSlot === "CAM" ? "Kamera HD" : "Scanner " + chosenSlot}) dikirim untuk ${code}`);
+        submitScanEntry(code, slotSourceText, chosenSlot, {
+          overrideMode: targetMode,
+          isDevTest: true
+        });
+        setStatus(`Simulasi ${targetMode} (${chosenSlot === "CAM" ? "Kamera HD" : "Scanner " + chosenSlot}) dirender untuk ${code}`);
       };
 
       btnIn.addEventListener("click", () => runDevTestScan("IN"));
