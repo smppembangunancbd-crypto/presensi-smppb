@@ -424,11 +424,11 @@
           </select>
           <select
             id="devTestBackendSelect"
-            title="Pilih Jalur Backend Uji Coba"
+            title="Pilih Jalur Uji Coba (Lokal: tanpa Supabase, WA & Sheet | Online: Supabase, WA & Sheet)"
             class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-cyan-200 text-xs font-bold focus:outline-none focus:border-amber-400 cursor-pointer"
           >
-            <option value="LOCAL_ONLY">Lokal Saja (Tanpa Supabase &amp; WA)</option>
-            <option value="LIVE_BACKEND">Kirim ke Supabase &amp; WA (Asli)</option>
+            <option value="LOCAL_ONLY">Lokal</option>
+            <option value="ONLINE_BACKEND">Online</option>
           </select>
           <button type="button" id="btnDevTestIn" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs transition">
             Uji Scan Masuk
@@ -3691,12 +3691,12 @@
 
       playBeep(true);
 
-      // JALUR ISOLASI SIMULASI DEV (TANPA SUPABASE, WHATSAPP, MAUPUN KUNCI LOKAL)
+      // JALUR LOKAL (TANPA SUPABASE, WA, SHEET MAUPUN KUNCI LOKAL)
       if (isDevTest) {
         const simBadge = lateInfo.isLate
-          ? `SIMULASI TERLAMBAT • ${modeLabel}`
-          : `SIMULASI DEV • ${modeLabel}`;
-        const simDesc = `Uji coba lokal (${sourceLabel}) • Tidak dikirim ke Supabase & WA`;
+          ? `LOKAL TERLAMBAT • ${modeLabel}`
+          : `LOKAL • ${modeLabel}`;
+        const simDesc = `Uji coba lokal (${sourceLabel}) • Tanpa Supabase, WA & Sheet`;
         const logId = "dev_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
 
         showResult(lateInfo.isLate ? "late" : "success", simBadge, displayTitleFull, simDesc, cleanCode);
@@ -3705,7 +3705,7 @@
           kind: "success",
           mode: effectiveMode,
           title: displayNameMain,
-          detail: `[SIMULASI DEV] Absen ${modeLabel} (${waktuScan}) • ${sourceLabel}`,
+          detail: `[LOKAL] Absen ${modeLabel} (${waktuScan}) • ${sourceLabel}`,
           isLate: lateInfo.isLate,
           subInfoText: displaySubInfo,
           rawCode: cleanCode,
@@ -3723,10 +3723,10 @@
         prependHistory(
           waktuScan,
           displayTitleFull,
-          `[SIMULASI DEV] Absen ${modeLabel} • ${sourceLabel} • Lokal saja`,
+          `[LOKAL] Absen ${modeLabel} • ${sourceLabel} • Tanpa Supabase, WA & Sheet`,
           true,
           logId,
-          lateInfo.isLate ? "TERLAMBAT (SIM)" : "SIMULASI",
+          lateInfo.isLate ? "TERLAMBAT (LOKAL)" : "LOKAL",
           cleanCode,
           resolvedSlot,
           effectiveMode
@@ -3849,7 +3849,8 @@
               const insertPayload = {
                 id_user: job.code,
                 mode: job.mode,
-                metode: `${baseMetode}${offlineTag}`
+                metode: `${baseMetode}${offlineTag}`,
+                kiosk_key: getActiveKioskBackendToken()
               };
 
               if (job.isManualEntry && job.tanggalScan && job.timeNow) {
@@ -4775,12 +4776,12 @@
 
         const rawSlot = String(slotSelectEl.value || "1").trim().toUpperCase();
         const chosenSlot = rawSlot === "CAM" ? "CAM" : (rawSlot === "2" ? 2 : 1);
-        const useLiveBackend = String(backendSelectEl.value || "LOCAL_ONLY") === "LIVE_BACKEND";
+        const isOnlineMode = String(backendSelectEl.value || "LOCAL_ONLY") === "ONLINE_BACKEND";
         const slotLabel = chosenSlot === "CAM" ? "Kamera HD" : `Scanner ${chosenSlot}`;
 
-        const slotSourceText = useLiveBackend
-          ? `${slotLabel} (Uji Dev • Supabase & WA)`
-          : `Uji ${slotLabel} (${targetMode})`;
+        const slotSourceText = isOnlineMode
+          ? `${slotLabel} (Uji Online • Supabase, WA & Sheet)`
+          : `Uji Lokal ${slotLabel} (${targetMode})`;
 
         recentSubmittedMap.delete(`${code}_${targetMode}`);
         lastScannedCode = "";
@@ -4789,13 +4790,13 @@
         setScanMode(targetMode, true);
         submitScanEntry(code, slotSourceText, chosenSlot, {
           overrideMode: targetMode,
-          isDevTest: !useLiveBackend
+          isDevTest: !isOnlineMode
         });
 
         setStatus(
-          useLiveBackend
-            ? `Dikirim ke Supabase & WA (${slotLabel} • ${targetMode}) untuk ${code}`
-            : `Simulasi Lokal (${slotLabel} • ${targetMode}) tanpa Supabase & WA untuk ${code}`
+          isOnlineMode
+            ? `Online (${slotLabel} • ${targetMode}) • Supabase, WA & Sheet untuk ${code}`
+            : `Lokal (${slotLabel} • ${targetMode}) • Tanpa Supabase, WA & Sheet untuk ${code}`
         );
       };
 
