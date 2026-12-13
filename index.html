@@ -4254,32 +4254,57 @@
     }
     
     async function fetchLiveAttendanceFeed(isManualClick = false) {
-      if (!isAuthenticated) return;
+      if (typeof isAuthenticated !== "undefined" && !isAuthenticated) return;
+      if (typeof sb === "undefined" || !sb) return;
     
       const icon = document.getElementById("liveRefreshIcon");
       const updEl = document.getElementById("liveLastUpdate");
     
       if (!navigator.onLine) {
-        updateNetworkUI();
+        if (typeof updateNetworkUI === "function") updateNetworkUI();
         if (updEl) updEl.textContent = "Offline • Cache Lokal";
-        renderHistoryList();
+        if (typeof renderHistoryList === "function") renderHistoryList();
         return;
       }
     
-      if (isFetchingLiveFeed) {
+      if (typeof isFetchingLiveFeed !== "undefined" && isFetchingLiveFeed) {
         if (isManualClick && updEl) updEl.textContent = "Sedang memuat...";
         return;
       }
     
-      isFetchingLiveFeed = true;
-      const fetchSeq = ++lastFeedFetchSeq;
+      if (typeof isFetchingLiveFeed !== "undefined") isFetchingLiveFeed = true;
+      const fetchSeq = (typeof lastFeedFetchSeq !== "undefined" ? ++lastFeedFetchSeq : Date.now());
       if (icon) icon.classList.add("fa-spin");
       if (isManualClick && updEl) updEl.textContent = "Menyegarkan...";
     
+      const wibDateStr =
+        typeof getTodayWibDateStr === "function"
+          ? getTodayWibDateStr()
+          : new Intl.DateTimeFormat("en-CA", {
+              timeZone: "Asia/Jakarta",
+              year: "numeric",
+              month: "2-digit",
+              day: "2-digit",
+            }).format(new Date());
+    
+      const toWibHHMM = (iso) => {
+        if (typeof formatIsoToWibHHMM === "function") return formatIsoToWibHHMM(iso);
+        if (!iso) return "--:--";
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return "--:--";
+        return new Intl.DateTimeFormat("id-ID", {
+          timeZone: "Asia/Jakarta",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        })
+          .format(d)
+          .replace(".", ":");
+      };
+    
       try {
-        const todayWib = getTodayWibDateStr();
-        const startWib = `${todayWib}T00:00:00+07:00`;
-        const endWib = `${todayWib}T23:59:59.999+07:00`;
+        const startWib = `${wibDateStr}T00:00:00+07:00`;
+        const endWib = `${wibDateStr}T23:59:59.999+07:00`;
     
         const { data, error } = await sb
           .from("scan_logs")
@@ -4290,7 +4315,7 @@
           .limit(100);
     
         if (error) throw error;
-        if (fetchSeq !== lastFeedFetchSeq) return;
+        if (typeof lastFeedFetchSeq !== "undefined" && fetchSeq !== lastFeedFetchSeq) return;
     
         const serverRows = Array.isArray(data) ? data : [];
         const serverCodeModes = new Set();
@@ -4303,8 +4328,8 @@
           const alasan = String(r.alasan || "").trim();
           const statusWa = String(r.wa_status || "").trim();
           const statusGas = String(r.gsheet_status || "").trim();
-          const prof = getCachedUserProfile(code);
-          const jamWib = formatIsoToWibHHMM(r.created_at) || "--:--";
+          const prof = typeof getCachedUserProfile === "function" ? getCachedUserProfile(code) : null;
+          const jamWib = toWibHHMM(r.created_at) || "--:--";
     
           if (code && (mode === "IN" || mode === "OUT")) {
             serverCodeModes.add(`${code}_${mode}`);
@@ -4318,7 +4343,16 @@
             rejectedCount++;
           }
     
-          const lateInfo = checkLateStatus(mode, jamWib, prof, code);
+          const lateInfo =
+            typeof checkLateStatus === "function"
+              ? checkLateStatus(mode, jamWib, prof, code)
+              : { isLate: false };
+    
+          const titleText =
+            typeof formatUserDisplay === "function"
+              ? formatUserDisplay(code, prof)
+              : (prof?.nama ? `${prof.nama} (${code})` : code);
+    
           const syncParts = [];
           if (statusWa === "SENT" || statusWa === "QUEUED" || statusWa.includes("QUEUED")) {
             syncParts.push(statusWa === "SENT" ? "WA Terkirim" : "WA Antre");
@@ -4336,48 +4370,65 @@
             id: r.id ? `sb_${r.id}` : `${code}_${mode}_${r.created_at}`,
             rawCode: code,
             mode,
-            scannerSlot: detectSlotFromMetode(metode, 1),
+            scannerSlot: typeof detectSlotFromMetode === "function" ? detectSlotFromMetode(metode, 1) : 1,
             isOptimistic: false,
             sortTime: r.created_at || jamWib,
             time: jamWib,
-            title: formatUserDisplay(code, prof),
+            title: titleText,
             detail: `${mode === "OUT" ? "Absen PULANG" : "Absen MASUK"}${alasanSuffix} • ${metode}${syncSuffix}`,
             ok: true,
-            statusLabel: mode === "OUT" ? "PULANG" : (lateInfo.isLate ? "TERLAMBAT" : "MASUK"),
-            isNew: false
+            statusLabel: mode === "OUT" ? "PULANG" : lateInfo.isLate ? "TERLAMBAT" : "MASUK",
+            isNew: false,
           };
         });
     
-        failedGasCountToday = rejectedCount;
-        updateRetryGasButtonUI();
+        if (typeof failedGasCountToday !== "undefined") {
+          failedGasCountToday = rejectedCount;
+          if (typeof updateRetryGasButtonUI === "function") updateRetryGasButtonUI();
+        }
     
+        const queueList = typeof syncQueue !== "undefined" && Array.isArray(syncQueue) ? syncQueue : [];
         const pendingQueueKeys = new Set(
-          (syncQueue || []).map((j) => `${String(j.code || "").trim().toUpperCase()}_${j.mode}`)
+          queueList.map((j) => `${String(j.code || "").trim().toUpperCase()}_${j.mode}`)
         );
     
-        const keptPending = (sessionLogs || []).filter((item) => {
+        const currentLogs = typeof sessionLogs !== "undefined" && Array.isArray(sessionLogs) ? sessionLogs : [];
+        const keptPending = currentLogs.filter((item) => {
           if (!item.isOptimistic) return false;
           const key = `${String(item.rawCode || "").trim().toUpperCase()}_${item.mode || ""}`;
           return pendingQueueKeys.has(key) && !serverCodeModes.has(key);
         });
     
-        sessionLogs = [...keptPending, ...mappedServer].slice(0, 80);
-        renderHistoryList();
+        if (typeof sessionLogs !== "undefined") {
+          sessionLogs = [...keptPending, ...mappedServer].slice(0, 80);
+        }
+        if (typeof renderHistoryList === "function") {
+          renderHistoryList();
+        }
     
         if (updEl) {
-          const nowWib = getWibNowParts();
-          updEl.textContent = `${nowWib.hour}:${nowWib.minute}:${nowWib.second} WIB`;
+          const nowWibStr = new Intl.DateTimeFormat("id-ID", {
+            timeZone: "Asia/Jakarta",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hour12: false,
+          })
+            .format(new Date())
+            .replace(/\./g, ":");
+          updEl.textContent = `${nowWibStr} WIB`;
         }
       } catch (e) {
-        if (fetchSeq !== lastFeedFetchSeq) return;
+        if (typeof lastFeedFetchSeq !== "undefined" && fetchSeq !== lastFeedFetchSeq) return;
         if (updEl) {
           updEl.textContent = navigator.onLine ? "Gagal memuat • Coba lagi" : "Offline • Cache Lokal";
         }
       } finally {
-        isFetchingLiveFeed = false;
+        if (typeof isFetchingLiveFeed !== "undefined") isFetchingLiveFeed = false;
         if (icon) icon.classList.remove("fa-spin");
       }
     }
+    
     function syncLocalLockWithSupabaseLogs(scanRows) {
       if (syncQueue.length > 0 || isSyncWorkerRunning) return;
 
