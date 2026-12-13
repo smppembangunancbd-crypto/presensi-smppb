@@ -1169,36 +1169,37 @@
         denyNonAdminAccess("Reset Absen Hari Ini");
         return;
       }
-
+    
       const idUser = String(document.getElementById("resetIdUserInput")?.value || "").trim().toUpperCase();
       const mode = String(document.getElementById("resetModeSelect")?.value || "ALL").trim().toUpperCase();
       const btnSubmit = document.getElementById("btnSubmitResetAbsen");
-
+    
       if (!idUser) {
         showResetFeedback("Masukkan NIS / NIP / ID User terlebih dahulu.", false);
         return;
       }
-
+    
       if (!navigator.onLine) {
         showResetFeedback("Tidak ada koneksi internet. Hubungkan internet agar database Supabase & Sheet ikut terhapus.", false);
         return;
       }
-
+    
       if (btnSubmit) {
         btnSubmit.disabled = true;
         btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menghapus...';
       }
-
+    
       const todayDate = getTodayWibDateStr();
       const startWib = `${todayDate}T00:00:00+07:00`;
       const endWib = `${todayDate}T23:59:59.999+07:00`;
-
+    
       try {
         let deletedCount = 0;
         let edgeSucceeded = false;
+        let gasResetDone = false;
         let messageResult = "";
-
-        // 1. Coba panggil Edge Function process-scan (menghapus Supabase + memicu reset GAS Sheet)
+    
+        // 1. Panggil Edge Function process-scan
         try {
           const res = await fetch(EDGE_PROCESS_SCAN_URL, {
             method: "POST",
@@ -1214,16 +1215,17 @@
               tanggal: todayDate
             })
           });
-
+    
           const data = await res.json().catch(() => null);
           if (res.ok && data && data.success) {
             edgeSucceeded = true;
+            gasResetDone = Boolean(data.gas_synced || data.sheet_deleted);
             deletedCount = Number(data.deleted_count ?? data.deleted ?? 0);
             messageResult = data.message || `Berhasil mereset ${deletedCount} log absen untuk ${idUser}.`;
           }
         } catch (edgeErr) {}
-
-        // 2. Fallback langsung ke tabel scan_logs Supabase jika Edge Function belum diperbarui
+    
+        // 2. Fallback hapus langsung di tabel scan_logs Supabase
         if (!edgeSucceeded) {
           let query = sb
             .from("scan_logs")
@@ -1231,11 +1233,11 @@
             .eq("id_user", idUser)
             .gte("created_at", startWib)
             .lte("created_at", endWib);
-
+    
           if (mode === "IN" || mode === "OUT") {
             query = query.eq("mode", mode);
           }
-
+    
           const { error: delErr, count } = await query;
           if (delErr) {
             throw new Error(delErr.message || "Gagal menghapus data di Supabase.");
@@ -1243,15 +1245,42 @@
           deletedCount = Number(count || 0);
           messageResult = deletedCount > 0
             ? `Berhasil mereset ${deletedCount} log absen hari ini untuk ${idUser}.`
-            : `Kunci lokal untuk ${idUser} dibersihkan (0 log ditemukan di server hari ini).`;
+            : `Kunci lokal untuk ${idUser} dibersihkan.`;
         }
-
-        // 3. Bersihkan kunci harian localStorage & antrean lokal perangkat ini
+    
+        // 3. Pastikan Google Sheet (sheet Absensi via GAS) juga ikut dihapus
+        const gasUrl = getGasUrl();
+        if (!gasResetDone && gasUrl && gasUrl.startsWith("http")) {
+          try {
+            const gasRes = await fetch(gasUrl, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify({
+                action: "reset_scan_today",
+                token: getActiveKioskBackendToken(),
+                id_user: idUser,
+                mode: mode,
+                tanggal: todayDate
+              })
+            });
+            const gasJson = await gasRes.json().catch(() => null);
+            if (gasJson && gasJson.success) {
+              const sheetDel = Number(gasJson.deleted_count ?? gasJson.deleted ?? 0);
+              if (sheetDel > 0) {
+                messageResult += ` (${sheetDel} baris di Google Sheet ikut dihapus).`;
+              }
+            }
+          } catch (gasErr) {
+            console.warn("Gagal sinkron reset ke GAS:", gasErr);
+          }
+        }
+    
+        // 4. Bersihkan kunci harian localStorage & antrean lokal perangkat ini
         clearUserLocalAttendanceState(idUser, mode);
-
+    
         const cachedProf = getCachedUserProfile(idUser);
         const displayUser = formatUserDisplay(idUser, cachedProf);
-
+    
         playBeep(true);
         showResetFeedback(messageResult, true);
         showResult(
@@ -1261,9 +1290,9 @@
           `${messageResult} Kartu dapat langsung di-scan ulang.`,
           idUser
         );
-
+    
         await fetchLiveAttendanceFeed(true);
-
+    
         setTimeout(() => {
           closeResetAbsenModal();
         }, 1200);
