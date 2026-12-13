@@ -4209,140 +4209,175 @@
       }).format(d).replace(/\./g, ":");
     }
 
+    let realtimeChannel = null;
+    let lastFeedFetchSeq = 0;
+    
     function subscribeScanLogsRealtime() {
       if (!navigator.onLine) return;
       try {
-        sb.channel("live-scan-logs-today")
+        if (realtimeChannel) {
+          sb.removeChannel(realtimeChannel);
+          realtimeChannel = null;
+        }
+    
+        realtimeChannel = sb
+          .channel("live-scan-logs-today")
           .on(
             "postgres_changes",
             { event: "*", schema: "public", table: "scan_logs" },
             () => {
-              if (isAuthenticated && navigator.onLine) fetchLiveAttendanceFeed(false);
+              if (isAuthenticated && navigator.onLine) {
+                fetchLiveAttendanceFeed(false);
+              }
             }
           )
           .subscribe();
       } catch (e) {}
     }
-
+    
     function startLiveFeedPolling() {
-      if (livePollTimer) clearTimeout(livePollTimer);
-
+      if (livePollTimer) {
+        clearTimeout(livePollTimer);
+        livePollTimer = null;
+      }
+    
       const runLoop = async () => {
         if (isAuthenticated && navigator.onLine) {
           await fetchLiveAttendanceFeed(false);
         } else {
           updateNetworkUI();
         }
-        livePollTimer = setTimeout(runLoop, LIVE_POLL_INTERVAL_MS);
+        livePollTimer = setTimeout(runLoop, 2500);
       };
-
+    
       runLoop();
     }
-
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && isAuthenticated) {
-        if (navigator.onLine) {
-          if (syncQueue.length > 0) processSyncQueue();
-          fetchLiveAttendanceFeed(false);
-        } else {
-          updateNetworkUI();
-        }
-        keepScannerInputFocused();
-      }
-    });
-
-    window.addEventListener("focus", () => {
-      if (!isAuthenticated) return;
-      if (navigator.onLine) {
-        if (syncQueue.length > 0) processSyncQueue();
-        fetchLiveAttendanceFeed(false);
-      } else {
-        updateNetworkUI();
-      }
-      keepScannerInputFocused();
-    });
-
+    
     async function fetchLiveAttendanceFeed(isManualClick = false) {
-      if (!isAuthenticated || isFetchingLiveFeed) return;
-      isFetchingLiveFeed = true;
-      fetchStartedAt = Date.now();
+      if (!isAuthenticated) return;
     
       const icon = document.getElementById("liveRefreshIcon");
       const updEl = document.getElementById("liveLastUpdate");
+    
+      if (!navigator.onLine) {
+        updateNetworkUI();
+        if (updEl) updEl.textContent = "Offline • Cache Lokal";
+        renderHistoryList();
+        return;
+      }
+    
+      if (isFetchingLiveFeed) {
+        if (isManualClick && updEl) updEl.textContent = "Sedang memuat...";
+        return;
+      }
+    
+      isFetchingLiveFeed = true;
+      const fetchSeq = ++lastFeedFetchSeq;
       if (icon) icon.classList.add("fa-spin");
       if (isManualClick && updEl) updEl.textContent = "Menyegarkan...";
     
       try {
         const todayWib = getTodayWibDateStr();
         const startWib = `${todayWib}T00:00:00+07:00`;
-        const endWib = `${todayWib}T23:59:59+07:00`;
+        const endWib = `${todayWib}T23:59:59.999+07:00`;
     
         const { data, error } = await sb
           .from("scan_logs")
-          .select("id, id_user, mode, metode, alasan, created_at")
+          .select("id, id_user, mode, metode, alasan, wa_status, gsheet_status, created_at")
           .gte("created_at", startWib)
           .lte("created_at", endWib)
           .order("created_at", { ascending: false })
           .limit(100);
     
         if (error) throw error;
+        if (fetchSeq !== lastFeedFetchSeq) return;
     
         const serverRows = Array.isArray(data) ? data : [];
-        const pendingByCodeMode = new Set(
-          (syncQueue || []).map(j => `${String(j.code || "").trim().toUpperCase()}_${j.mode}`)
-        );
+        const serverCodeModes = new Set();
+        let rejectedCount = 0;
     
-        // Pertahankan hanya item antrean lokal yang belum ada di server
-        const keptPending = (sessionLogs || []).filter(item => {
-          const key = `${String(item.code || "").trim().toUpperCase()}_${item.mode || ""}`;
-          return item.isPending && pendingByCodeMode.has(key);
-        });
-    
-        const mappedServer = serverRows.map(r => {
+        const mappedServer = serverRows.map((r) => {
           const code = String(r.id_user || "").trim().toUpperCase();
+          const mode = String(r.mode || "IN").trim().toUpperCase();
+          const metode = String(r.metode || "Scanner 1 (HID)").trim();
+          const alasan = String(r.alasan || "").trim();
+          const statusWa = String(r.wa_status || "").trim();
+          const statusGas = String(r.gsheet_status || "").trim();
           const prof = getCachedUserProfile(code);
-          const createdDate = new Date(r.created_at);
-          const jamWib = isNaN(createdDate.getTime())
-            ? "--:--"
-            : new Intl.DateTimeFormat("en-GB", {
-                timeZone: "Asia/Jakarta",
-                hour: "2-digit",
-                minute: "2-digit",
-                hour12: false
-              }).format(createdDate);
+          const jamWib = formatIsoToWibHHMM(r.created_at) || "--:--";
+    
+          if (code && (mode === "IN" || mode === "OUT")) {
+            serverCodeModes.add(`${code}_${mode}`);
+          }
+    
+          if (
+            statusGas.startsWith("GAS_REJECTED") ||
+            statusGas.startsWith("ERROR") ||
+            statusGas.startsWith("HTTP_")
+          ) {
+            rejectedCount++;
+          }
+    
+          const lateInfo = checkLateStatus(mode, jamWib, prof, code);
+          const syncParts = [];
+          if (statusWa === "SENT" || statusWa === "QUEUED" || statusWa.includes("QUEUED")) {
+            syncParts.push(statusWa === "SENT" ? "WA Terkirim" : "WA Antre");
+          }
+          if (statusGas === "SYNCED") {
+            syncParts.push("Sheet OK");
+          } else if (statusGas.startsWith("GAS_REJECTED")) {
+            syncParts.push("Sheet Pending");
+          }
+    
+          const syncSuffix = syncParts.length > 0 ? ` • ${syncParts.join(" & ")}` : "";
+          const alasanSuffix = alasan ? ` (${alasan})` : "";
     
           return {
-            id: r.id || `${code}_${r.created_at}`,
-            code,
-            mode: r.mode || "IN",
+            id: r.id ? `sb_${r.id}` : `${code}_${mode}_${r.created_at}`,
+            rawCode: code,
+            mode,
+            scannerSlot: detectSlotFromMetode(metode, 1),
+            isOptimistic: false,
+            sortTime: r.created_at || jamWib,
             time: jamWib,
             title: formatUserDisplay(code, prof),
-            detail: `${r.mode === "OUT" ? "Absen PULANG" : "Absen MASUK"} • ${r.metode || "Scanner"}${r.alasan ? ` (${r.alasan})` : ""}`,
-            isPending: false,
-            statusBadge: r.mode === "OUT" ? "PULANG" : "MASUK",
-            scannerSlot: detectSlotFromMetode(r.metode, 1),
-            ts: createdDate.getTime() || Date.now()
+            detail: `${mode === "OUT" ? "Absen PULANG" : "Absen MASUK"}${alasanSuffix} • ${metode}${syncSuffix}`,
+            ok: true,
+            statusLabel: mode === "OUT" ? "PULANG" : (lateInfo.isLate ? "TERLAMBAT" : "MASUK"),
+            isNew: false
           };
         });
     
-        sessionLogs = [...keptPending, ...mappedServer];
-        if (typeof renderHistoryList === "function") {
-          renderHistoryList();
-        }
+        failedGasCountToday = rejectedCount;
+        updateRetryGasButtonUI();
+    
+        const pendingQueueKeys = new Set(
+          (syncQueue || []).map((j) => `${String(j.code || "").trim().toUpperCase()}_${j.mode}`)
+        );
+    
+        const keptPending = (sessionLogs || []).filter((item) => {
+          if (!item.isOptimistic) return false;
+          const key = `${String(item.rawCode || "").trim().toUpperCase()}_${item.mode || ""}`;
+          return pendingQueueKeys.has(key) && !serverCodeModes.has(key);
+        });
+    
+        sessionLogs = [...keptPending, ...mappedServer].slice(0, 80);
+        renderHistoryList();
+    
         if (updEl) {
           const nowWib = getWibNowParts();
           updEl.textContent = `${nowWib.hour}:${nowWib.minute}:${nowWib.second} WIB`;
         }
       } catch (e) {
-        if (updEl && !navigator.onLine) {
-          updEl.textContent = "Offline • Cache Lokal";
+        if (fetchSeq !== lastFeedFetchSeq) return;
+        if (updEl) {
+          updEl.textContent = navigator.onLine ? "Gagal memuat • Coba lagi" : "Offline • Cache Lokal";
         }
       } finally {
         isFetchingLiveFeed = false;
         if (icon) icon.classList.remove("fa-spin");
       }
     }
-
     function syncLocalLockWithSupabaseLogs(scanRows) {
       if (syncQueue.length > 0 || isSyncWorkerRunning) return;
 
