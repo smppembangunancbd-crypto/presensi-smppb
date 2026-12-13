@@ -120,6 +120,9 @@
           <span id="activeDevicePill" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-emerald-300">
             <i class="fa-solid fa-bolt"></i> 2 Scanner Turbo
           </span>
+          <button type="button" id="btnToggleDevMode" onclick="toggleDevScanTestMode()" class="hidden px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-slate-300 text-xs font-extrabold items-center gap-1.5 transition" title="Nyalakan / Matikan Mode Uji Coba Dev (Khusus Admin)">
+            <i class="fa-solid fa-flask"></i> <span id="devModeBtnLabel" class="hidden sm:inline">Dev: OFF</span>
+          </button>
           <button type="button" id="btnAudio" onclick="toggleSound()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-bold" title="Suara Notifikasi">
             <i class="fa-solid fa-volume-high"></i>
           </button>
@@ -401,13 +404,20 @@
 
       </div>
 
-      <!-- PANEL UJI COBA SCAN (DEV - ?test=1 + PIN ADMIN) -->
+      <!-- PANEL UJI COBA SCAN (DEV - SAKELAR ON/OFF KHUSUS ADMIN) -->
       <div id="devScanTestPanel" style="display: none;" class="bg-amber-500/10 border-2 border-dashed border-amber-500/50 rounded-2xl p-3.5 space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
-            <i class="fa-solid fa-flask mr-1"></i> Mode Uji Coba Scan (Dev)
-          </span>
-          <span id="devScanTestStatus" class="text-[11px] font-mono text-amber-200/90">Siap uji</span>
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
+              <i class="fa-solid fa-flask mr-1"></i> Mode Uji Coba Scan (Dev: ON)
+            </span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="devScanTestStatus" class="text-[11px] font-mono text-amber-200/90">Siap uji</span>
+            <button type="button" onclick="setDevScanTestMode(false)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-500/20 border border-slate-700 text-rose-300 text-[10px] font-extrabold transition" title="Matikan Mode Uji Dev">
+              <i class="fa-solid fa-power-off mr-1"></i>Matikan Dev (OFF)
+            </button>
+          </div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <input
@@ -768,6 +778,7 @@
     const ADMIN_BYPASS_PIN = "9999";
     const KIOSK_BACKEND_TOKEN = "SMPPB-GERBANG-2026";
     const KIOSK_SESSION_KEY = "smp_pembangunan_pin_unlocked_v2";
+    const DEV_SCAN_TEST_MODE_KEY = "smp_pembangunan_dev_scan_test_mode_v1";
 
     let isAuthenticated = false;
     let isAppBootstrapped = false;
@@ -810,12 +821,17 @@
       const adminSerialControls = document.getElementById("adminSerialControls");
       const btnRetry = document.getElementById("btnRetryGas");
       const btnResetHeader = document.getElementById("btnResetAbsenHeader");
+      const btnToggleDev = document.getElementById("btnToggleDevMode");
       const alertNoUrl = document.getElementById("alertNoUrl");
 
       if (btnConfig) btnConfig.classList.toggle("hidden", !admin);
       if (adminSerialControls) adminSerialControls.classList.toggle("hidden", !admin);
       if (btnRetry) btnRetry.classList.toggle("hidden", !admin);
       if (btnResetHeader) btnResetHeader.classList.toggle("hidden", !admin);
+      if (btnToggleDev) {
+        btnToggleDev.classList.toggle("hidden", !admin);
+        btnToggleDev.classList.toggle("inline-flex", admin);
+      }
       if (alertNoUrl && !admin) {
         alertNoUrl.classList.add("hidden");
       } else if (alertNoUrl && admin) {
@@ -5016,7 +5032,7 @@
       sessionLogs.unshift({
         id: logId,
         rawCode: codeMatch,
-        mode: entryMode === "OUT" ? "OUT" : "IN",
+        mode: entryMode,
         scannerSlot: normalizeScannerSlot(scannerSlot, 1),
         isOptimistic: true,
         sortTime: time,
@@ -5027,158 +5043,165 @@
         statusLabel: initialStatusLabel,
         isNew: true
       });
-      if (sessionLogs.length > 60) sessionLogs.pop();
+      if (sessionLogs.length > 80) sessionLogs.pop();
       renderHistoryList();
     }
 
-    function updateHistoryItem(logId, newTitle, newDetail, ok, customStatusLabel = "", keepOptimistic = false, shouldRefreshFeed = true) {
-      const target = sessionLogs.find(item => item.id === logId);
-      if (target) {
-        target.title = newTitle;
-        target.detail = newDetail;
-        target.ok = ok;
-        target.isOptimistic = keepOptimistic;
-        target.statusLabel = customStatusLabel || (ok ? (target.mode === "OUT" ? "PULANG" : "MASUK") : "Gagal");
-        renderHistoryList();
-      }
-      if (ok && navigator.onLine && !keepOptimistic && shouldRefreshFeed) {
-        fetchLiveAttendanceFeed(false);
-      }
+    function updateHistoryItem(logId, newTitle, newDetail, ok, statusLabel, keepOptimistic = false, markAsNew = false) {
+      const idx = sessionLogs.findIndex(item => item.id === logId);
+      if (idx === -1) return;
+      sessionLogs[idx].title = newTitle;
+      sessionLogs[idx].detail = newDetail;
+      sessionLogs[idx].ok = ok;
+      sessionLogs[idx].statusLabel = statusLabel;
+      sessionLogs[idx].isOptimistic = keepOptimistic;
+      sessionLogs[idx].isNew = markAsNew;
+      renderHistoryList();
     }
 
-    /* ================= SCRIPT PANEL UJI COBA SCAN (DEV - ?test=1 + PIN ADMIN) ================= */
-
-    function isDevTestQueryActive() {
+    /* ================= MODE UJI COBA DEV (SAKELAR ON/OFF TANPA ?test=1) ================= */
+    function isDevScanTestEnabled() {
       try {
-        return new URLSearchParams(window.location.search).get("test") === "1";
+        return localStorage.getItem(DEV_SCAN_TEST_MODE_KEY) === "ON";
       } catch (e) {
         return false;
       }
     }
 
+    function setDevScanTestMode(enable) {
+      if (!isAdminSession()) {
+        denyNonAdminAccess("Mode Uji Coba Dev");
+        return;
+      }
+      try {
+        localStorage.setItem(DEV_SCAN_TEST_MODE_KEY, enable ? "ON" : "OFF");
+      } catch (e) {}
+      syncDevScanTestPanelVisibility();
+      keepScannerInputFocused();
+    }
+
+    function toggleDevScanTestMode() {
+      setDevScanTestMode(!isDevScanTestEnabled());
+    }
+
     function syncDevScanTestPanelVisibility() {
       const panel = document.getElementById("devScanTestPanel");
-      if (!panel) return;
-      const shouldShow = isDevTestQueryActive() && isAuthenticated && isAdminSession();
-      panel.style.display = shouldShow ? "block" : "none";
-    }
+      const btnToggle = document.getElementById("btnToggleDevMode");
+      const btnLabel = document.getElementById("devModeBtnLabel");
+      const active = Boolean(isAuthenticated && isAdminSession() && isDevScanTestEnabled());
 
-    function getDevTestSlotInfo() {
-      const slotSelect = document.getElementById("devTestSlotSelect");
-      const rawSlot = slotSelect ? slotSelect.value : "1";
-      if (rawSlot === "2") {
-        return { slot: 2, label: "Scanner 2 (Web Serial)" };
-      }
-      if (rawSlot === "CAM") {
-        return { slot: "CAM", label: "Kamera HD" };
-      }
-      return { slot: 1, label: "Scanner 1 (HID)" };
-    }
-
-    function getDevTestBackendMode() {
-      const backendSelect = document.getElementById("devTestBackendSelect");
-      return backendSelect && backendSelect.value === "ONLINE_BACKEND"
-        ? "ONLINE_BACKEND"
-        : "LOCAL_ONLY";
-    }
-
-    function triggerDevTestScan(targetMode) {
-      if (!isDevTestQueryActive() || !isAuthenticated || !isAdminSession()) return;
-
-      const input = document.getElementById("devTestUserId");
-      const statusEl = document.getElementById("devScanTestStatus");
-      const code = String(input ? input.value : "").trim();
-
-      if (!code) {
-        if (statusEl) {
-          statusEl.textContent = "Isi NIS / NIP terlebih dahulu!";
-          statusEl.className = "text-[11px] font-mono text-rose-300 font-bold";
-        }
-        if (input) input.focus();
-        return;
-      }
-
-      const mode = targetMode === "OUT" ? "OUT" : "IN";
-      const slotInfo = getDevTestSlotInfo();
-      const backendMode = getDevTestBackendMode();
-      const isOnlineBackend = backendMode === "ONLINE_BACKEND";
-
-      if (typeof unlockScannerAudio === "function") unlockScannerAudio();
-
-      if (!isOnlineBackend) {
-        if (typeof recentSubmittedMap !== "undefined" && recentSubmittedMap instanceof Map) {
-          recentSubmittedMap.delete(`${code.toUpperCase()}_${mode}`);
-        }
-        try {
-          const todayKey = getTodayDateKey();
-          const records = JSON.parse(localStorage.getItem(todayKey) || "{}");
-          if (records[code.toUpperCase()]) {
-            delete records[code.toUpperCase()][mode];
-            localStorage.setItem(todayKey, JSON.stringify(records));
+      if (btnToggle) {
+        if (isAuthenticated && isAdminSession()) {
+          btnToggle.classList.remove("hidden");
+          btnToggle.classList.add("inline-flex");
+          if (active) {
+            btnToggle.className = "px-2.5 py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/60 text-amber-200 text-xs font-extrabold inline-flex items-center gap-1.5 transition";
+            if (btnLabel) btnLabel.textContent = "Dev: ON";
+          } else {
+            btnToggle.className = "px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-slate-300 text-xs font-extrabold inline-flex items-center gap-1.5 transition";
+            if (btnLabel) btnLabel.textContent = "Dev: OFF";
           }
-        } catch (e) {}
-      }
-
-      if (typeof submitScanEntry === "function") {
-        submitScanEntry(code, slotInfo.label, slotInfo.slot, {
-          overrideMode: mode,
-          isDevTest: !isOnlineBackend
-        });
-      }
-
-      if (statusEl) {
-        const modeTag = isOnlineBackend ? "ONLINE (Supabase/WA/Sheet)" : "LOKAL (Tanpa DB/WA/Sheet)";
-        statusEl.textContent = `Uji ${mode === "IN" ? "MASUK" : "PULANG"} (${code}) [${slotInfo.label}] • ${modeTag}`;
-        statusEl.className = isOnlineBackend
-          ? "text-[11px] font-mono text-cyan-300 font-bold"
-          : "text-[11px] font-mono text-emerald-300 font-bold";
-      }
-    }
-
-    function resetDevTestUserLock() {
-      if (!isDevTestQueryActive() || !isAuthenticated || !isAdminSession()) return;
-
-      const input = document.getElementById("devTestUserId");
-      const statusEl = document.getElementById("devScanTestStatus");
-      const code = String(input ? input.value : "").trim().toUpperCase();
-
-      if (!code) {
-        if (statusEl) {
-          statusEl.textContent = "Isi NIS / NIP yang ingin direset!";
-          statusEl.className = "text-[11px] font-mono text-rose-300 font-bold";
+        } else {
+          btnToggle.classList.add("hidden");
+          btnToggle.classList.remove("inline-flex");
         }
-        if (input) input.focus();
-        return;
       }
 
-      clearUserLocalAttendanceState(code, "ALL");
-
-      if (statusEl) {
-        statusEl.textContent = `Kunci harian ${code} berhasil direset`;
-        statusEl.className = "text-[11px] font-mono text-cyan-300 font-bold";
-      }
+      if (!panel) return;
+      panel.style.display = active ? "block" : "none";
     }
 
-    (function initDevScanTestPanel() {
+    function initDevScanTestPanel() {
+      const inputId = document.getElementById("devTestUserId");
+      const slotSelect = document.getElementById("devTestSlotSelect");
+      const backendSelect = document.getElementById("devTestBackendSelect");
       const btnIn = document.getElementById("btnDevTestIn");
       const btnOut = document.getElementById("btnDevTestOut");
       const btnReset = document.getElementById("btnDevResetLock");
-      const input = document.getElementById("devTestUserId");
-
-      if (btnIn) btnIn.addEventListener("click", () => triggerDevTestScan("IN"));
-      if (btnOut) btnOut.addEventListener("click", () => triggerDevTestScan("OUT"));
-      if (btnReset) btnReset.addEventListener("click", resetDevTestUserLock);
-      if (input) {
-        input.addEventListener("keydown", function(e) {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            triggerDevTestScan(typeof scanMode !== "undefined" && scanMode === "OUT" ? "OUT" : "IN");
-          }
-        });
-      }
+      const statusEl = document.getElementById("devScanTestStatus");
+      if (!inputId || !btnIn || !btnOut || !btnReset) return;
 
       syncDevScanTestPanelVisibility();
-    })();
+
+      const runTestScan = (targetMode) => {
+        if (!isAuthenticated || !isAdminSession() || !isDevScanTestEnabled()) {
+          syncDevScanTestPanelVisibility();
+          return;
+        }
+        const testId = String(inputId.value || "").trim().toUpperCase();
+        if (!testId) {
+          if (statusEl) statusEl.textContent = "Isi NIS / NIP terlebih dahulu";
+          inputId.focus();
+          return;
+        }
+
+        const slotVal = slotSelect ? slotSelect.value : "1";
+        const resolvedSlot = slotVal === "CAM" ? "CAM" : (slotVal === "2" ? 2 : 1);
+        const backendVal = backendSelect ? backendSelect.value : "LOCAL_ONLY";
+        const isOnlineBackend = backendVal === "ONLINE_BACKEND";
+
+        const sourceMap = {
+          "1": "Scanner 1 (HID)",
+          "2": "Scanner 2 (Web Serial)",
+          "CAM": "Kamera HD"
+        };
+        const sourceName = sourceMap[String(resolvedSlot)] || "Scanner 1 (HID)";
+
+        unlockScannerAudio();
+        if (typeof setScanMode === "function") {
+          setScanMode(targetMode, true);
+        }
+
+        if (statusEl) {
+          statusEl.textContent = isOnlineBackend
+            ? `Uji ${targetMode} ONLINE [${sourceName}]: ${testId}`
+            : `Uji ${targetMode} LOKAL [${sourceName}]: ${testId}`;
+        }
+
+        if (typeof submitScanEntry === "function") {
+          submitScanEntry(testId, sourceName, resolvedSlot, {
+            overrideMode: targetMode,
+            isDevTest: !isOnlineBackend,
+            customAlasan: isOnlineBackend ? `Uji Coba Dev Online (${sourceName})` : ""
+          });
+        }
+      };
+
+      btnIn.addEventListener("click", () => runTestScan("IN"));
+      btnOut.addEventListener("click", () => runTestScan("OUT"));
+
+      inputId.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          runTestScan(typeof scanMode !== "undefined" ? scanMode : "IN");
+        }
+      });
+
+      btnReset.addEventListener("click", () => {
+        if (!isAuthenticated || !isAdminSession() || !isDevScanTestEnabled()) {
+          syncDevScanTestPanelVisibility();
+          return;
+        }
+        const testId = String(inputId.value || "").trim().toUpperCase();
+        if (!testId) {
+          if (statusEl) statusEl.textContent = "Isi NIS / NIP yang ingin di-reset";
+          inputId.focus();
+          return;
+        }
+        if (typeof clearUserLocalAttendanceState === "function") {
+          clearUserLocalAttendanceState(testId, "ALL");
+        }
+        if (statusEl) {
+          statusEl.textContent = `Kunci lokal direset: ${testId}`;
+        }
+      });
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initDevScanTestPanel);
+    } else {
+      initDevScanTestPanel();
+    }
   </script>
 </body>
 </html>
