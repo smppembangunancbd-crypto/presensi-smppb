@@ -401,7 +401,7 @@
       <div id="devScanTestPanel" style="display: none;" class="bg-amber-500/10 border-2 border-dashed border-amber-500/50 rounded-2xl p-3.5 space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
-            <i class="fa-solid fa-flask mr-1"></i> Mode Uji Coba Scan (Dev) — Terisolasi (Tanpa Supabase &amp; WA)
+            <i class="fa-solid fa-flask mr-1"></i> Mode Uji Coba Scan (Dev)
           </span>
           <span id="devScanTestStatus" class="text-[11px] font-mono text-amber-200/90">Siap uji</span>
         </div>
@@ -421,6 +421,14 @@
             <option value="1">Slot: Scanner 1 (HID)</option>
             <option value="2">Slot: Scanner 2 (Web Serial)</option>
             <option value="CAM">Slot: Kamera HD</option>
+          </select>
+          <select
+            id="devTestBackendSelect"
+            title="Pilih Jalur Backend Uji Coba"
+            class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-cyan-200 text-xs font-bold focus:outline-none focus:border-amber-400 cursor-pointer"
+          >
+            <option value="LOCAL_ONLY">Lokal Saja (Tanpa Supabase &amp; WA)</option>
+            <option value="LIVE_BACKEND">Kirim ke Supabase &amp; WA (Asli)</option>
           </select>
           <button type="button" id="btnDevTestIn" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs transition">
             Uji Scan Masuk
@@ -548,7 +556,6 @@
       </div>
 
       <form id="manualAttendanceForm" onsubmit="submitManualAttendanceForm(event)" class="space-y-3 text-xs">
-        <!-- Pilihan Kategori: Siswa / Guru -->
         <div class="space-y-1">
           <label class="block font-bold text-slate-200">Kategori</label>
           <div class="grid grid-cols-2 gap-2 bg-slate-950 p-1 rounded-xl border border-slate-800">
@@ -562,14 +569,12 @@
           <input type="hidden" id="manualCategoryValue" value="SISWA" />
         </div>
 
-        <!-- Pilihan Kelas 7A - 9F (Khusus Siswa) -->
         <div id="manualClassGroup" class="space-y-1">
           <label for="manualClassSelect" class="block font-bold text-slate-200">Kelas (7A – 9F)</label>
           <select id="manualClassSelect" onchange="populateManualPersonDropdown()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500">
           </select>
         </div>
 
-        <!-- Pilihan Nama (Terfilter per Kelas atau Daftar Guru) -->
         <div class="space-y-1">
           <div class="flex items-center justify-between">
             <label for="manualPersonSelect" id="manualPersonLabel" class="block font-bold text-slate-200">Nama Siswa</label>
@@ -580,7 +585,6 @@
           </select>
         </div>
 
-        <!-- Tanggal & Pukul (Otomatis & Bisa Diedit) -->
         <div class="grid grid-cols-2 gap-2.5">
           <div class="space-y-1">
             <label for="manualDateInput" class="block font-bold text-slate-200">Tanggal <span class="text-[10px] font-normal text-slate-400">(Bisa diedit)</span></label>
@@ -592,7 +596,6 @@
           </div>
         </div>
 
-        <!-- Mode Masuk / Pulang (Otomatis Mengikuti Mode/Jadwal Scanner & Bisa Diubah) -->
         <div class="space-y-1">
           <div class="flex items-center justify-between">
             <label for="manualModeSelect" class="block font-bold text-slate-200">Mode Presensi</label>
@@ -604,7 +607,6 @@
           </select>
         </div>
 
-        <!-- Pilihan Alasan: Lupa Kartu / Kartu Hilang -->
         <div class="space-y-1">
           <label for="manualReasonSelect" class="block font-bold text-slate-200">Alasan</label>
           <select id="manualReasonSelect" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500">
@@ -4581,95 +4583,6 @@
       } catch (e) {}
     }
 
-    function mergeSupabaseScanLogsFeed(scanRows) {
-      syncLocalLockWithSupabaseLogs(scanRows);
-
-      const serverKeys = new Set();
-      const serverCodeModes = new Set();
-      const updatedServerLogs = [];
-      const isInitialLoad = knownRowKeys.size === 0;
-      let rejectedCount = 0;
-
-      scanRows.forEach(row => {
-        const idUser = String(row.id_user || "").trim();
-        if (!idUser) return;
-
-        const normCode = idUser.toUpperCase();
-        const mode = String(row.mode || "IN").trim().toUpperCase();
-        const metode = String(row.metode || "Scanner 1 (HID)").trim();
-        const jamWib = formatIsoToWibHHMM(row.created_at) || "00:00";
-        const statusWa = String(row.wa_status || "").trim();
-        const statusGas = String(row.gsheet_status || "").trim();
-        const detectedSlot = detectSlotFromMetode(metode, 1);
-
-        if (statusGas.startsWith("GAS_REJECTED") || statusGas.startsWith("ERROR") || statusGas.startsWith("HTTP_")) {
-          rejectedCount++;
-        }
-
-        const profile = getCachedUserProfile(idUser);
-        const isKepsekRow = isKepsekProfile(idUser, profile);
-        const alasan = String(row.alasan || "").trim();
-        const isManualNote = alasan.startsWith("Lupa Kartu") || alasan.startsWith("Kartu Hilang") || metode.includes("Input Manual");
-        const titleDisplay = formatUserDisplay(idUser, profile);
-
-        const keyUnique = row.id ? `sb_${row.id}` : `${normCode}_${mode}_${jamWib}`;
-        serverKeys.add(keyUnique);
-        serverCodeModes.add(`${normCode}_${mode}`);
-
-        const isBrandNew = !knownRowKeys.has(keyUnique);
-        if (isBrandNew) knownRowKeys.add(keyUnique);
-
-        const lateInfo = checkLateStatus(mode, jamWib, profile, idUser);
-        const isPulangAwal = mode === "OUT" && !isKepsekRow && !isManualNote && Boolean(alasan) && !alasan.startsWith("Scan Offline");
-        const modeText = mode === "OUT"
-          ? (isPulangAwal ? `Pulang Awal (${alasan})` : (isManualNote ? `Pulang (${alasan})` : "Pulang"))
-          : (lateInfo.isLate ? "Masuk • Terlambat" : (isManualNote ? `Masuk (${alasan})` : "Masuk • Hadir"));
-
-        let syncInfo = "";
-        if (statusWa === "SENT" && statusGas === "SYNCED") {
-          syncInfo = " • WA & Sheet OK";
-        } else if (statusWa === "SENT") {
-          syncInfo = " • WA Terkirim";
-        } else if (statusGas === "SYNCED") {
-          syncInfo = " • Sheet Tersimpan";
-        } else if (statusWa || statusGas) {
-          syncInfo = ` • WA:${statusWa || "-"} / Sheet:${statusGas || "-"}`;
-        }
-
-        updatedServerLogs.push({
-          id: keyUnique,
-          rawCode: idUser,
-          mode: mode,
-          scannerSlot: detectedSlot,
-          sortTime: row.created_at || jamWib,
-          time: jamWib,
-          title: titleDisplay,
-          detail: `${modeText}${metode ? " • " + metode : ""}${syncInfo}`,
-          ok: true,
-          statusLabel: mode === "OUT" ? (isPulangAwal ? "PULANG AWAL" : "PULANG") : (lateInfo.isLate ? "TERLAMBAT" : "MASUK"),
-          isNew: isBrandNew && !isInitialLoad
-        });
-      });
-
-      failedGasCountToday = rejectedCount;
-      updateRetryGasButtonUI();
-
-      const pendingOptimistic = sessionLogs.filter(item => {
-        if (String(item.id || "").startsWith("dev_")) return true;
-        if (!item.isOptimistic || syncQueue.length === 0) return false;
-        const codeModeKey = `${String(item.rawCode || "").trim().toUpperCase()}_${item.mode}`;
-        return !serverCodeModes.has(codeModeKey);
-      });
-
-      sessionLogs = [...pendingOptimistic, ...updatedServerLogs].slice(0, 60);
-
-      knownRowKeys.forEach(k => {
-        if (!serverKeys.has(k)) knownRowKeys.delete(k);
-      });
-
-      renderHistoryList();
-    }
-
     function renderHistoryList() {
       const container = document.getElementById("sessionHistoryList");
       const summaryEl = document.getElementById("historySlotSummary");
@@ -4777,6 +4690,7 @@
     function syncDevScanTestPanelVisibility() {
       const panelEl = document.getElementById("devScanTestPanel");
       const slotSelectEl = document.getElementById("devTestSlotSelect");
+      const backendSelectEl = document.getElementById("devTestBackendSelect");
       const inputEl = document.getElementById("devTestUserId");
       if (!panelEl) return;
 
@@ -4785,14 +4699,12 @@
 
       if (hasTestParam && isAdmin) {
         panelEl.style.display = "";
-        if (slotSelectEl) {
-          slotSelectEl.disabled = false;
-          slotSelectEl.removeAttribute("disabled");
-        }
-        if (inputEl) {
-          inputEl.disabled = false;
-          inputEl.removeAttribute("disabled");
-        }
+        [slotSelectEl, backendSelectEl, inputEl].forEach(el => {
+          if (el) {
+            el.disabled = false;
+            el.removeAttribute("disabled");
+          }
+        });
       } else {
         panelEl.style.display = "none";
       }
@@ -4803,11 +4715,12 @@
 
       const inputEl = document.getElementById("devTestUserId");
       const slotSelectEl = document.getElementById("devTestSlotSelect");
+      const backendSelectEl = document.getElementById("devTestBackendSelect");
       const btnIn = document.getElementById("btnDevTestIn");
       const btnOut = document.getElementById("btnDevTestOut");
       const btnReset = document.getElementById("btnDevResetLock");
       const statusEl = document.getElementById("devScanTestStatus");
-      if (!inputEl || !slotSelectEl || !btnIn || !btnOut || !btnReset || devScanTestBound) return;
+      if (!inputEl || !slotSelectEl || !backendSelectEl || !btnIn || !btnOut || !btnReset || devScanTestBound) return;
       devScanTestBound = true;
 
       const setStatus = (msg) => {
@@ -4863,11 +4776,12 @@
 
         const rawSlot = String(slotSelectEl.value || "1").trim().toUpperCase();
         const chosenSlot = rawSlot === "CAM" ? "CAM" : (rawSlot === "2" ? 2 : 1);
-        const slotSourceText = chosenSlot === "CAM"
-          ? `Uji Kamera HD (${targetMode})`
-          : chosenSlot === 2
-            ? `Uji Scanner 2 (${targetMode})`
-            : `Uji Scanner 1 (${targetMode})`;
+        const useLiveBackend = String(backendSelectEl.value || "LOCAL_ONLY") === "LIVE_BACKEND";
+        const slotLabel = chosenSlot === "CAM" ? "Kamera HD" : `Scanner ${chosenSlot}`;
+
+        const slotSourceText = useLiveBackend
+          ? `${slotLabel} (Uji Dev • Supabase & WA)`
+          : `Uji ${slotLabel} (${targetMode})`;
 
         recentSubmittedMap.delete(`${code}_${targetMode}`);
         lastScannedCode = "";
@@ -4876,9 +4790,14 @@
         setScanMode(targetMode, true);
         submitScanEntry(code, slotSourceText, chosenSlot, {
           overrideMode: targetMode,
-          isDevTest: true
+          isDevTest: !useLiveBackend
         });
-        setStatus(`Simulasi ${targetMode} (${chosenSlot === "CAM" ? "Kamera HD" : "Scanner " + chosenSlot}) dirender untuk ${code}`);
+
+        setStatus(
+          useLiveBackend
+            ? `Dikirim ke Supabase & WA (${slotLabel} • ${targetMode}) untuk ${code}`
+            : `Simulasi Lokal (${slotLabel} • ${targetMode}) tanpa Supabase & WA untuk ${code}`
+        );
       };
 
       btnIn.addEventListener("click", () => runDevTestScan("IN"));
