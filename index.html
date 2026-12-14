@@ -2221,16 +2221,21 @@
 
     async function pairAndConnectNewSerialDevice(targetSlot = 2) {
       if (!isAdminSession()) {
+        closeSerial2DevicePicker();
         denyNonAdminAccess("penambahan perangkat scanner");
         return;
       }
 
       const roleSlot = targetSlot === 1 ? 1 : 2;
       unlockScannerAudio();
+
+      // Tutup modal terlebih dahulu agar jendela browser Chrome mendapatkan fokus penuh
+      closeSerial2DevicePicker();
+
       if (!("serial" in navigator)) {
         showErrorModal(
           "Web Serial Tidak Didukung",
-          "Gunakan browser berbasis Chromium (Chrome/Edge) melalui koneksi HTTPS atau localhost.",
+          "Gunakan browser Google Chrome atau Microsoft Edge di komputer/laptop desktop.",
           "WEB SERIAL",
           roleSlot
         );
@@ -2239,22 +2244,22 @@
 
       try {
         const selectedPort = await navigator.serial.requestPort();
-        closeSerial2DevicePicker();
         await connectSerialScannerBySlot(roleSlot, selectedPort, 0);
       } catch (err) {
         if (err && err.name === "NotFoundError") {
+          // User menutup popup pilihan port tanpa memilih perangkat
           keepScannerInputFocused();
           return;
         }
         showErrorModal(
-          "Gagal Memilih Perangkat",
-          (err && err.message) ? err.message : "Pemilihan perangkat serial dibatalkan atau gagal.",
+          "Gagal Membuka Pilihan Perangkat",
+          (err && err.message) ? err.message : "Izin Serial Port diblokir browser. Klik ikon gembok/pengaturan di sebelah kiri alamat URL Vercel lalu izinkan Serial ports.",
           "COM-PORT",
           roleSlot
         );
       }
     }
-
+    
     function resolveScannerUnitSlot(preferredSlot = 0) {
       if (preferredSlot === 1 || preferredSlot === 2) {
         return preferredSlot;
