@@ -3164,10 +3164,10 @@
           }
           hwScanBuffer = "";
 
-          if (e.key === "Enter" || e.key === "Tab") {
+          if (e.key === "Enter" || e.key === "Tab" || e.keyCode === 13) {
             const val = multiInput.value.trim();
             multiInput.value = "";
-            if (val.length >= 3) {
+            if (val.length >= 2) {
               e.preventDefault();
               processRawScannerPayload(val, "Scanner 1 (HID)", 1);
             }
@@ -3176,12 +3176,9 @@
 
         multiInput.addEventListener("input", function() {
           if (inputAutoSubmitTimer) clearTimeout(inputAutoSubmitTimer);
-          const now = Date.now();
-          const gap = now - inputLastTypedTs;
-          inputLastTypedTs = now;
 
           const currentVal = multiInput.value.trim();
-          if (currentVal.length < 3) return;
+          if (currentVal.length < 2) return;
 
           const detected = extractScannedCodes(currentVal);
           if (detected.length >= 2) {
@@ -3196,13 +3193,14 @@
             return;
           }
 
+          // Otomatis kirim setelah 180ms tanpa ketikan baru (mendukung scanner tanpa akhiran Enter)
           inputAutoSubmitTimer = setTimeout(function() {
             const val = multiInput.value.trim();
-            if (val.length >= 4 && gap <= 160) {
+            if (val.length >= 3) {
               multiInput.value = "";
               processRawScannerPayload(val, "Scanner 1 (HID)", 1);
             }
-          }, INPUT_AUTO_FLUSH_MS);
+          }, 180);
         });
       }
 
@@ -3226,16 +3224,16 @@
           return;
         }
 
-        if (hwScanBuffer.length > 0 && (now - hwLastKeyTime) > SCANNER_BURST_GAP_MS) {
+        if (hwScanBuffer.length > 0 && (now - hwLastKeyTime) > 250) {
           flushHardwareScannerBuffer("Scanner 1 (HID)");
         }
 
-        if (e.key === "Enter" || e.key === "Tab") {
+        if (e.key === "Enter" || e.key === "Tab" || e.keyCode === 13) {
           if (hwFlushTimer) {
             clearTimeout(hwFlushTimer);
             hwFlushTimer = null;
           }
-          if (hwScanBuffer.trim().length >= 3) {
+          if (hwScanBuffer.trim().length >= 2) {
             e.preventDefault();
             flushHardwareScannerBuffer("Scanner 1 (HID)");
           } else {
@@ -3255,12 +3253,12 @@
 
           if (hwFlushTimer) clearTimeout(hwFlushTimer);
           hwFlushTimer = setTimeout(function() {
-            if (hwScanBuffer.trim().length >= 4) {
+            if (hwScanBuffer.trim().length >= 3) {
               flushHardwareScannerBuffer("Scanner 1 (HID)");
             } else {
               hwScanBuffer = "";
             }
-          }, SCANNER_AUTO_FLUSH_MS);
+          }, 180);
         }
       });
     }
@@ -5293,13 +5291,13 @@
 
       if (e.key === "Enter") {
         e.preventDefault();
-        if (hidBuffer.trim().length > 0) {
-          // Pastikan nama fungsi di bawah ini sama dengan fungsi pemroses QR di file Anda
-          prosesHasilScan(hidBuffer.trim(), "USB_HID");
-          hidBuffer = "";
-        }
-      } else if (e.key.length === 1) {
-        hidBuffer += e.key;
+        if (inputEl) {
+        inputEl.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            runDevTestScan(scanMode === "OUT" ? "OUT" : "IN");
+          }
+        });
       }
     });
   </script>
