@@ -4834,9 +4834,10 @@
         const startWib = `${wibDateStr}T00:00:00+07:00`;
         const endWib = `${wibDateStr}T23:59:59.999+07:00`;
 
+        // Membaca langsung dari view v_live_feed
         const { data, error } = await sb
-          .from("scan_logs")
-          .select("id, id_user, mode, metode, alasan, wa_status, gsheet_status, created_at")
+          .from("v_live_feed")
+          .select("*")
           .gte("created_at", startWib)
           .lte("created_at", endWib)
           .order("created_at", { ascending: false })
@@ -4860,8 +4861,14 @@
           const alasan = String(r.alasan || "").trim();
           const statusWa = String(r.wa_status || "").trim();
           const statusGas = String(r.gsheet_status || "").trim();
+
+          // Simpan/perbarui cache profil jika v_live_feed menyertakan nama & kelas_jabatan
+          if (code && r.nama && typeof saveCachedUserProfile === "function") {
+            saveCachedUserProfile(code, r.nama, r.kelas_jabatan || "", r.role || "");
+          }
+
           const prof = typeof getCachedUserProfile === "function" ? getCachedUserProfile(code) : null;
-          const jamWib = toWibHHMM(r.created_at) || "--:--";
+          const jamWib = r.waktu_wib || toWibHHMM(r.created_at) || "--:--";
 
           if (code && (mode === "IN" || mode === "OUT")) {
             serverCodeModes.add(`${code}_${mode}`);
@@ -4875,15 +4882,19 @@
             rejectedCount++;
           }
 
+          // Evaluasi status keterlambatan dari kolom v_live_feed + fallback jadwal lokal
+          const dbStatusRaw = String(r.status_kehadiran || r.status || "").trim().toUpperCase();
+          const dbIsLate = Boolean(r.is_terlambat || r.is_late || dbStatusRaw === "TERLAMBAT");
           const lateInfo =
             typeof checkLateStatus === "function"
-              ? checkLateStatus(mode, jamWib, prof, code)
-              : { isLate: false };
+              ? checkLateStatus(mode, jamWib, prof, code, dbStatusRaw, alasan, dbIsLate)
+              : { isLate: dbIsLate };
 
-          const titleText =
-            typeof formatUserDisplay === "function"
-              ? formatUserDisplay(code, prof)
-              : (prof?.nama ? `${prof.nama} (${code})` : code);
+          const isLateFinal = mode === "IN" && (dbIsLate || lateInfo.isLate);
+
+          const titleText = r.nama
+            ? (r.kelas_jabatan ? `${r.nama} (${r.kelas_jabatan})` : r.nama)
+            : (typeof formatUserDisplay === "function" ? formatUserDisplay(code, prof) : code);
 
           const syncParts = [];
           if (statusWa === "SENT" || statusWa === "QUEUED" || statusWa.includes("QUEUED")) {
@@ -4909,7 +4920,7 @@
             title: titleText,
             detail: `${mode === "OUT" ? "Absen PULANG" : "Absen MASUK"}${alasanSuffix} • ${metode}${syncSuffix}`,
             ok: true,
-            statusLabel: mode === "OUT" ? "PULANG" : lateInfo.isLate ? "TERLAMBAT" : "MASUK",
+            statusLabel: mode === "OUT" ? "PULANG" : isLateFinal ? "TERLAMBAT" : "MASUK",
             isNew: false,
           };
         });
