@@ -362,7 +362,7 @@
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <span id="syncStatusBadge" class="hidden text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 animate-pulse">Sync 0...</span>
                   <span id="liveLastUpdate" class="text-[10px] font-mono text-emerald-300">Menghubungkan...</span>
-                  <button type="button" id="btnResetAbsenHeader" onclick="openResetAbsenModal()" class="hidden px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-[10px] font-extrabold inline-flex items-center gap-1 transition" title="Reset absen hari ini untuk NIS/NIP tertentu (Khusus Admin)">
+                  <button type="button" id="btnResetAbsenHeader" onclick="openResetAbsenModal()" class="hidden px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-[10px] font-extrabold inline-flex items-center gap-1 transition" title="Reset absen hari ini untuk NIS/NIP tertentu (Mode Dev: ON)">
                     <i class="fa-solid fa-rotate-left"></i>
                     <span>Reset Absen</span>
                   </button>
@@ -640,7 +640,7 @@
     </div>
   </div>
 
-  <!-- MODAL RESET ABSEN HARI INI (KHUSUS ADMIN) -->
+  <!-- MODAL RESET ABSEN HARI INI (KHUSUS ADMIN SAAT MODE DEV: ON) -->
   <div id="modalResetAbsen" onclick="if(event.target===this) closeResetAbsenModal()" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[80] hidden items-center justify-center p-4">
     <div class="bg-slate-900 border border-rose-500/40 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
       <div class="flex items-start justify-between gap-2 pb-2.5 border-b border-slate-800">
@@ -824,7 +824,8 @@
       if (btnConfig) btnConfig.classList.toggle("hidden", !admin);
       if (adminSerialControls) adminSerialControls.classList.toggle("hidden", !admin);
       if (btnRetry) btnRetry.classList.toggle("hidden", !admin);
-      if (btnResetHeader) btnResetHeader.classList.toggle("hidden", !admin);
+      // Fitur Reset & Hapus Absen hanya tampil saat Mode Dev: ON
+      if (btnResetHeader) btnResetHeader.classList.add("hidden");
       if (btnToggleDev) {
         btnToggleDev.classList.toggle("hidden", !admin);
         btnToggleDev.classList.toggle("inline-flex", admin);
@@ -834,11 +835,11 @@
       } else if (alertNoUrl && admin) {
         updateUrlAlertVisibility();
       }
-      if (typeof renderHistoryList === "function" && sessionLogs.length > 0) {
-        renderHistoryList();
-      }
       if (typeof syncDevScanTestPanelVisibility === "function") {
         syncDevScanTestPanelVisibility();
+      }
+      if (typeof renderHistoryList === "function" && sessionLogs.length > 0) {
+        renderHistoryList();
       }
     }
 
@@ -1033,7 +1034,7 @@
       }
     });
 
-    /* ================= FITUR RESET ABSEN HARI INI (ADMIN) ================= */
+    /* ================= FITUR RESET ABSEN HARI INI (ADMIN + MODE DEV: ON) ================= */
 
     function escapeHtmlAttr(str) {
       return String(str ?? "")
@@ -1068,8 +1069,8 @@
 
     function openResetAbsenModal(prefillIdUser = "", prefillMode = "ALL") {
       if (!isAuthenticated) return;
-      if (!isAdminSession()) {
-        denyNonAdminAccess("Reset Absen Hari Ini");
+      if (!isAdminSession() || !isDevScanTestEnabled()) {
+        denyNonAdminAccess("Reset Absen Hari Ini (aktifkan Mode Dev: ON terlebih dahulu)");
         return;
       }
 
@@ -1165,39 +1166,39 @@
 
     async function handleResetAbsenSubmit(event) {
       event.preventDefault();
-      if (!isAdminSession()) {
-        denyNonAdminAccess("Reset Absen Hari Ini");
+      if (!isAdminSession() || !isDevScanTestEnabled()) {
+        denyNonAdminAccess("Reset Absen Hari Ini (aktifkan Mode Dev: ON terlebih dahulu)");
         return;
       }
-    
+
       const idUser = String(document.getElementById("resetIdUserInput")?.value || "").trim().toUpperCase();
       const mode = String(document.getElementById("resetModeSelect")?.value || "ALL").trim().toUpperCase();
       const btnSubmit = document.getElementById("btnSubmitResetAbsen");
-    
+
       if (!idUser) {
         showResetFeedback("Masukkan NIS / NIP / ID User terlebih dahulu.", false);
         return;
       }
-    
+
       if (!navigator.onLine) {
         showResetFeedback("Tidak ada koneksi internet. Hubungkan internet agar database Supabase & Sheet ikut terhapus.", false);
         return;
       }
-    
+
       if (btnSubmit) {
         btnSubmit.disabled = true;
         btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menghapus...';
       }
-    
+
       const todayDate = getTodayWibDateStr();
       const startWib = `${todayDate}T00:00:00+07:00`;
       const endWib = `${todayDate}T23:59:59.999+07:00`;
-    
+
       try {
         let deletedCount = 0;
         let edgeSucceeded = false;
         let messageResult = "";
-    
+
         // 1. Panggil Edge Function process-scan untuk hapus di Supabase
         try {
           const res = await fetch(EDGE_PROCESS_SCAN_URL, {
@@ -1214,7 +1215,7 @@
               tanggal: todayDate
             })
           });
-    
+
           const data = await res.json().catch(() => null);
           if (res.ok && data && data.success) {
             edgeSucceeded = true;
@@ -1222,7 +1223,7 @@
             messageResult = data.message || `Supabase: ${deletedCount} log dihapus (${idUser}).`;
           }
         } catch (edgeErr) {}
-    
+
         // 2. Fallback hapus langsung di tabel scan_logs Supabase
         if (!edgeSucceeded) {
           let query = sb
@@ -1231,11 +1232,11 @@
             .eq("id_user", idUser)
             .gte("created_at", startWib)
             .lte("created_at", endWib);
-    
+
           if (mode === "IN" || mode === "OUT") {
             query = query.eq("mode", mode);
           }
-    
+
           const { error: delErr, count } = await query;
           if (delErr) {
             throw new Error(delErr.message || "Gagal menghapus data di Supabase.");
@@ -1245,8 +1246,8 @@
             ? `Supabase: ${deletedCount} log dihapus (${idUser}).`
             : `Supabase: 0 log ditemukan untuk ${idUser}.`;
         }
-    
-        // 3. Wajib kirim perintah hapus langsung ke Google Sheet (sheet Absensi via GAS)
+
+        // 3. Kirim perintah hapus ke Google Sheet (sheet Absensi via GAS)
         const gasUrl = typeof getGasUrl === "function" ? getGasUrl() : "";
         if (gasUrl && gasUrl.startsWith("http")) {
           try {
@@ -1266,7 +1267,7 @@
             try {
               gasJson = JSON.parse(gasText);
             } catch (parseErr) {}
-    
+
             if (gasJson && gasJson.success) {
               const sheetAffected =
                 Number(gasJson.deleted_count ?? gasJson.deleted ?? 0) +
@@ -1286,13 +1287,13 @@
         } else {
           messageResult += " [URL GAS belum diatur]";
         }
-    
+
         // 4. Bersihkan kunci harian localStorage & antrean lokal perangkat ini
         clearUserLocalAttendanceState(idUser, mode);
-    
+
         const cachedProf = getCachedUserProfile(idUser);
         const displayUser = formatUserDisplay(idUser, cachedProf);
-    
+
         playBeep(true);
         showResetFeedback(messageResult, true);
         showResult(
@@ -1302,9 +1303,9 @@
           `${messageResult} Kartu dapat langsung di-scan ulang.`,
           idUser
         );
-    
+
         await fetchLiveAttendanceFeed(true);
-    
+
         setTimeout(() => {
           closeResetAbsenModal();
         }, 1800);
@@ -2728,7 +2729,7 @@
         const { data, error } = await sb
           .from("users_public")
           .select("id_user, nama, kelas_jabatan");
-    
+
         if (!error && Array.isArray(data)) {
           data.forEach(u => {
             if (u.id_user && u.nama) {
@@ -4410,7 +4411,7 @@
         }
       }
     }
-    
+
     function scheduleOfflineRetry() {
       if (!navigator.onLine) return;
       if (offlineRetryTimer) clearTimeout(offlineRetryTimer);
@@ -4982,7 +4983,7 @@
     function renderHistoryList() {
       const container = document.getElementById("sessionHistoryList");
       const summaryEl = document.getElementById("historySlotSummary");
-      const adminSession = isAdminSession();
+      const canResetAbsen = isAdminSession() && isDevScanTestEnabled();
       const s1Count = sessionLogs.filter(i => normalizeScannerSlot(i.scannerSlot, 1) === 1).length;
       const s2Count = sessionLogs.filter(i => normalizeScannerSlot(i.scannerSlot, 1) === 2).length;
       const camCount = sessionLogs.filter(i => normalizeScannerSlot(i.scannerSlot, 1) === "CAM").length;
@@ -5031,7 +5032,7 @@
         const safeMode = item.mode === "OUT" ? "OUT" : "IN";
         const safeTitle = escapeHtmlAttr(item.title || safeCode);
 
-        const resetBtnHtml = (adminSession && safeCode)
+        const resetBtnHtml = (canResetAbsen && safeCode)
           ? `<button
               type="button"
               onclick="openResetAbsenModal('${safeCode}', '${safeMode}')"
@@ -5049,55 +5050,55 @@
                 ${slotBadgeHtml}
                 <p class="font-bold text-slate-200 truncate">${item.title}</p>
               </div>
-              <p class="text-[11px] ${isLate ? 'text-amber-200/85' : 'text-slate-400'} truncate mt-0.5">${item.detail}</p>
+              <p class="text-[11px] text-slate-400 truncate mt-0.5">${item.detail}</p>
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <div class="text-right">
-                <span class="font-mono text-[11px] text-slate-300 block">${item.time}</span>
-                <span class="text-[10px] font-extrabold ${badgeColor}">${item.statusLabel || (item.ok ? 'Tersimpan' : 'Gagal')}</span>
+                <span class="font-mono text-[11px] text-slate-400 block">${item.time}</span>
+                <span class="text-[10px] font-bold ${badgeColor}">${item.statusLabel}</span>
               </div>
               ${resetBtnHtml}
             </div>
           </div>
         `;
       }).join("");
-
-      sessionLogs.forEach(item => { item.isNew = false; });
     }
 
-    function prependHistory(time, title, detail, ok, logId, initialStatusLabel = "Menyimpan...", rawCode = "", scannerSlot = 1, entryMode = scanMode) {
-      const codeMatch = rawCode || String(title).replace("ID:", "").trim();
+    function prependHistory(time, title, detail, ok, id, statusLabel, rawCode = "", scannerSlot = 1, mode = "IN") {
       sessionLogs.unshift({
-        id: logId,
-        rawCode: codeMatch,
-        mode: entryMode,
+        id: id || String(Date.now()),
+        rawCode: String(rawCode || "").trim().toUpperCase(),
+        mode: mode === "OUT" ? "OUT" : "IN",
         scannerSlot: normalizeScannerSlot(scannerSlot, 1),
         isOptimistic: true,
-        sortTime: time,
         time,
         title,
         detail,
         ok,
-        statusLabel: initialStatusLabel,
+        statusLabel: statusLabel || (ok ? "Tercatat" : "Ditolak"),
         isNew: true
       });
       if (sessionLogs.length > 80) sessionLogs.pop();
       renderHistoryList();
     }
 
-    function updateHistoryItem(logId, newTitle, newDetail, ok, statusLabel, keepOptimistic = false, markAsNew = false) {
-      const idx = sessionLogs.findIndex(item => item.id === logId);
-      if (idx === -1) return;
-      sessionLogs[idx].title = newTitle;
-      sessionLogs[idx].detail = newDetail;
-      sessionLogs[idx].ok = ok;
-      sessionLogs[idx].statusLabel = statusLabel;
-      sessionLogs[idx].isOptimistic = keepOptimistic;
-      sessionLogs[idx].isNew = markAsNew;
-      renderHistoryList();
+    function updateHistoryItem(id, title, detail, ok, statusLabel, keepOptimistic = false, isNew = false) {
+      const idx = sessionLogs.findIndex(item => item.id === id);
+      if (idx !== -1) {
+        sessionLogs[idx].title = title;
+        sessionLogs[idx].detail = detail;
+        sessionLogs[idx].ok = ok;
+        sessionLogs[idx].isOptimistic = keepOptimistic;
+        sessionLogs[idx].isNew = isNew;
+        if (statusLabel) sessionLogs[idx].statusLabel = statusLabel;
+        renderHistoryList();
+      }
     }
 
+    /* ================= FITUR MODE UJI COBA DEV (SAKELAR ON/OFF KHUSUS ADMIN) ================= */
+
     function isDevScanTestEnabled() {
+      if (!isAuthenticated || !isAdminSession()) return false;
       try {
         return localStorage.getItem(DEV_SCAN_TEST_MODE_KEY) === "ON";
       } catch (e) {
@@ -5107,32 +5108,36 @@
 
     function syncDevScanTestPanelVisibility() {
       const panel = document.getElementById("devScanTestPanel");
-      const btn = document.getElementById("btnToggleDevMode");
+      const btnToggle = document.getElementById("btnToggleDevMode");
       const btnLabel = document.getElementById("devModeBtnLabel");
-      const allowed = isAuthenticated && isAdminSession();
-      const enabled = allowed && isDevScanTestEnabled();
-
-      if (btn) {
-        btn.classList.toggle("hidden", !allowed);
-        btn.classList.toggle("inline-flex", allowed);
-        if (enabled) {
-          btn.className = "px-2.5 py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/60 text-amber-200 text-xs font-extrabold inline-flex items-center gap-1.5 transition";
-        } else {
-          btn.className = "px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-slate-300 text-xs font-extrabold inline-flex items-center gap-1.5 transition";
-        }
-      }
-
-      if (btnLabel) {
-        btnLabel.textContent = enabled ? "Dev: ON" : "Dev: OFF";
-      }
+      const btnResetHeader = document.getElementById("btnResetAbsenHeader");
+      const active = isDevScanTestEnabled();
 
       if (panel) {
-        panel.style.display = enabled ? "block" : "none";
+        panel.style.display = active ? "block" : "none";
+      }
+      if (btnResetHeader) {
+        btnResetHeader.classList.toggle("hidden", !active);
+      }
+      if (btnToggle && btnLabel) {
+        if (active) {
+          btnToggle.className = "px-2.5 py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/60 text-amber-200 text-xs font-extrabold inline-flex items-center gap-1.5 transition";
+          btnLabel.textContent = "Dev: ON";
+        } else {
+          btnToggle.className = "px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-slate-300 text-xs font-extrabold inline-flex items-center gap-1.5 transition";
+          btnLabel.textContent = "Dev: OFF";
+        }
+      }
+      if (!active && isModalOpen("modalResetAbsen")) {
+        closeResetAbsenModal();
+      }
+      if (typeof renderHistoryList === "function") {
+        renderHistoryList();
       }
     }
 
     function setDevScanTestMode(enable) {
-      if (!isAdminSession()) {
+      if (!isAuthenticated || !isAdminSession()) {
         denyNonAdminAccess("Mode Uji Coba Dev");
         return;
       }
@@ -5144,8 +5149,10 @@
       syncDevScanTestPanelVisibility();
 
       if (nextState) {
-        const inputId = document.getElementById("devTestUserId");
-        if (inputId) setTimeout(() => inputId.focus(), 40);
+        const inputEl = document.getElementById("devTestUserId");
+        const statusEl = document.getElementById("devScanTestStatus");
+        if (statusEl) statusEl.textContent = "Siap uji (Dev: ON)";
+        if (inputEl) setTimeout(() => inputEl.focus(), 60);
       } else {
         keepScannerInputFocused();
       }
@@ -5155,76 +5162,72 @@
       setDevScanTestMode(!isDevScanTestEnabled());
     }
 
-    function initDevScanTestPanel() {
-      const inputId = document.getElementById("devTestUserId");
-      const slotSelect = document.getElementById("devTestSlotSelect");
-      const backendSelect = document.getElementById("devTestBackendSelect");
-      const btnIn = document.getElementById("btnDevTestIn");
-      const btnOut = document.getElementById("btnDevTestOut");
+    function runDevTestScan(targetMode) {
+      if (!isAuthenticated || !isAdminSession()) {
+        denyNonAdminAccess("Mode Uji Coba Dev");
+        return;
+      }
+      if (!isDevScanTestEnabled()) {
+        setDevScanTestMode(true);
+      }
+
+      const inputEl = document.getElementById("devTestUserId");
+      const slotEl = document.getElementById("devTestSlotSelect");
+      const backendEl = document.getElementById("devTestBackendSelect");
       const statusEl = document.getElementById("devScanTestStatus");
-      if (!inputId || !btnIn || !btnOut) return;
-    
-      syncDevScanTestPanelVisibility();
-    
-      const runTestScan = (targetMode) => {
-        if (!isAuthenticated || !isAdminSession() || !isDevScanTestEnabled()) {
-          syncDevScanTestPanelVisibility();
-          return;
-        }
-        const testId = String(inputId.value || "").trim().toUpperCase();
-        if (!testId) {
-          if (statusEl) statusEl.textContent = "Isi NIS / NIP terlebih dahulu";
-          inputId.focus();
-          return;
-        }
-    
-        const resetInput = document.getElementById("resetIdUserInput");
-        if (resetInput) resetInput.value = testId;
-    
-        const slotVal = slotSelect ? slotSelect.value : "1";
-        const resolvedSlot = slotVal === "CAM" ? "CAM" : (slotVal === "2" ? 2 : 1);
-        const backendVal = backendSelect ? backendSelect.value : "LOCAL_ONLY";
-        const isOnlineBackend = backendVal === "ONLINE_BACKEND";
-    
-        const sourceMap = {
-          "1": "Scanner 1 (HID)",
-          "2": "Scanner 2 (Web Serial)",
-          "CAM": "Kamera HD"
-        };
-        const sourceName = sourceMap[String(resolvedSlot)] || "Scanner 1 (HID)";
-    
-        unlockScannerAudio();
-        if (typeof setScanMode === "function") {
-          setScanMode(targetMode, true);
-        }
-    
-        if (statusEl) {
-          statusEl.textContent = isOnlineBackend
-            ? `Uji ${targetMode} ONLINE [${sourceName}]: ${testId}`
-            : `Uji ${targetMode} LOKAL [${sourceName}]: ${testId}`;
-        }
-    
-        if (typeof submitScanEntry === "function") {
-          submitScanEntry(testId, sourceName, resolvedSlot, {
-            overrideMode: targetMode,
-            isDevTest: !isOnlineBackend,
-            customAlasan: isOnlineBackend ? `Uji Coba Dev Online (${sourceName})` : ""
-          });
-        }
-      };
-    
-      btnIn.addEventListener("click", () => runTestScan("IN"));
-      btnOut.addEventListener("click", () => runTestScan("OUT"));
-    
-      inputId.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          runTestScan(typeof scanMode !== "undefined" ? scanMode : "IN");
-        }
+      if (!inputEl) return;
+
+      const userId = String(inputEl.value || "").trim();
+      if (!userId) {
+        if (statusEl) statusEl.textContent = "Isi NIS / NIP uji terlebih dahulu!";
+        inputEl.focus();
+        return;
+      }
+
+      const rawSlot = slotEl ? slotEl.value : "1";
+      const chosenSlot = rawSlot === "CAM" ? "CAM" : (rawSlot === "2" ? 2 : 1);
+      const slotName = chosenSlot === "CAM"
+        ? "Kamera HD"
+        : (chosenSlot === 2 ? "Scanner 2 (Web Serial)" : "Scanner 1 (HID)");
+
+      const backendMode = backendEl ? backendEl.value : "LOCAL_ONLY";
+      const isOnlineBackend = backendMode === "ONLINE_BACKEND";
+
+      unlockScannerAudio();
+      const modeText = targetMode === "OUT" ? "PULANG" : "MASUK";
+      if (statusEl) {
+        statusEl.textContent = `Uji ${modeText} [${isOnlineBackend ? "Online" : "Lokal"}] (${slotName}): ${userId}`;
+      }
+
+      submitScanEntry(userId, `Uji Dev • ${slotName}`, chosenSlot, {
+        overrideMode: targetMode === "OUT" ? "OUT" : "IN",
+        isDevTest: !isOnlineBackend,
+        customAlasan: isOnlineBackend ? `Uji Dev Online (${slotName})` : ""
       });
     }
 
-    initDevScanTestPanel();
+    document.addEventListener("DOMContentLoaded", () => {
+      syncDevScanTestPanelVisibility();
+
+      const btnIn = document.getElementById("btnDevTestIn");
+      const btnOut = document.getElementById("btnDevTestOut");
+      const inputEl = document.getElementById("devTestUserId");
+
+      if (btnIn) {
+        btnIn.addEventListener("click", () => runDevTestScan("IN"));
+      }
+      if (btnOut) {
+        btnOut.addEventListener("click", () => runDevTestScan("OUT"));
+      }
+      if (inputEl) {
+        inputEl.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            runDevTestScan(scanMode === "OUT" ? "OUT" : "IN");
+          }
+        });
+      }
+    });
   </script>
 </body>
 </html>
