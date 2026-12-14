@@ -824,7 +824,6 @@
       if (btnConfig) btnConfig.classList.toggle("hidden", !admin);
       if (adminSerialControls) adminSerialControls.classList.toggle("hidden", !admin);
       if (btnRetry) btnRetry.classList.toggle("hidden", !admin);
-      // Fitur Reset & Hapus Absen hanya tampil saat Mode Dev: ON
       if (btnResetHeader) btnResetHeader.classList.add("hidden");
       if (btnToggleDev) {
         btnToggleDev.classList.toggle("hidden", !admin);
@@ -1199,7 +1198,6 @@
         let edgeSucceeded = false;
         let messageResult = "";
 
-        // 1. Panggil Edge Function process-scan untuk hapus di Supabase
         try {
           const res = await fetch(EDGE_PROCESS_SCAN_URL, {
             method: "POST",
@@ -1224,7 +1222,6 @@
           }
         } catch (edgeErr) {}
 
-        // 2. Fallback hapus langsung di tabel scan_logs Supabase
         if (!edgeSucceeded) {
           let query = sb
             .from("scan_logs")
@@ -1247,7 +1244,6 @@
             : `Supabase: 0 log ditemukan untuk ${idUser}.`;
         }
 
-        // 3. Kirim perintah hapus ke Google Sheet (sheet Absensi via GAS)
         const gasUrl = typeof getGasUrl === "function" ? getGasUrl() : "";
         if (gasUrl && gasUrl.startsWith("http")) {
           try {
@@ -1288,7 +1284,6 @@
           messageResult += " [URL GAS belum diatur]";
         }
 
-        // 4. Bersihkan kunci harian localStorage & antrean lokal perangkat ini
         clearUserLocalAttendanceState(idUser, mode);
 
         const cachedProf = getCachedUserProfile(idUser);
@@ -3283,14 +3278,14 @@
     window.addEventListener("online", () => {
       updateNetworkUI();
       if (!isAuthenticated) return;
-      fetchTodayScheduleFromGas();
-      syncUsersDirectoryFromSupabase();
-      if (syncQueue.length > 0) {
-        processSyncQueue();
-      } else {
-        scheduleAutoGasRetryAfterSync();
-        fetchLiveAttendanceFeed(false);
-      }
+      Promise.all([fetchTodayScheduleFromGas(), syncUsersDirectoryFromSupabase()]).finally(() => {
+        if (syncQueue.length > 0) {
+          processSyncQueue();
+        } else {
+          scheduleAutoGasRetryAfterSync();
+          fetchLiveAttendanceFeed(false);
+        }
+      });
     });
 
     window.addEventListener("offline", () => {
@@ -3321,10 +3316,10 @@
       updateRetryGasButtonUI();
       updateSerialConnectionUI();
 
-      if (navigator.onLine) {
-        fetchTodayScheduleFromGas();
-        syncUsersDirectoryFromSupabase();
-      }
+      const initialMetaSync = navigator.onLine
+        ? Promise.allSettled([fetchTodayScheduleFromGas(), syncUsersDirectoryFromSupabase()])
+        : Promise.resolve();
+
       setInterval(() => {
         if (navigator.onLine) fetchTodayScheduleFromGas();
       }, 180000);
@@ -3349,7 +3344,7 @@
           );
         });
         if (navigator.onLine) {
-          processSyncQueue();
+          initialMetaSync.finally(() => processSyncQueue());
         }
       }
 
@@ -3359,7 +3354,9 @@
       if (navigator.onLine) {
         subscribeScanLogsRealtime();
       }
-      startLiveFeedPolling();
+      initialMetaSync.finally(() => {
+        startLiveFeedPolling();
+      });
     }
 
     function getGasUrl() {
@@ -3402,14 +3399,16 @@
       updateUrlAlertVisibility();
       toggleConfigModal();
       if (navigator.onLine) {
-        fetchTodayScheduleFromGas();
-        processSyncQueue();
-        fetchLiveAttendanceFeed(true);
+        fetchTodayScheduleFromGas().finally(() => {
+          processSyncQueue();
+          fetchLiveAttendanceFeed(true);
+        });
       }
     }
 
     function timeToMinutes(hhmm) {
       const str = String(hhmm || "").trim();
+      if (!str) return NaN;
       if (str.includes("T")) {
         const d = new Date(str);
         if (!isNaN(d.getTime())) {
@@ -3424,7 +3423,7 @@
         }
       }
       const match = str.match(/(\d{1,2})[:.](\d{2})/);
-      if (!match) return 0;
+      if (!match) return NaN;
       return (parseInt(match[1], 10) * 60) + parseInt(match[2], 10);
     }
 
@@ -3478,22 +3477,25 @@
     }
 
     function checkLateStatus(mode, waktuScanHHMM, userProfile = null, rawCode = "", serverStatus = "", serverMessage = "", serverIsLate = false) {
-      if (mode !== "IN") {
+      if (String(mode || "").trim().toUpperCase() !== "IN") {
         return { isLate: false, text: "" };
       }
 
-      const activeSchedule = getEffectiveScheduleForUser(rawCode, userProfile);
       const combined = `${serverStatus} ${serverMessage}`.toLowerCase();
-      const masukMins = timeToMinutes(activeSchedule.jamMasuk || "07:00");
-      const tolMins = Number(activeSchedule.toleransi) || 0;
-      const scanMins = timeToMinutes(waktuScanHHMM);
-
-      if (serverIsLate || combined.includes("terlambat") || combined.includes("telat")) {
+      if (serverIsLate === true || combined.includes("terlambat") || combined.includes("telat") || combined.includes("late")) {
         return { isLate: true, text: "Terlambat" };
       }
 
-      if (activeSchedule.statusHari !== "Libur" && scanMins > (masukMins + tolMins)) {
-        return { isLate: true, text: "Terlambat" };
+      const activeSchedule = getEffectiveScheduleForUser(rawCode, userProfile);
+      const masukMins = timeToMinutes(activeSchedule.jamMasuk || "07:00");
+      const tolMins = Number(activeSchedule.toleransi);
+      const safeTolMins = isNaN(tolMins) ? 15 : tolMins;
+      const scanMins = timeToMinutes(waktuScanHHMM);
+
+      if (!isNaN(masukMins) && !isNaN(scanMins) && activeSchedule.statusHari !== "Libur") {
+        if (scanMins > (masukMins + safeTolMins)) {
+          return { isLate: true, text: "Terlambat" };
+        }
       }
 
       return { isLate: false, text: "" };
@@ -4089,7 +4091,6 @@
 
       playBeep(true);
 
-      // JALUR LOKAL (TANPA SUPABASE, WA, SHEET MAUPUN KUNCI LOKAL)
       if (isDevTest) {
         const simBadge = lateInfo.isLate
           ? `LOKAL TERLAMBAT • ${modeLabel}`
@@ -4121,7 +4122,7 @@
         prependHistory(
           waktuScan,
           displayTitleFull,
-          `[LOKAL] Absen ${modeLabel} • ${sourceLabel} • Tanpa Supabase, WA & Sheet`,
+          `[LOKAL] Absen ${modeLabel}${lateInfo.isLate ? " • Terlambat" : ""} • ${sourceLabel} • Tanpa Supabase, WA & Sheet`,
           true,
           logId,
           lateInfo.isLate ? "TERLAMBAT (LOKAL)" : "LOKAL",
@@ -4143,7 +4144,7 @@
         ? `TERLAMBAT • ${modeLabel}`
         : (isOfflineNow ? `OFFLINE • ${modeLabel}` : `TERCATAT • ${modeLabel}`);
       const instantMsg = isManualEntry
-        ? `${alasanFinal} (${tanggalScan} ${waktuScan} WIB) • ${isOfflineNow ? "Antrean Offline" : "Mengirim ke Supabase..."}`
+        ? `${alasanFinal} (${tanggalScan} ${waktuScan} WIB)${lateInfo.isLate ? " • Terlambat" : ""} • ${isOfflineNow ? "Antrean Offline" : "Mengirim ke Supabase..."}`
         : lateInfo.isLate
           ? `Absen ${modeLabel} pukul ${waktuScan} • Terlambat`
           : (isOfflineNow
@@ -4172,7 +4173,7 @@
 
       const logId = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
       const historyDetail = isManualEntry
-        ? `Manual ${modeLabel} • ${alasanFinal} (${tanggalScan} ${waktuScan})`
+        ? `Manual ${modeLabel} • ${alasanFinal}${lateInfo.isLate ? " • Terlambat" : ""} (${tanggalScan} ${waktuScan})`
         : lateInfo.isLate
           ? `Absen ${modeLabel} • Terlambat • ${sourceLabel}`
           : isPulangAwalToday
@@ -4300,7 +4301,7 @@
               }
 
               const namaDisplay = formatUserDisplay(job.code, effectiveProfile);
-              const verifiedLate = checkLateStatus(job.mode, job.waktuScan, effectiveProfile, job.code);
+              const verifiedLate = checkLateStatus(job.mode, job.waktuScan, effectiveProfile, job.code, "", "", job.isLate);
 
               const normJobCode = String(job.code || "").trim().toUpperCase();
               if ((targetSlot === 1 || targetSlot === 2) && scannerUnitState[targetSlot].activeCode === normJobCode && effectiveProfile && effectiveProfile.nama) {
@@ -4828,12 +4829,24 @@
       };
 
       try {
+        // Pastikan jadwal hari ini dan profil user tersedia sebelum evaluasi keterlambatan
+        if (typeof todayScheduleConfig === "undefined" || todayScheduleConfig.dateStr !== wibDateStr) {
+          if (typeof fetchTodayScheduleFromGas === "function") {
+            await fetchTodayScheduleFromGas();
+          }
+        }
+        if (typeof usersDirectoryMap === "undefined" || Object.keys(usersDirectoryMap).length === 0) {
+          if (typeof syncUsersDirectoryFromSupabase === "function") {
+            await syncUsersDirectoryFromSupabase();
+          }
+        }
+
         const startWib = `${wibDateStr}T00:00:00+07:00`;
         const endWib = `${wibDateStr}T23:59:59.999+07:00`;
 
         const { data, error } = await sb
           .from("scan_logs")
-          .select("id, id_user, mode, metode, alasan, wa_status, gsheet_status, created_at")
+          .select("*")
           .gte("created_at", startWib)
           .lte("created_at", endWib)
           .order("created_at", { ascending: false })
@@ -4854,7 +4867,9 @@
           const code = String(r.id_user || "").trim().toUpperCase();
           const mode = String(r.mode || "IN").trim().toUpperCase();
           const metode = String(r.metode || "Scanner 1 (HID)").trim();
-          const alasan = String(r.alasan || "").trim();
+          const alasan = String(r.alasan || r.keterangan || r.status_kehadiran || "").trim();
+          const rowStatus = String(r.status || r.status_absen || r.kehadiran || "").trim();
+          const rowIsLate = Boolean(r.is_late || r.terlambat);
           const statusWa = String(r.wa_status || "").trim();
           const statusGas = String(r.gsheet_status || "").trim();
           const prof = typeof getCachedUserProfile === "function" ? getCachedUserProfile(code) : null;
@@ -4874,8 +4889,10 @@
 
           const lateInfo =
             typeof checkLateStatus === "function"
-              ? checkLateStatus(mode, jamWib, prof, code)
-              : { isLate: false };
+              ? checkLateStatus(mode, jamWib, prof, code, rowStatus, `${alasan} ${metode}`, rowIsLate)
+              : { isLate: false, text: "" };
+
+          const isLateEffective = mode === "IN" && Boolean(lateInfo && lateInfo.isLate);
 
           const titleText =
             typeof formatUserDisplay === "function"
@@ -4892,6 +4909,7 @@
             syncParts.push("Sheet Pending");
           }
 
+          const lateSuffix = isLateEffective ? " • Terlambat" : "";
           const syncSuffix = syncParts.length > 0 ? ` • ${syncParts.join(" & ")}` : "";
           const alasanSuffix = alasan ? ` (${alasan})` : "";
 
@@ -4904,9 +4922,9 @@
             sortTime: r.created_at || jamWib,
             time: jamWib,
             title: titleText,
-            detail: `${mode === "OUT" ? "Absen PULANG" : "Absen MASUK"}${alasanSuffix} • ${metode}${syncSuffix}`,
+            detail: `${mode === "OUT" ? "Absen PULANG" : "Absen MASUK"}${alasanSuffix}${lateSuffix} • ${metode}${syncSuffix}`,
             ok: true,
-            statusLabel: mode === "OUT" ? "PULANG" : lateInfo.isLate ? "TERLAMBAT" : "MASUK",
+            statusLabel: mode === "OUT" ? "PULANG" : (isLateEffective ? "TERLAMBAT" : "MASUK"),
             isNew: false,
           };
         });
@@ -4996,229 +5014,226 @@
         : sessionLogs.filter(item => normalizeScannerSlot(item.scannerSlot, 1) === historySlotFilter);
 
       document.getElementById("scanCounterBadge").textContent = `${visibleLogs.length} log`;
-
       if (visibleLogs.length === 0) {
-        const emptyLabel = historySlotFilter === "CAM"
-          ? "Kamera HD"
-          : `Scanner ${historySlotFilter}`;
-        const emptyMsg = !navigator.onLine
-          ? "Mode offline aktif: belum ada log tersimpan lokal hari ini."
-          : (historySlotFilter === "ALL"
-              ? "Belum ada data kehadiran hari ini di Supabase."
-              : `Belum ada log kehadiran untuk ${emptyLabel} hari ini.`);
+        const emptyMsg = historySlotFilter === "ALL"
+          ? "Belum ada kehadiran tercatat hari ini."
+          : `Belum ada log pada filter ${historySlotFilter === "CAM" ? "Kamera HD" : "Scanner " + historySlotFilter}.`;
         container.innerHTML = `<div class="p-4 text-center text-slate-500">${emptyMsg}</div>`;
         return;
       }
 
+      const nextKnownKeys = new Set();
       container.innerHTML = visibleLogs.map(item => {
-        const slotVal = normalizeScannerSlot(item.scannerSlot, 1);
-        const slotBadgeHtml = slotVal === "CAM"
-          ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/35 shrink-0">KAMERA HD</span>`
-          : slotVal === 2
-            ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/35 shrink-0">SCANNER 2</span>`
-            : `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 shrink-0">SCANNER 1</span>`;
+        const rowKey = item.id || `${item.rawCode}_${item.mode}_${item.sortTime || item.time}`;
+        nextKnownKeys.add(rowKey);
+        const animateClass = item.isNew || !knownRowKeys.has(rowKey) ? "new-live-row" : "";
+        item.isNew = false;
 
         const isLate = String(item.statusLabel || "").startsWith("TERLAMBAT");
         const isOut = item.mode === "OUT" || String(item.statusLabel || "").startsWith("PULANG");
-        const badgeColor = !item.ok
-          ? "text-rose-400"
-          : isLate
-            ? "text-amber-300"
-            : isOut
-              ? "text-blue-400"
-              : "text-emerald-400";
+        const badgeStyle = !item.ok
+          ? "bg-rose-500/20 text-rose-300"
+          : isOut
+            ? "bg-blue-500/20 text-blue-300"
+            : isLate
+              ? "bg-amber-500/20 text-amber-300"
+              : "bg-emerald-500/20 text-emerald-300";
 
-        const safeCode = escapeHtmlAttr(String(item.rawCode || "").trim().toUpperCase());
-        const safeMode = item.mode === "OUT" ? "OUT" : "IN";
-        const safeTitle = escapeHtmlAttr(item.title || safeCode);
+        const slotVal = normalizeScannerSlot(item.scannerSlot, 1);
+        const slotBadgeHtml = slotVal === "CAM"
+          ? `<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">CAM</span>`
+          : slotVal === 2
+            ? `<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">S2</span>`
+            : `<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">S1</span>`;
 
-        const resetBtnHtml = (canResetAbsen && safeCode)
-          ? `<button
-              type="button"
-              onclick="openResetAbsenModal('${safeCode}', '${safeMode}')"
-              title="Reset absen ${safeMode} untuk ${safeTitle}"
-              class="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 transition shrink-0"
-            >
-              <i class="fa-solid fa-trash-can text-[11px]"></i>
-            </button>`
+        const resetActionHtml = (canResetAbsen && item.rawCode)
+          ? `<button type="button" onclick="event.stopPropagation(); openResetAbsenModal('${escapeHtmlAttr(item.rawCode)}', '${escapeHtmlAttr(item.mode || "ALL")}')" class="ml-1 px-1.5 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 text-[10px] font-extrabold inline-flex items-center gap-1 transition" title="Reset absen ${escapeHtmlAttr(item.rawCode)} hari ini"><i class="fa-solid fa-rotate-left"></i><span>Reset</span></button>`
           : "";
 
         return `
-          <div class="px-4 py-2.5 flex items-center justify-between gap-2 ${item.isNew ? 'new-live-row' : ''}">
+          <div class="px-4 py-2.5 flex items-center justify-between gap-2 ${animateClass}">
             <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-1.5">
-                ${slotBadgeHtml}
+              <div class="flex items-center gap-1.5 flex-wrap">
                 <p class="font-bold text-slate-200 truncate">${item.title}</p>
+                ${slotBadgeHtml}
               </div>
-              <p class="text-[11px] text-slate-400 truncate mt-0.5">${item.detail}</p>
+              <p class="text-[11px] text-slate-400 truncate">${item.detail}</p>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <div class="text-right">
-                <span class="font-mono text-[11px] text-slate-400 block">${item.time}</span>
-                <span class="text-[10px] font-bold ${badgeColor}">${item.statusLabel}</span>
-              </div>
-              ${resetBtnHtml}
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${badgeStyle}">${item.statusLabel}</span>
+              <span class="font-mono text-[11px] text-slate-400">${item.time}</span>
+              ${resetActionHtml}
             </div>
           </div>
         `;
       }).join("");
+
+      knownRowKeys = nextKnownKeys;
     }
 
-    function prependHistory(time, title, detail, ok, id, statusLabel, rawCode = "", scannerSlot = 1, mode = "IN") {
+    function prependHistory(time, title, detail, ok, id = null, statusLabel = "MASUK", rawCode = "", scannerSlot = 1, mode = "") {
+      const normalizedSlot = normalizeScannerSlot(scannerSlot, 1);
       sessionLogs.unshift({
-        id: id || String(Date.now()),
+        id,
         rawCode: String(rawCode || "").trim().toUpperCase(),
-        mode: mode === "OUT" ? "OUT" : "IN",
-        scannerSlot: normalizeScannerSlot(scannerSlot, 1),
+        mode: mode || (String(statusLabel).toUpperCase().includes("PULANG") ? "OUT" : "IN"),
+        scannerSlot: normalizedSlot,
         isOptimistic: true,
+        sortTime: new Date().toISOString(),
         time,
         title,
         detail,
         ok,
-        statusLabel: statusLabel || (ok ? "Tercatat" : "Ditolak"),
+        statusLabel,
         isNew: true
       });
       if (sessionLogs.length > 80) sessionLogs.pop();
       renderHistoryList();
     }
 
-    function updateHistoryItem(id, title, detail, ok, statusLabel, keepOptimistic = false, isNew = false) {
-      const idx = sessionLogs.findIndex(item => item.id === id);
-      if (idx !== -1) {
-        sessionLogs[idx].title = title;
-        sessionLogs[idx].detail = detail;
-        sessionLogs[idx].ok = ok;
-        sessionLogs[idx].isOptimistic = keepOptimistic;
-        sessionLogs[idx].isNew = isNew;
-        if (statusLabel) sessionLogs[idx].statusLabel = statusLabel;
+    function updateHistoryItem(id, title, detail, ok, statusLabel, isOptimistic = true, isNew = false) {
+      if (!id) return;
+      const target = sessionLogs.find(item => item.id === id);
+      if (target) {
+        target.title = title;
+        target.detail = detail;
+        target.ok = ok;
+        target.statusLabel = statusLabel;
+        target.isOptimistic = isOptimistic;
+        target.isNew = isNew;
         renderHistoryList();
       }
     }
 
-    /* ================= FITUR MODE UJI COBA DEV (SAKELAR ON/OFF KHUSUS ADMIN) ================= */
+    /* ================= MODE UJI COBA SCAN (DEV - SAKELAR ON/OFF KHUSUS ADMIN) ================= */
 
     function isDevScanTestEnabled() {
-      if (!isAuthenticated || !isAdminSession()) return false;
       try {
-        return localStorage.getItem(DEV_SCAN_TEST_MODE_KEY) === "ON";
+        return localStorage.getItem(DEV_SCAN_TEST_MODE_KEY) === "true";
       } catch (e) {
         return false;
       }
     }
 
+    function updateDevModeButtonUI() {
+      const btn = document.getElementById("btnToggleDevMode");
+      const label = document.getElementById("devModeBtnLabel");
+      const enabled = isDevScanTestEnabled();
+      if (!btn) return;
+
+      if (enabled) {
+        btn.className = "px-2.5 py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400 text-amber-200 text-xs font-extrabold items-center gap-1.5 transition shadow-sm";
+        if (label) label.textContent = "Dev: ON";
+      } else {
+        btn.className = "px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-slate-300 text-xs font-extrabold items-center gap-1.5 transition";
+        if (label) label.textContent = "Dev: OFF";
+      }
+    }
+
     function syncDevScanTestPanelVisibility() {
       const panel = document.getElementById("devScanTestPanel");
-      const btnToggle = document.getElementById("btnToggleDevMode");
-      const btnLabel = document.getElementById("devModeBtnLabel");
       const btnResetHeader = document.getElementById("btnResetAbsenHeader");
-      const active = isDevScanTestEnabled();
-
+      const activeDev = Boolean(isAuthenticated && isAdminSession() && isDevScanTestEnabled());
       if (panel) {
-        panel.style.display = active ? "block" : "none";
+        panel.style.display = activeDev ? "block" : "none";
       }
       if (btnResetHeader) {
-        btnResetHeader.classList.toggle("hidden", !active);
+        btnResetHeader.classList.toggle("hidden", !activeDev);
+        btnResetHeader.classList.toggle("inline-flex", activeDev);
       }
-      if (btnToggle && btnLabel) {
-        if (active) {
-          btnToggle.className = "px-2.5 py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/60 text-amber-200 text-xs font-extrabold inline-flex items-center gap-1.5 transition";
-          btnLabel.textContent = "Dev: ON";
-        } else {
-          btnToggle.className = "px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-slate-300 text-xs font-extrabold inline-flex items-center gap-1.5 transition";
-          btnLabel.textContent = "Dev: OFF";
-        }
-      }
-      if (!active && isModalOpen("modalResetAbsen")) {
-        closeResetAbsenModal();
-      }
-      if (typeof renderHistoryList === "function") {
-        renderHistoryList();
-      }
+      updateDevModeButtonUI();
     }
 
     function setDevScanTestMode(enable) {
-      if (!isAuthenticated || !isAdminSession()) {
+      if (!isAdminSession()) {
         denyNonAdminAccess("Mode Uji Coba Dev");
         return;
       }
-      const nextState = Boolean(enable);
       try {
-        localStorage.setItem(DEV_SCAN_TEST_MODE_KEY, nextState ? "ON" : "OFF");
+        localStorage.setItem(DEV_SCAN_TEST_MODE_KEY, enable ? "true" : "false");
       } catch (e) {}
-
       syncDevScanTestPanelVisibility();
-
-      if (nextState) {
-        const inputEl = document.getElementById("devTestUserId");
-        const statusEl = document.getElementById("devScanTestStatus");
-        if (statusEl) statusEl.textContent = "Siap uji (Dev: ON)";
-        if (inputEl) setTimeout(() => inputEl.focus(), 60);
-      } else {
-        keepScannerInputFocused();
+      if (typeof renderHistoryList === "function" && sessionLogs.length > 0) {
+        renderHistoryList();
       }
+      if (!enable) {
+        const statusEl = document.getElementById("devScanTestStatus");
+        if (statusEl) statusEl.textContent = "Siap uji";
+      }
+      keepScannerInputFocused();
     }
 
     function toggleDevScanTestMode() {
-      setDevScanTestMode(!isDevScanTestEnabled());
-    }
-
-    function runDevTestScan(targetMode) {
-      if (!isAuthenticated || !isAdminSession()) {
+      if (!isAdminSession()) {
         denyNonAdminAccess("Mode Uji Coba Dev");
         return;
       }
-      if (!isDevScanTestEnabled()) {
-        setDevScanTestMode(true);
-      }
-
-      const inputEl = document.getElementById("devTestUserId");
-      const slotEl = document.getElementById("devTestSlotSelect");
-      const backendEl = document.getElementById("devTestBackendSelect");
-      const statusEl = document.getElementById("devScanTestStatus");
-      if (!inputEl) return;
-
-      const userId = String(inputEl.value || "").trim();
-      if (!userId) {
-        if (statusEl) statusEl.textContent = "Isi NIS / NIP uji terlebih dahulu!";
-        inputEl.focus();
-        return;
-      }
-
-      const rawSlot = slotEl ? slotEl.value : "1";
-      const chosenSlot = rawSlot === "CAM" ? "CAM" : (rawSlot === "2" ? 2 : 1);
-      const slotName = chosenSlot === "CAM"
-        ? "Kamera HD"
-        : (chosenSlot === 2 ? "Scanner 2 (Web Serial)" : "Scanner 1 (HID)");
-
-      const backendMode = backendEl ? backendEl.value : "LOCAL_ONLY";
-      const isOnlineBackend = backendMode === "ONLINE_BACKEND";
-
-      unlockScannerAudio();
-      const modeText = targetMode === "OUT" ? "PULANG" : "MASUK";
-      if (statusEl) {
-        statusEl.textContent = `Uji ${modeText} [${isOnlineBackend ? "Online" : "Lokal"}] (${slotName}): ${userId}`;
-      }
-
-      submitScanEntry(userId, `Uji Dev • ${slotName}`, chosenSlot, {
-        overrideMode: targetMode === "OUT" ? "OUT" : "IN",
-        isDevTest: !isOnlineBackend,
-        customAlasan: isOnlineBackend ? `Uji Dev Online (${slotName})` : ""
-      });
+      setDevScanTestMode(!isDevScanTestEnabled());
     }
 
-    document.addEventListener("DOMContentLoaded", () => {
-      syncDevScanTestPanelVisibility();
-
+    (function initDevScanTestPanel() {
+      const inputEl = document.getElementById("devTestUserId");
+      const slotSelect = document.getElementById("devTestSlotSelect");
+      const backendSelect = document.getElementById("devTestBackendSelect");
       const btnIn = document.getElementById("btnDevTestIn");
       const btnOut = document.getElementById("btnDevTestOut");
-      const inputEl = document.getElementById("devTestUserId");
+      const statusEl = document.getElementById("devScanTestStatus");
 
-      if (btnIn) {
-        btnIn.addEventListener("click", () => runDevTestScan("IN"));
+      syncDevScanTestPanelVisibility();
+
+      async function runDevTestScan(mode) {
+        if (!isAuthenticated || !isAdminSession() || !isDevScanTestEnabled()) return;
+        const code = (inputEl ? inputEl.value : "").trim();
+        if (!code) {
+          if (statusEl) statusEl.textContent = "Isi NIS / NIP uji dulu!";
+          if (inputEl) inputEl.focus();
+          return;
+        }
+
+        const rawSlot = slotSelect ? slotSelect.value : "1";
+        const selectedSlot = rawSlot === "CAM" ? "CAM" : (rawSlot === "2" ? 2 : 1);
+        const slotLabel = selectedSlot === "CAM"
+          ? "Kamera HD"
+          : (selectedSlot === 2 ? "Scanner 2 (Web Serial)" : "Scanner 1 (HID)");
+
+        const isOnlineBackend = backendSelect && backendSelect.value === "ONLINE_BACKEND";
+
+        if (isOnlineBackend) {
+          if (statusEl) statusEl.textContent = `Mengirim ${mode} (${code}) ke Supabase, WA & Sheet...`;
+          try {
+            await submitScanEntry(code, `Uji Coba Online • ${slotLabel}`, selectedSlot, {
+              overrideMode: mode,
+              customAlasan: `Uji Coba Dev Online (${slotLabel})`
+            });
+            if (statusEl) {
+              statusEl.textContent = `Terkirim Online: ${code} (${mode})`;
+            }
+          } catch (err) {
+            if (statusEl) {
+              statusEl.textContent = `Gagal Online: ${err.message || err}`;
+            }
+          }
+          return;
+        }
+
+        if (statusEl) statusEl.textContent = `Simulasi lokal ${mode} (${code})...`;
+        try {
+          await submitScanEntry(code, `Uji Coba Lokal • ${slotLabel}`, selectedSlot, {
+            overrideMode: mode,
+            isDevTest: true
+          });
+          if (statusEl) {
+            statusEl.textContent = `Selesai Lokal: ${code} (${mode})`;
+          }
+        } catch (err) {
+          if (statusEl) {
+            statusEl.textContent = `Error: ${err.message || err}`;
+          }
+        }
       }
-      if (btnOut) {
-        btnOut.addEventListener("click", () => runDevTestScan("OUT"));
-      }
+
+      if (btnIn) btnIn.addEventListener("click", () => runDevTestScan("IN"));
+      if (btnOut) btnOut.addEventListener("click", () => runDevTestScan("OUT"));
       if (inputEl) {
         inputEl.addEventListener("keydown", (e) => {
           if (e.key === "Enter") {
@@ -5227,7 +5242,7 @@
           }
         });
       }
-    });
+    })();
   </script>
 </body>
 </html>
