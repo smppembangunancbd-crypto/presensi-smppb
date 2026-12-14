@@ -3481,24 +3481,26 @@
       if (mode !== "IN") {
         return { isLate: false, text: "" };
       }
-
+    
       const activeSchedule = getEffectiveScheduleForUser(rawCode, userProfile);
       const combined = `${serverStatus} ${serverMessage}`.toLowerCase();
       const masukMins = timeToMinutes(activeSchedule.jamMasuk || "07:00");
-      const tolMins = Number(activeSchedule.toleransi) || 0;
+      const tolMins = Number.isFinite(Number(activeSchedule.toleransi)) ? Number(activeSchedule.toleransi) : 15;
       const scanMins = timeToMinutes(waktuScanHHMM);
-
+    
       if (serverIsLate || combined.includes("terlambat") || combined.includes("telat")) {
         return { isLate: true, text: "Terlambat" };
       }
-
-      if (activeSchedule.statusHari !== "Libur" && scanMins > (masukMins + tolMins)) {
+    
+      // Evaluasi keterlambatan berdasarkan jam masuk + toleransi (kecuali hari libur eksplisit)
+      const statusHariLower = String(activeSchedule.statusHari || "").trim().toLowerCase();
+      if (statusHariLower !== "libur" && scanMins >= 0 && masukMins >= 0 && scanMins > (masukMins + tolMins)) {
         return { isLate: true, text: "Terlambat" };
       }
-
+    
       return { isLate: false, text: "" };
     }
-
+    
     function updateAutoModeBadge() {
       const btn = document.getElementById("btnAutoModeToggle");
       if (!btn) return;
@@ -4301,6 +4303,7 @@
 
               const namaDisplay = formatUserDisplay(job.code, effectiveProfile);
               const verifiedLate = checkLateStatus(job.mode, job.waktuScan, effectiveProfile, job.code);
+              const finalIsLate = Boolean(job.isLate || verifiedLate.isLate);
 
               const normJobCode = String(job.code || "").trim().toUpperCase();
               if ((targetSlot === 1 || targetSlot === 2) && scannerUnitState[targetSlot].activeCode === normJobCode && effectiveProfile && effectiveProfile.nama) {
