@@ -4801,7 +4801,7 @@
       }
 
       if (typeof isFetchingLiveFeed !== "undefined") isFetchingLiveFeed = true;
-      const fetchSeq = (typeof lastFeedFetchSeq !== "undefined" ? ++lastFeedFetchSeq : Date.now());
+      const fetchSeq = typeof lastFeedFetchSeq !== "undefined" ? ++lastFeedFetchSeq : Date.now();
       if (icon) icon.classList.add("fa-spin");
       if (isManualClick && updEl) updEl.textContent = "Menyegarkan...";
 
@@ -4827,14 +4827,13 @@
           hour12: false,
         })
           .format(d)
-          .replace(".", ":");
+          .replace(/\./g, ":");
       };
 
       try {
         const startWib = `${wibDateStr}T00:00:00+07:00`;
         const endWib = `${wibDateStr}T23:59:59.999+07:00`;
 
-        // Membaca langsung dari view v_live_feed
         const { data, error } = await sb
           .from("v_live_feed")
           .select("*")
@@ -4862,13 +4861,17 @@
           const statusWa = String(r.wa_status || "").trim();
           const statusGas = String(r.gsheet_status || "").trim();
 
-          // Simpan/perbarui cache profil jika v_live_feed menyertakan nama & kelas_jabatan
           if (code && r.nama && typeof saveCachedUserProfile === "function") {
             saveCachedUserProfile(code, r.nama, r.kelas_jabatan || "", r.role || "");
           }
 
           const prof = typeof getCachedUserProfile === "function" ? getCachedUserProfile(code) : null;
-          const jamWib = r.waktu_wib || toWibHHMM(r.created_at) || "--:--";
+
+          // Ambil pukul masuk/pulang saja (HH:MM), tanpa tanggal
+          const jamWib =
+            (r.jam_wib ? String(r.jam_wib).trim().slice(0, 5) : "") ||
+            toWibHHMM(r.created_at) ||
+            "--:--";
 
           if (code && (mode === "IN" || mode === "OUT")) {
             serverCodeModes.add(`${code}_${mode}`);
@@ -4882,7 +4885,6 @@
             rejectedCount++;
           }
 
-          // Evaluasi status keterlambatan dari kolom v_live_feed + fallback jadwal lokal
           const dbStatusRaw = String(r.status_kehadiran || r.status || "").trim().toUpperCase();
           const dbIsLate = Boolean(r.is_terlambat || r.is_late || dbStatusRaw === "TERLAMBAT");
           const lateInfo =
@@ -4893,8 +4895,12 @@
           const isLateFinal = mode === "IN" && (dbIsLate || lateInfo.isLate);
 
           const titleText = r.nama
-            ? (r.kelas_jabatan ? `${r.nama} (${r.kelas_jabatan})` : r.nama)
-            : (typeof formatUserDisplay === "function" ? formatUserDisplay(code, prof) : code);
+            ? r.kelas_jabatan
+              ? `${r.nama} (${r.kelas_jabatan})`
+              : r.nama
+            : typeof formatUserDisplay === "function"
+            ? formatUserDisplay(code, prof)
+            : code;
 
           const syncParts = [];
           if (statusWa === "SENT" || statusWa === "QUEUED" || statusWa.includes("QUEUED")) {
