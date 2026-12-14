@@ -118,7 +118,7 @@
             <span id="networkStatusText">Online</span>
           </span>
           <span id="activeDevicePill" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-emerald-300">
-            <i class="fa-solid fa-bolt"></i> 2 Scanner Turbo
+            <i class="fa-solid fa-bolt"></i> 2 Scanner HID (CR + Tab)
           </span>
           <button type="button" id="btnToggleDevMode" onclick="toggleDevScanTestMode()" class="hidden px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-slate-300 text-xs font-extrabold items-center gap-1.5 transition" title="Nyalakan / Matikan Mode Uji Coba Dev (Khusus Admin)">
             <i class="fa-solid fa-flask"></i> <span id="devModeBtnLabel" class="hidden sm:inline">Dev: OFF</span>
@@ -187,7 +187,7 @@
       <!-- Tombol Mode Perangkat -->
       <div class="bg-slate-900 p-1.5 rounded-2xl border border-slate-800 grid grid-cols-2 gap-2">
         <button type="button" id="btnDeviceMultiScanner" onclick="setDeviceMode('MULTI_SCANNER')" class="py-2.5 px-3 rounded-xl font-extrabold text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition flex items-center justify-center gap-2">
-          <i class="fa-solid fa-barcode"></i> Mode 2 Scanner (Sensitivitas Tinggi)
+          <i class="fa-solid fa-barcode"></i> Mode 2 Scanner HID (CR + Tab)
         </button>
         <button type="button" id="btnDeviceCamera" onclick="setDeviceMode('CAMERA')" class="py-2.5 px-3 rounded-xl font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-2">
           <i class="fa-solid fa-camera"></i> Mode Kamera HD
@@ -201,7 +201,7 @@
         <div class="lg:col-span-7 space-y-3.5">
           <div id="cameraCard" class="bg-slate-900 rounded-2xl border-2 border-emerald-500/60 p-3.5 space-y-3 shadow-xl transition-colors">
 
-            <!-- MODE 1 (DEFAULT): 2 SCANNER -->
+            <!-- MODE 1 (DEFAULT): 2 SCANNER HID (SCANNER 1 = CR, SCANNER 2 = TAB) -->
             <div id="multiScannerAreaWrapper" class="space-y-3">
               <div class="bg-slate-950/85 border border-emerald-500/30 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-start gap-3 min-w-0 flex-1">
@@ -211,12 +211,12 @@
                   <div class="text-xs space-y-0.5">
                     <div class="flex items-center gap-2">
                       <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                      <p class="font-extrabold text-emerald-300">Mode 2 Scanner Terpisah (HID + Web Serial COM)</p>
+                      <p class="font-extrabold text-emerald-300">Mode 2 Scanner HID (Scanner 1 = CR • Scanner 2 = Tab)</p>
                     </div>
-                    <p class="text-slate-400 leading-relaxed">Scanner 1 memakai jalur HID/tertetap &amp; Scanner 2 memakai jalur Web Serial COM terpisah agar pindaian bersamaan masuk ke slot yang tepat.</p>
+                    <p class="text-slate-400 leading-relaxed">Keduanya berjalan sebagai perangkat HID keyboard: akhiran <b>CR (Enter)</b> masuk ke <b>Scanner 1</b> dan akhiran <b>Tab</b> otomatis masuk ke <b>Scanner 2</b>.</p>
                   </div>
                 </div>
-                <div id="adminSerialControls" class="flex items-center gap-1.5 shrink-0">
+                <div id="adminSerialControls" class="hidden items-center gap-1.5 shrink-0">
                   <button type="button" id="btnConnectSerial2" onclick="openSerial2DevicePicker()" class="px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold text-[11px] flex items-center gap-1.5 transition">
                     <i class="fa-solid fa-sliders"></i> Atur / Hubungkan Scanner
                   </button>
@@ -226,23 +226,23 @@
                 </div>
               </div>
 
-              <!-- Panel Status Terpisah Scanner 1 & Scanner 2 -->
+              <!-- Panel Status Terpisah Scanner 1 (CR) & Scanner 2 (Tab) -->
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div id="scannerCard1" class="bg-slate-950/90 border border-slate-800 rounded-2xl p-3 space-y-2 transition-all">
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
                       <span id="scannerDot1" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
-                      <span class="text-xs font-extrabold text-white tracking-wide">SCANNER 1</span>
+                      <span class="text-xs font-extrabold text-white tracking-wide">SCANNER 1 (CR)</span>
                     </div>
                     <div class="flex items-center gap-1.5">
                       <span id="scannerCount1" class="font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">0 scan</span>
-                      <span id="scannerBadge1" class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300">SIAP</span>
+                      <span id="scannerBadge1" class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300">CR SIAP</span>
                     </div>
                   </div>
                   <div class="pt-0.5">
                     <p id="scannerName1" class="text-xs font-bold text-slate-200 truncate">Menunggu pindaian...</p>
                     <div class="flex items-center justify-between gap-2 mt-1 text-[11px] text-slate-400">
-                      <span id="scannerSub1" class="truncate">Jalur Utama • HID Keyboard</span>
+                      <span id="scannerSub1" class="truncate">HID Keyboard • Akhiran CR (Enter)</span>
                       <span id="scannerTime1" class="font-mono text-[10px] text-slate-400 shrink-0">--:--:--</span>
                     </div>
                   </div>
@@ -252,17 +252,17 @@
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
                       <span id="scannerDot2" class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
-                      <span class="text-xs font-extrabold text-white tracking-wide">SCANNER 2</span>
+                      <span class="text-xs font-extrabold text-white tracking-wide">SCANNER 2 (TAB)</span>
                     </div>
                     <div class="flex items-center gap-1.5">
                       <span id="scannerCount2" class="font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">0 scan</span>
-                      <span id="scannerBadge2" class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300">COM SIAP</span>
+                      <span id="scannerBadge2" class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300">TAB SIAP</span>
                     </div>
                   </div>
                   <div class="pt-0.5">
-                    <p id="scannerName2" class="text-xs font-bold text-slate-200 truncate">Port COM belum terhubung</p>
+                    <p id="scannerName2" class="text-xs font-bold text-slate-200 truncate">Menunggu pindaian akhiran Tab...</p>
                     <div class="flex items-center justify-between gap-2 mt-1 text-[11px] text-slate-400">
-                      <span id="scannerSub2" class="truncate">Jalur Terpisah • Web Serial API</span>
+                      <span id="scannerSub2" class="truncate">HID Keyboard • Akhiran Tab</span>
                       <span id="scannerTime2" class="font-mono text-[10px] text-slate-400 shrink-0">--:--:--</span>
                     </div>
                   </div>
@@ -272,12 +272,12 @@
               <div class="space-y-1.5">
                 <div class="flex items-center justify-between text-[11px] text-slate-400">
                   <span id="focusLockIndicator" class="inline-flex items-center gap-1.5 text-emerald-400 font-semibold">
-                    <i class="fa-solid fa-crosshairs"></i> Kursor Terkunci Siap Scan (Scanner 1)
+                    <i class="fa-solid fa-crosshairs"></i> Kursor Terkunci Siap Scan (HID: CR / Tab)
                   </span>
-                  <span id="lastHwSource" class="font-mono text-[10px] text-slate-500">Scanner 1 (HID) • Scanner 2 (Web Serial COM)</span>
+                  <span id="lastHwSource" class="font-mono text-[10px] text-slate-500">Scanner 1 (HID • CR) • Scanner 2 (HID • Tab)</span>
                 </div>
                 <form onsubmit="handleMultiScannerInput(event)" class="flex gap-2">
-                  <input type="text" id="multiScannerInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Jalur Scanner 1 (HID) • Scanner 2 otomatis lewat Web Serial COM..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border-2 border-emerald-500/40 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/40" />
+                  <input type="text" id="multiScannerInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Jalur HID Scanner 1 (akhiran CR) & Scanner 2 (akhiran Tab)..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border-2 border-emerald-500/40 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/40" />
                   <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shrink-0">Kirim</button>
                 </form>
               </div>
@@ -383,10 +383,10 @@
                     Semua
                   </button>
                   <button type="button" id="filterSlot1" onclick="setHistorySlotFilter(1)" class="px-2.5 py-1 rounded-lg text-emerald-300 hover:bg-emerald-500/15 transition">
-                    Scanner 1
+                    Scanner 1 (CR)
                   </button>
                   <button type="button" id="filterSlot2" onclick="setHistorySlotFilter(2)" class="px-2.5 py-1 rounded-lg text-cyan-300 hover:bg-cyan-500/15 transition">
-                    Scanner 2
+                    Scanner 2 (Tab)
                   </button>
                   <button type="button" id="filterSlotCam" onclick="setHistorySlotFilter('CAM')" class="px-2.5 py-1 rounded-lg text-purple-300 hover:bg-purple-500/15 transition">
                     Kamera HD
@@ -432,8 +432,8 @@
             title="Pilih Slot Perangkat Uji"
             class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-amber-200 text-xs font-bold focus:outline-none focus:border-amber-400 cursor-pointer"
           >
-            <option value="1">Slot: Scanner 1 (HID)</option>
-            <option value="2">Slot: Scanner 2 (Web Serial)</option>
+            <option value="1">Slot: Scanner 1 (HID • CR)</option>
+            <option value="2">Slot: Scanner 2 (HID • Tab)</option>
             <option value="CAM">Slot: Kamera HD</option>
           </select>
           <select
@@ -460,7 +460,7 @@
   <div id="notifOverlay" onclick="handleNotifOverlayClick(event)" class="fixed inset-0 bg-slate-950/70 z-50 hidden items-center justify-center p-4 cursor-pointer transition-opacity duration-75">
     <div id="notifDualGrid" class="max-w-2xl w-full grid grid-cols-1 sm:grid-cols-2 gap-3.5 pointer-events-none">
       <div id="notifSlot1" onclick="event.stopPropagation(); hideNotifSlot(1)" class="pointer-events-auto hidden bg-slate-900 border-2 border-emerald-500 rounded-3xl w-full p-5 text-center shadow-2xl space-y-2 transform transition-all duration-75 scale-100">
-        <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">SCANNER 1</div>
+        <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">SCANNER 1 (CR)</div>
         <div id="notifIconCircle1" class="w-14 h-14 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-2xl shadow-lg">
           <i id="notifIcon1" class="fa-solid fa-check"></i>
         </div>
@@ -474,7 +474,7 @@
       </div>
 
       <div id="notifSlot2" onclick="event.stopPropagation(); hideNotifSlot(2)" class="pointer-events-auto hidden bg-slate-900 border-2 border-cyan-500 rounded-3xl w-full p-5 text-center shadow-2xl space-y-2 transform transition-all duration-75 scale-100">
-        <div class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">SCANNER 2</div>
+        <div class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">SCANNER 2 (TAB)</div>
         <div id="notifIconCircle2" class="w-14 h-14 mx-auto rounded-full bg-cyan-500 text-slate-950 flex items-center justify-center text-2xl shadow-lg">
           <i id="notifIcon2" class="fa-solid fa-check"></i>
         </div>
@@ -822,9 +822,11 @@
       const alertNoUrl = document.getElementById("alertNoUrl");
 
       if (btnConfig) btnConfig.classList.toggle("hidden", !admin);
-      if (adminSerialControls) adminSerialControls.classList.toggle("hidden", !admin);
+      if (adminSerialControls) {
+        adminSerialControls.classList.toggle("hidden", !admin);
+        adminSerialControls.classList.toggle("flex", admin);
+      }
       if (btnRetry) btnRetry.classList.toggle("hidden", !admin);
-      // Fitur Reset & Hapus Absen hanya tampil saat Mode Dev: ON
       if (btnResetHeader) btnResetHeader.classList.add("hidden");
       if (btnToggleDev) {
         btnToggleDev.classList.toggle("hidden", !admin);
@@ -1199,7 +1201,6 @@
         let edgeSucceeded = false;
         let messageResult = "";
 
-        // 1. Panggil Edge Function process-scan untuk hapus di Supabase
         try {
           const res = await fetch(EDGE_PROCESS_SCAN_URL, {
             method: "POST",
@@ -1224,7 +1225,6 @@
           }
         } catch (edgeErr) {}
 
-        // 2. Fallback hapus langsung di tabel scan_logs Supabase
         if (!edgeSucceeded) {
           let query = sb
             .from("scan_logs")
@@ -1247,7 +1247,6 @@
             : `Supabase: 0 log ditemukan untuk ${idUser}.`;
         }
 
-        // 3. Kirim perintah hapus ke Google Sheet (sheet Absensi via GAS)
         const gasUrl = typeof getGasUrl === "function" ? getGasUrl() : "";
         if (gasUrl && gasUrl.startsWith("http")) {
           try {
@@ -1288,7 +1287,6 @@
           messageResult += " [URL GAS belum diatur]";
         }
 
-        // 4. Bersihkan kunci harian localStorage & antrean lokal perangkat ini
         clearUserLocalAttendanceState(idUser, mode);
 
         const cachedProf = getCachedUserProfile(idUser);
@@ -1820,10 +1818,10 @@
       if (m.includes("KAMERA") || m.includes("CAMERA")) {
         return "CAM";
       }
-      if (m.includes("SCANNER 2") || m.includes("SERIAL-2") || m.includes("COM2")) {
+      if (m.includes("SCANNER 2") || m.includes("SERIAL-2") || m.includes("COM2") || m.includes("TAB")) {
         return 2;
       }
-      if (m.includes("SCANNER 1") || m.includes("SERIAL-1") || m.includes("HID")) {
+      if (m.includes("SCANNER 1") || m.includes("SERIAL-1") || m.includes("HID") || m.includes("CR")) {
         return 1;
       }
       return normalizeScannerSlot(fallbackSlot, 1);
@@ -2228,8 +2226,6 @@
 
       const roleSlot = targetSlot === 1 ? 1 : 2;
       unlockScannerAudio();
-
-      // Tutup modal terlebih dahulu agar jendela browser Chrome mendapatkan fokus penuh
       closeSerial2DevicePicker();
 
       if (!("serial" in navigator)) {
@@ -2247,19 +2243,18 @@
         await connectSerialScannerBySlot(roleSlot, selectedPort, 0);
       } catch (err) {
         if (err && err.name === "NotFoundError") {
-          // User menutup popup pilihan port tanpa memilih perangkat
           keepScannerInputFocused();
           return;
         }
         showErrorModal(
           "Gagal Membuka Pilihan Perangkat",
-          (err && err.message) ? err.message : "Izin Serial Port diblokir browser. Klik ikon gembok/pengaturan di sebelah kiri alamat URL Vercel lalu izinkan Serial ports.",
+          (err && err.message) ? err.message : "Izin Serial Port diblokir browser.",
           "COM-PORT",
           roleSlot
         );
       }
     }
-    
+
     function resolveScannerUnitSlot(preferredSlot = 0) {
       if (preferredSlot === 1 || preferredSlot === 2) {
         return preferredSlot;
@@ -2291,7 +2286,7 @@
       }
 
       nameEl.textContent = params.title || "Terdeteksi";
-      subEl.textContent = params.subtitle || (unitNum === 2 ? "Jalur Terpisah • Web Serial API" : "Jalur Utama • HID Keyboard");
+      subEl.textContent = params.subtitle || (unitNum === 2 ? "HID Keyboard • Akhiran Tab" : "HID Keyboard • Akhiran CR (Enter)");
       if (params.timeText) {
         timeEl.textContent = params.timeText;
       }
@@ -2318,23 +2313,19 @@
         badge.className = isUnit2
           ? "text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300"
           : "text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300";
-        badge.textContent = params.badgeText || "TERDETEKSI";
+        badge.textContent = params.badgeText || (isUnit2 ? "TAB OK" : "CR OK");
       }
 
       if (state.resetTimer) clearTimeout(state.resetTimer);
       state.resetTimer = setTimeout(() => {
         card.className = "bg-slate-950/90 border border-slate-800 rounded-2xl p-3 space-y-2 transition-all";
-        const hasSerial1 = Boolean(serialSessions[1].port);
-        const hasSerial2 = Boolean(serialSessions[2].port);
         dot.className = unitNum === 2
-          ? (hasSerial2 ? "w-2.5 h-2.5 rounded-full bg-cyan-400" : "w-2.5 h-2.5 rounded-full bg-slate-500")
+          ? "w-2.5 h-2.5 rounded-full bg-cyan-400"
           : "w-2.5 h-2.5 rounded-full bg-emerald-400";
         badge.className = unitNum === 2
           ? "text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300"
           : "text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300";
-        badge.textContent = unitNum === 2
-          ? (hasSerial2 ? "COM AKTIF" : "COM SIAP")
-          : (hasSerial1 ? "COM AKTIF" : "SIAP");
+        badge.textContent = unitNum === 2 ? "TAB SIAP" : "CR SIAP";
       }, 2200);
     }
 
@@ -2364,36 +2355,35 @@
       const badge1 = document.getElementById("scannerBadge1");
       const sub1 = document.getElementById("scannerSub1");
       if (dot1) dot1.className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
-      if (badge1) badge1.textContent = has1 ? "COM AKTIF" : "SIAP";
+      if (badge1) badge1.textContent = "CR SIAP";
       if (sub1 && scannerUnitState[1].count === 0) {
-        sub1.textContent = has1 ? `PAIRED • ${serialSessions[1].label}` : "Jalur Utama • HID Keyboard";
+        sub1.textContent = "HID Keyboard • Akhiran CR (Enter)";
       }
 
       const dot2 = document.getElementById("scannerDot2");
       const badge2 = document.getElementById("scannerBadge2");
       const name2 = document.getElementById("scannerName2");
       const sub2 = document.getElementById("scannerSub2");
-      if (dot2) dot2.className = has2 ? "w-2.5 h-2.5 rounded-full bg-cyan-400" : "w-2.5 h-2.5 rounded-full bg-slate-500";
-      if (badge2) badge2.textContent = has2 ? "COM AKTIF" : "COM SIAP";
+      if (dot2) dot2.className = "w-2.5 h-2.5 rounded-full bg-cyan-400";
+      if (badge2) badge2.textContent = "TAB SIAP";
       if (name2 && scannerUnitState[2].count === 0) {
-        name2.textContent = has2 ? "Siap menerima scan port serial..." : "Port COM belum terhubung";
+        name2.textContent = "Menunggu pindaian akhiran Tab...";
       }
       if (sub2 && scannerUnitState[2].count === 0) {
-        sub2.textContent = has2 ? `PAIRED • ${serialSessions[2].label}` : "Jalur Terpisah • Web Serial API";
+        sub2.textContent = "HID Keyboard • Akhiran Tab";
       }
     }
 
     async function connectSerialScannerBySlot(targetSlot, targetPort = null, portIndex = 0) {
-      // Hanya wajibkan sesi Admin jika memilih port baru secara manual (bukan auto-reconnect port tersimpan)
       if (!targetPort && !isAdminSession()) {
         denyNonAdminAccess("koneksi perangkat scanner");
         return;
       }
-    
+
       const slot = targetSlot === 1 ? 1 : 2;
       const otherSlot = slot === 1 ? 2 : 1;
       unlockScannerAudio();
-    
+
       if (!("serial" in navigator)) {
         showErrorModal(
           "Web Serial Tidak Didukung",
@@ -2403,19 +2393,18 @@
         );
         return;
       }
-    
+
       try {
         const selectedPort = targetPort || await navigator.serial.requestPort();
-    
+
         if (serialSessions[otherSlot].port === selectedPort) {
           await disconnectSerialSlot(otherSlot, false);
         }
         await disconnectSerialSlot(slot, false);
-    
-        // Cek apakah port sudah dalam kondisi terbuka (misal sisa sesi sebelum reload)
+
         let opened = Boolean(selectedPort.readable);
         let lastOpenErr = null;
-    
+
         if (!opened) {
           const baudCandidates = [9600, 115200, 57600, 38400, 19200];
           for (const rate of baudCandidates) {
@@ -2426,49 +2415,38 @@
             } catch (openErr) {
               lastOpenErr = openErr;
               const msg = String(openErr && openErr.message ? openErr.message : "");
-              // Jika browser melaporkan port sudah terbuka, anggap berhasil dibuka
               if (/already open/i.test(msg) || openErr.name === "InvalidStateError") {
                 opened = true;
                 break;
               }
-              // Jika terkunci aplikasi lain (misal Putty/Arduino/driver lain), hentikan loop
               if (/locked|access denied|in use/i.test(msg)) {
                 break;
               }
             }
           }
         }
-    
+
         if (!opened) {
           throw lastOpenErr || new Error("Gagal membuka port serial");
         }
-    
+
         const marked = markSerialPortAsPaired(selectedPort, portIndex, slot);
         serialSessions[slot].port = selectedPort;
         serialSessions[slot].keepReading = true;
         serialSessions[slot].lineBuffer = "";
         serialSessions[slot].label = marked.label;
-    
+
         updateSerialConnectionUI();
-        updateHwSourceLabel(`Scanner ${slot} (Serial) • PAIRED & Terhubung`);
-        showResult(
-          "success",
-          `SCANNER ${slot} TERHUBUNG`,
-          `Perangkat Ditetapkan Sebagai Scanner ${slot}`,
-          `${marked.label} (PAIRED) aktif membaca di jalur Scanner ${slot}.`,
-          `SERIAL-${slot}`
-        );
-    
+
         const decoder = new TextDecoder();
         let idleFlushTimer = null;
-    
+
         while (serialSessions[slot].port && serialSessions[slot].port.readable && serialSessions[slot].keepReading) {
-          // Lewati jika stream sedang terkunci
           if (serialSessions[slot].port.readable.locked) {
             await new Promise((r) => setTimeout(r, 150));
             continue;
           }
-    
+
           serialSessions[slot].reader = serialSessions[slot].port.readable.getReader();
           try {
             while (true) {
@@ -2477,8 +2455,7 @@
               if (value) {
                 serialSessions[slot].lineBuffer += decoder.decode(value, { stream: true });
                 consumeSerialSlotBuffer(slot);
-    
-                // Fallback flush: jika scanner tidak mengirim karakter Enter (\r/\n) dalam 120ms
+
                 clearTimeout(idleFlushTimer);
                 if (serialSessions[slot].lineBuffer.trim().length > 0) {
                   idleFlushTimer = setTimeout(() => {
@@ -2492,7 +2469,6 @@
             }
           } catch (readErr) {
             if (serialSessions[slot].keepReading) {
-              console.warn(`Serial slot ${slot} read interrupted:`, readErr);
               updateSerialConnectionUI();
             }
             break;
@@ -2509,12 +2485,6 @@
           return;
         }
         updateSerialConnectionUI();
-        showErrorModal(
-          "Gagal Membuka Port Serial",
-          (err && err.message) ? err.message : "Pastikan port COM tidak dipakai aplikasi lain.",
-          "COM-PORT",
-          slot
-        );
       }
     }
 
@@ -2527,7 +2497,8 @@
       lines.forEach(rawLine => {
         const cleaned = String(rawLine || "").trim();
         if (!cleaned) return;
-        processRawScannerPayload(cleaned, `Scanner ${unitNum} (Web Serial)`, unitNum);
+        const suffixMode = unitNum === 2 ? "TAB" : "CR";
+        processRawScannerPayload(cleaned, `Scanner ${unitNum} (HID • ${suffixMode})`, unitNum, suffixMode);
       });
     }
 
@@ -3000,7 +2971,7 @@
       }
       const lockInd = document.getElementById("focusLockIndicator");
       if (lockInd) {
-        lockInd.innerHTML = '<i class="fa-solid fa-crosshairs"></i> Kursor Terkunci Siap Scan (Scanner 1)';
+        lockInd.innerHTML = '<i class="fa-solid fa-crosshairs"></i> Kursor Terkunci Siap Scan (HID: CR / Tab)';
         lockInd.className = "inline-flex items-center gap-1.5 text-emerald-400 font-semibold";
       }
     }
@@ -3022,7 +2993,7 @@
         camWrap.classList.add("hidden");
         multiWrap.classList.remove("hidden");
         if (activePill) {
-          activePill.innerHTML = '<i class="fa-solid fa-bolt"></i> 2 Scanner Turbo';
+          activePill.innerHTML = '<i class="fa-solid fa-bolt"></i> 2 Scanner HID (CR + Tab)';
         }
         keepScannerInputFocused();
       } else {
@@ -3095,24 +3066,28 @@
       return results;
     }
 
-    function processRawScannerPayload(rawText, sourceLabel = "Scanner 1 (HID)", forcedSlot = 0) {
+    function processRawScannerPayload(rawText, sourceLabel = "Scanner 1 (HID • CR)", forcedSlot = 0, terminatorType = "CR") {
       if (!isAuthenticated) return;
       const codes = extractScannedCodes(rawText);
       if (codes.length === 0) return;
 
+      const resolvedTerminator = terminatorType === "TAB" ? "TAB" : "CR";
+      const unitSlot = forcedSlot === 1 || forcedSlot === 2
+        ? forcedSlot
+        : (resolvedTerminator === "TAB" ? 2 : 1);
+
       codes.forEach(singleCode => {
         if (singleCode.length >= 3) {
-          const unitSlot = resolveScannerUnitSlot(forcedSlot);
           const label = unitSlot === 2
-            ? (sourceLabel.includes("Serial") ? "Scanner 2 (Web Serial)" : "Scanner 2")
-            : (sourceLabel.includes("Serial") ? "Scanner 1 (Web Serial)" : "Scanner 1 (HID)");
+            ? "Scanner 2 (HID • Tab)"
+            : "Scanner 1 (HID • CR)";
           updateHwSourceLabel(`${label} • ${singleCode}`);
           submitScanEntry(singleCode, label, unitSlot);
         }
       });
     }
 
-    function flushHardwareScannerBuffer(sourceLabel = "Scanner 1 (HID)") {
+    function flushHardwareScannerBuffer(sourceLabel = "Scanner 1 (HID • CR)", terminatorType = "CR") {
       if (hwFlushTimer) {
         clearTimeout(hwFlushTimer);
         hwFlushTimer = null;
@@ -3122,7 +3097,8 @@
       hwLastKeyTime = 0;
 
       if (raw.trim().length >= 3) {
-        processRawScannerPayload(raw, sourceLabel, 1);
+        const slot = terminatorType === "TAB" ? 2 : 1;
+        processRawScannerPayload(raw, sourceLabel, slot, terminatorType);
       }
     }
 
@@ -3169,12 +3145,25 @@
           }
           hwScanBuffer = "";
 
-          if (e.key === "Enter" || e.key === "Tab" || e.keyCode === 13) {
+          if (e.key === "Tab" || e.keyCode === 9) {
             const val = multiInput.value.trim();
             multiInput.value = "";
             if (val.length >= 2) {
               e.preventDefault();
-              processRawScannerPayload(val, "Scanner 1 (HID)", 1);
+              processRawScannerPayload(val, "Scanner 2 (HID • Tab)", 2, "TAB");
+            } else {
+              e.preventDefault();
+              setTimeout(keepScannerInputFocused, 20);
+            }
+            return;
+          }
+
+          if (e.key === "Enter" || e.keyCode === 13) {
+            const val = multiInput.value.trim();
+            multiInput.value = "";
+            if (val.length >= 2) {
+              e.preventDefault();
+              processRawScannerPayload(val, "Scanner 1 (HID • CR)", 1, "CR");
             }
           }
         });
@@ -3182,19 +3171,27 @@
         multiInput.addEventListener("input", function() {
           if (inputAutoSubmitTimer) clearTimeout(inputAutoSubmitTimer);
 
-          const currentVal = multiInput.value.trim();
+          const rawVal = multiInput.value;
+          const currentVal = rawVal.trim();
           if (currentVal.length < 2) return;
+
+          if (/\t$/.test(rawVal)) {
+            multiInput.value = "";
+            processRawScannerPayload(currentVal, "Scanner 2 (HID • Tab)", 2, "TAB");
+            setTimeout(keepScannerInputFocused, 20);
+            return;
+          }
 
           const detected = extractScannedCodes(currentVal);
           if (detected.length >= 2) {
             multiInput.value = "";
-            processRawScannerPayload(currentVal, "Scanner 1 (HID)", 1);
+            processRawScannerPayload(currentVal, "Scanner 1 (HID • CR)", 1, "CR");
             return;
           }
 
           if (isExactRegisteredCode(currentVal)) {
             multiInput.value = "";
-            processRawScannerPayload(currentVal, "Scanner 1 (HID)", 1);
+            processRawScannerPayload(currentVal, "Scanner 1 (HID • CR)", 1, "CR");
             return;
           }
 
@@ -3202,7 +3199,7 @@
             const val = multiInput.value.trim();
             if (val.length >= 3) {
               multiInput.value = "";
-              processRawScannerPayload(val, "Scanner 1 (HID)", 1);
+              processRawScannerPayload(val, "Scanner 1 (HID • CR)", 1, "CR");
             }
           }, 180);
         });
@@ -3229,17 +3226,32 @@
         }
 
         if (hwScanBuffer.length > 0 && (now - hwLastKeyTime) > 250) {
-          flushHardwareScannerBuffer("Scanner 1 (HID)");
+          flushHardwareScannerBuffer("Scanner 1 (HID • CR)", "CR");
         }
 
-        if (e.key === "Enter" || e.key === "Tab" || e.keyCode === 13) {
+        if (e.key === "Tab" || e.keyCode === 9) {
           if (hwFlushTimer) {
             clearTimeout(hwFlushTimer);
             hwFlushTimer = null;
           }
           if (hwScanBuffer.trim().length >= 2) {
             e.preventDefault();
-            flushHardwareScannerBuffer("Scanner 1 (HID)");
+            flushHardwareScannerBuffer("Scanner 2 (HID • Tab)", "TAB");
+            setTimeout(keepScannerInputFocused, 20);
+          } else {
+            hwScanBuffer = "";
+          }
+          return;
+        }
+
+        if (e.key === "Enter" || e.keyCode === 13) {
+          if (hwFlushTimer) {
+            clearTimeout(hwFlushTimer);
+            hwFlushTimer = null;
+          }
+          if (hwScanBuffer.trim().length >= 2) {
+            e.preventDefault();
+            flushHardwareScannerBuffer("Scanner 1 (HID • CR)", "CR");
           } else {
             hwScanBuffer = "";
           }
@@ -3251,14 +3263,14 @@
           hwLastKeyTime = now;
 
           if (isExactRegisteredCode(hwScanBuffer)) {
-            flushHardwareScannerBuffer("Scanner 1 (HID)");
+            flushHardwareScannerBuffer("Scanner 1 (HID • CR)", "CR");
             return;
           }
 
           if (hwFlushTimer) clearTimeout(hwFlushTimer);
           hwFlushTimer = setTimeout(function() {
             if (hwScanBuffer.trim().length >= 3) {
-              flushHardwareScannerBuffer("Scanner 1 (HID)");
+              flushHardwareScannerBuffer("Scanner 1 (HID • CR)", "CR");
             } else {
               hwScanBuffer = "";
             }
@@ -3512,26 +3524,25 @@
       if (mode !== "IN") {
         return { isLate: false, text: "" };
       }
-    
+
       const activeSchedule = getEffectiveScheduleForUser(rawCode, userProfile);
       const combined = `${serverStatus} ${serverMessage}`.toLowerCase();
       const masukMins = timeToMinutes(activeSchedule.jamMasuk || "07:00");
       const tolMins = Number.isFinite(Number(activeSchedule.toleransi)) ? Number(activeSchedule.toleransi) : 15;
       const scanMins = timeToMinutes(waktuScanHHMM);
-    
+
       if (serverIsLate || combined.includes("terlambat") || combined.includes("telat")) {
         return { isLate: true, text: "Terlambat" };
       }
-    
-      // Evaluasi keterlambatan berdasarkan jam masuk + toleransi (kecuali hari libur eksplisit)
+
       const statusHariLower = String(activeSchedule.statusHari || "").trim().toLowerCase();
       if (statusHariLower !== "libur" && scanMins >= 0 && masukMins >= 0 && scanMins > (masukMins + tolMins)) {
         return { isLate: true, text: "Terlambat" };
       }
-    
+
       return { isLate: false, text: "" };
     }
-    
+
     function updateAutoModeBadge() {
       const btn = document.getElementById("btnAutoModeToggle");
       if (!btn) return;
@@ -3991,7 +4002,7 @@
       const raw = inp.value.trim();
       if (!raw) return;
       inp.value = "";
-      processRawScannerPayload(raw, "Scanner 1 (HID)", 1);
+      processRawScannerPayload(raw, "Scanner 1 (HID • CR)", 1, "CR");
     }
 
     function updateSyncBadge() {
@@ -4006,7 +4017,7 @@
       }
     }
 
-    function submitScanEntry(code, sourceLabel = "Scanner 1 (HID)", scannerSlot = 0, manualOpts = null) {
+    function submitScanEntry(code, sourceLabel = "Scanner 1 (HID • CR)", scannerSlot = 0, manualOpts = null) {
       if (!isAuthenticated) return;
       const cleanCode = String(code || "").trim();
       if (!cleanCode) return;
@@ -4122,7 +4133,6 @@
 
       playBeep(true);
 
-      // JALUR LOKAL (TANPA SUPABASE, WA, SHEET MAUPUN KUNCI LOKAL)
       if (isDevTest) {
         const simBadge = lateInfo.isLate
           ? `LOKAL TERLAMBAT • ${modeLabel}`
@@ -4271,7 +4281,7 @@
               const baseMetode = job.sourceLabel || (
                 targetSlot === "CAM"
                   ? "Kamera HD"
-                  : (targetSlot === 2 ? "Scanner 2 (Web Serial)" : "Scanner 1 (HID)")
+                  : (targetSlot === 2 ? "Scanner 2 (HID • Tab)" : "Scanner 1 (HID • CR)")
               );
               const offlineTag = job.isOfflineScan
                 ? ` • Offline Scan (${job.tanggalScan} ${job.waktuScan} WIB)`
@@ -4334,7 +4344,6 @@
 
               const namaDisplay = formatUserDisplay(job.code, effectiveProfile);
               const verifiedLate = checkLateStatus(job.mode, job.waktuScan, effectiveProfile, job.code);
-              const finalIsLate = Boolean(job.isLate || verifiedLate.isLate);
 
               const normJobCode = String(job.code || "").trim().toUpperCase();
               if ((targetSlot === 1 || targetSlot === 2) && scannerUnitState[targetSlot].activeCode === normJobCode && effectiveProfile && effectiveProfile.nama) {
@@ -4887,7 +4896,7 @@
         const mappedServer = serverRows.map((r) => {
           const code = String(r.id_user || "").trim().toUpperCase();
           const mode = String(r.mode || "IN").trim().toUpperCase();
-          const metode = String(r.metode || "Scanner 1 (HID)").trim();
+          const metode = String(r.metode || "Scanner 1 (HID • CR)").trim();
           const alasan = String(r.alasan || "").trim();
           const statusWa = String(r.wa_status || "").trim();
           const statusGas = String(r.gsheet_status || "").trim();
@@ -4898,7 +4907,6 @@
 
           const prof = typeof getCachedUserProfile === "function" ? getCachedUserProfile(code) : null;
 
-          // Ambil pukul masuk/pulang saja (HH:MM), tanpa tanggal
           const jamWib =
             (r.jam_wib ? String(r.jam_wib).trim().slice(0, 5) : "") ||
             toWibHHMM(r.created_at) ||
@@ -5039,7 +5047,7 @@
       const s2Count = sessionLogs.filter(i => normalizeScannerSlot(i.scannerSlot, 1) === 2).length;
       const camCount = sessionLogs.filter(i => normalizeScannerSlot(i.scannerSlot, 1) === "CAM").length;
       if (summaryEl) {
-        summaryEl.textContent = `S1: ${s1Count} • S2: ${s2Count} • Cam: ${camCount}`;
+        summaryEl.textContent = `S1 (CR): ${s1Count} • S2 (Tab): ${s2Count} • Cam: ${camCount}`;
       }
 
       const visibleLogs = historySlotFilter === "ALL"
@@ -5051,7 +5059,7 @@
       if (visibleLogs.length === 0) {
         const emptyLabel = historySlotFilter === "CAM"
           ? "Kamera HD"
-          : `Scanner ${historySlotFilter}`;
+          : (historySlotFilter === 2 ? "Scanner 2 (Tab)" : "Scanner 1 (CR)");
         const emptyMsg = !navigator.onLine
           ? "Mode offline aktif: belum ada log tersimpan lokal hari ini."
           : (historySlotFilter === "ALL"
@@ -5062,223 +5070,218 @@
       }
 
       container.innerHTML = visibleLogs.map(item => {
-        const slotVal = normalizeScannerSlot(item.scannerSlot, 1);
-        const slotBadgeHtml = slotVal === "CAM"
-          ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/35 shrink-0">KAMERA HD</span>`
-          : slotVal === 2
-            ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/35 shrink-0">SCANNER 2</span>`
-            : `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 shrink-0">SCANNER 1</span>`;
-
-        const isLate = String(item.statusLabel || "").startsWith("TERLAMBAT");
-        const isOut = item.mode === "OUT" || String(item.statusLabel || "").startsWith("PULANG");
+        const isLateBadge = item.statusLabel === "TERLAMBAT";
+        const isPulangBadge = item.statusLabel === "PULANG" || item.statusLabel === "PULANG AWAL";
         const badgeColor = !item.ok
-          ? "text-rose-400"
-          : isLate
-            ? "text-amber-300"
-            : isOut
-              ? "text-blue-400"
-              : "text-emerald-400";
+          ? "bg-rose-500/15 text-rose-300"
+          : isLateBadge
+            ? "bg-amber-500/20 text-amber-300"
+            : isPulangBadge
+              ? "bg-blue-500/20 text-blue-300"
+              : "bg-emerald-500/15 text-emerald-300";
 
-        const safeCode = escapeHtmlAttr(String(item.rawCode || "").trim().toUpperCase());
-        const safeMode = item.mode === "OUT" ? "OUT" : "IN";
-        const safeTitle = escapeHtmlAttr(item.title || safeCode);
+        const slotVal = normalizeScannerSlot(item.scannerSlot, 1);
+        const slotPillHtml = slotVal === "CAM"
+          ? `<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">CAM</span>`
+          : slotVal === 2
+            ? `<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">S2 • TAB</span>`
+            : `<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">S1 • CR</span>`;
 
-        const resetBtnHtml = (canResetAbsen && safeCode)
-          ? `<button
-              type="button"
-              onclick="openResetAbsenModal('${safeCode}', '${safeMode}')"
-              title="Reset absen ${safeMode} untuk ${safeTitle}"
-              class="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 transition shrink-0"
-            >
-              <i class="fa-solid fa-trash-can text-[11px]"></i>
-            </button>`
+        const animClass = item.isNew ? "new-live-row" : "";
+        const resetActionHtml = (canResetAbsen && item.rawCode)
+          ? `<button type="button" onclick="event.stopPropagation(); openResetAbsenModal('${escapeHtmlAttr(item.rawCode)}', '${escapeHtmlAttr(item.mode || "ALL")}')" class="p-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 transition shrink-0" title="Reset absen ${escapeHtmlAttr(item.rawCode)} hari ini"><i class="fa-solid fa-trash-can text-[10px]"></i></button>`
           : "";
 
         return `
-          <div class="px-4 py-2.5 flex items-center justify-between gap-2 ${item.isNew ? 'new-live-row' : ''}">
+          <div class="px-4 py-2.5 flex items-center justify-between gap-2.5 ${animClass}">
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5">
-                ${slotBadgeHtml}
                 <p class="font-bold text-slate-200 truncate">${item.title}</p>
+                ${slotPillHtml}
               </div>
-              <p class="text-[11px] text-slate-400 truncate mt-0.5">${item.detail}</p>
+              <p class="text-[11px] text-slate-400 truncate">${item.detail}</p>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <div class="text-right">
-                <span class="font-mono text-[11px] text-slate-400 block">${item.time}</span>
-                <span class="text-[10px] font-bold ${badgeColor}">${item.statusLabel}</span>
+            <div class="text-right shrink-0 flex items-center gap-1.5">
+              <div>
+                <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${badgeColor}">${item.statusLabel}</span>
+                <p class="text-[10px] text-slate-500 mt-0.5 font-mono">${item.time}</p>
               </div>
-              ${resetBtnHtml}
+              ${resetActionHtml}
             </div>
           </div>
         `;
       }).join("");
     }
 
-    function prependHistory(time, title, detail, ok, id, statusLabel, rawCode = "", scannerSlot = 1, mode = "IN") {
+    function prependHistory(timeStr, title, detail, ok, logId, statusLabel = "MASUK", rawCode = "", scannerSlot = 1, mode = "") {
+      sessionLogs = sessionLogs.filter(x => x.id !== logId);
       sessionLogs.unshift({
-        id: id || String(Date.now()),
+        id: logId,
         rawCode: String(rawCode || "").trim().toUpperCase(),
-        mode: mode === "OUT" ? "OUT" : "IN",
+        mode: mode || scanMode,
         scannerSlot: normalizeScannerSlot(scannerSlot, 1),
         isOptimistic: true,
-        time,
+        time: timeStr,
         title,
         detail,
         ok,
-        statusLabel: statusLabel || (ok ? "Tercatat" : "Ditolak"),
+        statusLabel,
         isNew: true
       });
       if (sessionLogs.length > 80) sessionLogs.pop();
       renderHistoryList();
     }
 
-    function updateHistoryItem(id, title, detail, ok, statusLabel, keepOptimistic = false, isNew = false) {
-      const idx = sessionLogs.findIndex(item => item.id === id);
+    function updateHistoryItem(logId, title, detail, ok, statusLabel, keepOptimistic = false, clearOptimistic = true) {
+      const idx = sessionLogs.findIndex(x => x.id === logId);
       if (idx !== -1) {
         sessionLogs[idx].title = title;
         sessionLogs[idx].detail = detail;
         sessionLogs[idx].ok = ok;
-        sessionLogs[idx].isOptimistic = keepOptimistic;
-        sessionLogs[idx].isNew = isNew;
-        if (statusLabel) sessionLogs[idx].statusLabel = statusLabel;
+        sessionLogs[idx].statusLabel = statusLabel;
+        if (clearOptimistic) {
+          sessionLogs[idx].isOptimistic = false;
+        } else if (keepOptimistic) {
+          sessionLogs[idx].isOptimistic = true;
+        }
         renderHistoryList();
       }
     }
 
-    /* ================= FITUR MODE UJI COBA DEV (SAKELAR ON/OFF KHUSUS ADMIN) ================= */
+    /* ================= PANEL UJI COBA SCAN (DEV - SAKELAR ON/OFF KHUSUS ADMIN) ================= */
 
     function isDevScanTestEnabled() {
-      if (!isAuthenticated || !isAdminSession()) return false;
       try {
-        return localStorage.getItem(DEV_SCAN_TEST_MODE_KEY) === "ON";
+        return sessionStorage.getItem(DEV_SCAN_TEST_MODE_KEY) === "1";
       } catch (e) {
         return false;
       }
     }
 
-    function syncDevScanTestPanelVisibility() {
-      const panel = document.getElementById("devScanTestPanel");
+    function updateDevModeButtonUI() {
+      const enabled = isDevScanTestEnabled();
       const btnToggle = document.getElementById("btnToggleDevMode");
-      const btnLabel = document.getElementById("devModeBtnLabel");
+      const labelEl = document.getElementById("devModeBtnLabel");
       const btnResetHeader = document.getElementById("btnResetAbsenHeader");
-      const active = isDevScanTestEnabled();
 
-      if (panel) {
-        panel.style.display = active ? "block" : "none";
-      }
-      if (btnResetHeader) {
-        btnResetHeader.classList.toggle("hidden", !active);
-      }
-      if (btnToggle && btnLabel) {
-        if (active) {
-          btnToggle.className = "px-2.5 py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/60 text-amber-200 text-xs font-extrabold inline-flex items-center gap-1.5 transition";
-          btnLabel.textContent = "Dev: ON";
+      if (btnToggle) {
+        if (enabled) {
+          btnToggle.className = "px-2.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-amber-200 text-xs font-extrabold inline-flex items-center gap-1.5 transition";
         } else {
           btnToggle.className = "px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-slate-300 text-xs font-extrabold inline-flex items-center gap-1.5 transition";
-          btnLabel.textContent = "Dev: OFF";
         }
       }
-      if (!active && isModalOpen("modalResetAbsen")) {
-        closeResetAbsenModal();
+      if (labelEl) {
+        labelEl.textContent = enabled ? "Dev: ON" : "Dev: OFF";
       }
-      if (typeof renderHistoryList === "function") {
-        renderHistoryList();
+      // Tombol Reset Absen hanya tampil saat Admin login dan Mode Dev: ON
+      if (btnResetHeader) {
+        const showReset = Boolean(isAuthenticated && isAdminSession() && enabled);
+        btnResetHeader.classList.toggle("hidden", !showReset);
+        btnResetHeader.classList.toggle("inline-flex", showReset);
       }
     }
 
-    function setDevScanTestMode(enable) {
-      if (!isAuthenticated || !isAdminSession()) {
+    function syncDevScanTestPanelVisibility() {
+      const panel = document.getElementById("devScanTestPanel");
+      updateDevModeButtonUI();
+      if (!panel) return;
+      const shouldShow = Boolean(isAuthenticated && isAdminSession() && isDevScanTestEnabled());
+      panel.style.display = shouldShow ? "block" : "none";
+      if (!shouldShow && isModalOpen("modalResetAbsen")) {
+        closeResetAbsenModal();
+      }
+    }
+
+    function setDevScanTestMode(enabled) {
+      if (enabled && !isAdminSession()) {
         denyNonAdminAccess("Mode Uji Coba Dev");
         return;
       }
-      const nextState = Boolean(enable);
       try {
-        localStorage.setItem(DEV_SCAN_TEST_MODE_KEY, nextState ? "ON" : "OFF");
+        if (enabled) {
+          sessionStorage.setItem(DEV_SCAN_TEST_MODE_KEY, "1");
+        } else {
+          sessionStorage.removeItem(DEV_SCAN_TEST_MODE_KEY);
+        }
       } catch (e) {}
-
       syncDevScanTestPanelVisibility();
-
-      if (nextState) {
-        const inputEl = document.getElementById("devTestUserId");
-        const statusEl = document.getElementById("devScanTestStatus");
-        if (statusEl) statusEl.textContent = "Siap uji (Dev: ON)";
-        if (inputEl) setTimeout(() => inputEl.focus(), 60);
-      } else {
-        keepScannerInputFocused();
+      if (typeof renderHistoryList === "function" && sessionLogs.length > 0) {
+        renderHistoryList();
       }
+      keepScannerInputFocused();
     }
 
     function toggleDevScanTestMode() {
-      setDevScanTestMode(!isDevScanTestEnabled());
-    }
-
-    function runDevTestScan(targetMode) {
-      if (!isAuthenticated || !isAdminSession()) {
+      if (!isAdminSession()) {
         denyNonAdminAccess("Mode Uji Coba Dev");
         return;
       }
-      if (!isDevScanTestEnabled()) {
-        setDevScanTestMode(true);
-      }
-
-      const inputEl = document.getElementById("devTestUserId");
-      const slotEl = document.getElementById("devTestSlotSelect");
-      const backendEl = document.getElementById("devTestBackendSelect");
-      const statusEl = document.getElementById("devScanTestStatus");
-      if (!inputEl) return;
-
-      const userId = String(inputEl.value || "").trim();
-      if (!userId) {
-        if (statusEl) statusEl.textContent = "Isi NIS / NIP uji terlebih dahulu!";
-        inputEl.focus();
-        return;
-      }
-
-      const rawSlot = slotEl ? slotEl.value : "1";
-      const chosenSlot = rawSlot === "CAM" ? "CAM" : (rawSlot === "2" ? 2 : 1);
-      const slotName = chosenSlot === "CAM"
-        ? "Kamera HD"
-        : (chosenSlot === 2 ? "Scanner 2 (Web Serial)" : "Scanner 1 (HID)");
-
-      const backendMode = backendEl ? backendEl.value : "LOCAL_ONLY";
-      const isOnlineBackend = backendMode === "ONLINE_BACKEND";
-
-      unlockScannerAudio();
-      const modeText = targetMode === "OUT" ? "PULANG" : "MASUK";
-      if (statusEl) {
-        statusEl.textContent = `Uji ${modeText} [${isOnlineBackend ? "Online" : "Lokal"}] (${slotName}): ${userId}`;
-      }
-
-      submitScanEntry(userId, `Uji Dev • ${slotName}`, chosenSlot, {
-        overrideMode: targetMode === "OUT" ? "OUT" : "IN",
-        isDevTest: !isOnlineBackend,
-        customAlasan: isOnlineBackend ? `Uji Dev Online (${slotName})` : ""
-      });
+      setDevScanTestMode(!isDevScanTestEnabled());
     }
 
-    document.addEventListener("DOMContentLoaded", () => {
-      syncDevScanTestPanelVisibility();
-
+    (function initDevScanTestPanel() {
+      const inputEl = document.getElementById("devTestUserId");
+      const slotSelectEl = document.getElementById("devTestSlotSelect");
+      const backendSelectEl = document.getElementById("devTestBackendSelect");
       const btnIn = document.getElementById("btnDevTestIn");
       const btnOut = document.getElementById("btnDevTestOut");
-      const inputEl = document.getElementById("devTestUserId");
+      const statusEl = document.getElementById("devScanTestStatus");
 
-      if (btnIn) {
-        btnIn.addEventListener("click", () => runDevTestScan("IN"));
+      syncDevScanTestPanelVisibility();
+
+      function runDevTest(mode) {
+        if (!isAdminSession() || !isDevScanTestEnabled()) {
+          denyNonAdminAccess("uji coba scan Dev (aktifkan Mode Dev: ON terlebih dahulu)");
+          return;
+        }
+        unlockScannerAudio();
+        const rawCode = String(inputEl ? inputEl.value : "").trim();
+        if (!rawCode) {
+          if (statusEl) statusEl.textContent = "Isi NIS / NIP uji dulu";
+          if (inputEl) inputEl.focus();
+          return;
+        }
+
+        const chosenSlotRaw = slotSelectEl ? slotSelectEl.value : "1";
+        const slotArg = chosenSlotRaw === "CAM" ? "CAM" : (chosenSlotRaw === "2" ? 2 : 1);
+        const backendChoice = backendSelectEl ? backendSelectEl.value : "LOCAL_ONLY";
+        const isLocalOnly = backendChoice !== "ONLINE_BACKEND";
+
+        const p = getWibNowParts();
+        const tHHMM = `${p.hour}:${p.minute}`;
+        const tHMS = `${p.hour}:${p.minute}:${p.second}`;
+        const tDate = `${p.year}-${p.month}-${p.day}`;
+
+        const slotLabel = slotArg === "CAM"
+          ? "Kamera HD"
+          : (slotArg === 2 ? "Scanner 2 (HID • Tab)" : "Scanner 1 (HID • CR)");
+
+        if (statusEl) {
+          statusEl.textContent = `${isLocalOnly ? "Lokal" : "Online"} • ${mode === "IN" ? "Masuk" : "Pulang"} (${slotLabel}) • ${tHMS}`;
+        }
+
+        submitScanEntry(rawCode, `Uji ${slotLabel}`, slotArg, {
+          overrideMode: mode,
+          customTanggal: tDate,
+          customWaktuHHMM: tHHMM,
+          customTimeHMS: tHMS,
+          customAlasan: isLocalOnly ? "Uji Coba Lokal" : "Uji Coba Online",
+          isDevTest: isLocalOnly
+        });
       }
-      if (btnOut) {
-        btnOut.addEventListener("click", () => runDevTestScan("OUT"));
-      }
+
+      if (btnIn) btnIn.addEventListener("click", () => runDevTest("IN"));
+      if (btnOut) btnOut.addEventListener("click", () => runDevTest("OUT"));
       if (inputEl) {
         inputEl.addEventListener("keydown", (e) => {
           if (e.key === "Enter") {
             e.preventDefault();
-            runDevTestScan(scanMode === "OUT" ? "OUT" : "IN");
+            runDevTest(scanMode === "OUT" ? "OUT" : "IN");
           }
         });
       }
-    });
+    })();
   </script>
 </body>
 </html>
