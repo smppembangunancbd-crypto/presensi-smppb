@@ -344,9 +344,9 @@
                 </div>
               </div>
 
-              <!-- Filter Live Feed Simpel: Semua | Scanner 1 | Scanner 2 -->
+              <!-- Filter Live Feed: Semua | Scanner 1 | Scanner 2 | Kamera HD -->
               <div class="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
-                <div class="inline-flex items-center gap-1 bg-slate-950/90 p-1 rounded-xl border border-slate-800 text-[10px] font-extrabold">
+                <div class="inline-flex items-center gap-1 bg-slate-950/90 p-1 rounded-xl border border-slate-800 text-[10px] font-extrabold flex-wrap">
                   <button type="button" id="filterSlotAll" onclick="setHistorySlotFilter('ALL')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white transition">
                     Semua
                   </button>
@@ -356,8 +356,11 @@
                   <button type="button" id="filterSlot2" onclick="setHistorySlotFilter('HID_TAB')" class="px-2.5 py-1 rounded-lg text-cyan-300 hover:bg-cyan-500/15 transition">
                     Scanner 2
                   </button>
+                  <button type="button" id="filterSlotCam" onclick="setHistorySlotFilter('CAM')" class="px-2.5 py-1 rounded-lg text-purple-300 hover:bg-purple-500/15 transition">
+                    Kamera HD
+                  </button>
                 </div>
-                <span id="historySlotSummary" class="text-[10px] font-mono text-slate-400 truncate">S1: 0 • S2: 0</span>
+                <span id="historySlotSummary" class="text-[10px] font-mono text-slate-400 truncate">S1: 0 • S2: 0 • Kam: 0</span>
               </div>
             </div>
 
@@ -1686,7 +1689,6 @@
     const recentSubmittedMap = new Map();
     let sessionLogs = [];
 
-    // Timer & state terpisah untuk 2 kartu notifikasi: Kiri = HID_CR, Kanan = HID_TAB
     const notifSlotTimers = {
       HID_CR: null,
       HID_TAB: null
@@ -1717,7 +1719,7 @@
 
     function normalizeScannerSourceType(slotVal) {
       const s = String(slotVal || "").trim().toUpperCase();
-      if (s === "CAM" || s === "CAMERA") return "CAM";
+      if (s === "CAM" || s === "CAMERA" || s === "KAMERA HD" || s === "KAMERA") return "CAM";
       if (s === "HID_TAB" || s === "TAB" || s === "SCANNER 2" || s === "S2") return "HID_TAB";
       return "HID_CR";
     }
@@ -1756,18 +1758,19 @@
 
     function detectSourceTypeFromMetode(metodeText) {
       const m = String(metodeText || "").toUpperCase();
-      if (m.includes("KAMERA") || m.includes("CAMERA")) return "CAM";
+      if (m.includes("KAMERA") || m.includes("CAMERA") || m.includes("CAM")) return "CAM";
       if (m.includes("SCANNER 2") || m.includes("TAB")) return "HID_TAB";
       return "HID_CR";
     }
 
     function setHistorySlotFilter(filterVal) {
-      const valid = ["ALL", "HID_CR", "HID_TAB"];
+      const valid = ["ALL", "HID_CR", "HID_TAB", "CAM"];
       historySlotFilter = valid.includes(filterVal) ? filterVal : "ALL";
 
       const btnAll = document.getElementById("filterSlotAll");
       const btn1 = document.getElementById("filterSlot1");
       const btn2 = document.getElementById("filterSlot2");
+      const btnCam = document.getElementById("filterSlotCam");
 
       if (btnAll) {
         btnAll.className = historySlotFilter === "ALL"
@@ -1783,6 +1786,11 @@
         btn2.className = historySlotFilter === "HID_TAB"
           ? "px-2.5 py-1 rounded-lg bg-cyan-600 text-white transition"
           : "px-2.5 py-1 rounded-lg text-cyan-300 hover:bg-cyan-500/15 transition";
+      }
+      if (btnCam) {
+        btnCam.className = historySlotFilter === "CAM"
+          ? "px-2.5 py-1 rounded-lg bg-purple-600 text-white transition"
+          : "px-2.5 py-1 rounded-lg text-purple-300 hover:bg-purple-500/15 transition";
       }
 
       renderHistoryList();
@@ -1808,7 +1816,7 @@
       if (params.incrementCount) {
         if (slotNorm === "HID_TAB") {
           hidUnitState.count2 += 1;
-        } else {
+        } else if (slotNorm === "HID_CR") {
           hidUnitState.count1 += 1;
         }
       }
@@ -3733,7 +3741,7 @@
 
     function renderCenterNotif(item) {
       const slotMeta = getScannerSlotMeta(item.sourceType || item.sourceLabel);
-      const cardSlotKey = slotMeta.cardSlot; // "HID_CR" (Kiri) atau "HID_TAB" (Kanan)
+      const cardSlotKey = slotMeta.cardSlot;
 
       const card = document.getElementById(`notifSlotCard_${cardSlotKey}`);
       const sourceTag = document.getElementById(`notifSourceTag_${cardSlotKey}`);
@@ -4132,8 +4140,9 @@
       const canResetAbsen = isAdminSession() && isDevScanTestEnabled();
       const s1Count = sessionLogs.filter(i => normalizeScannerSourceType(i.scannerSlot) === "HID_CR").length;
       const s2Count = sessionLogs.filter(i => normalizeScannerSourceType(i.scannerSlot) === "HID_TAB").length;
+      const camCount = sessionLogs.filter(i => normalizeScannerSourceType(i.scannerSlot) === "CAM").length;
       if (summaryEl) {
-        summaryEl.textContent = `S1: ${s1Count} • S2: ${s2Count}`;
+        summaryEl.textContent = `S1: ${s1Count} • S2: ${s2Count} • Kam: ${camCount}`;
       }
 
       const visibleLogs = historySlotFilter === "ALL"
@@ -4143,11 +4152,13 @@
       document.getElementById("scanCounterBadge").textContent = `${visibleLogs.length} log`;
 
       if (visibleLogs.length === 0) {
-        const emptyLabel = historySlotFilter === "HID_TAB"
-          ? "Scanner 2"
-          : historySlotFilter === "HID_CR"
-            ? "Scanner 1"
-            : "Semua Jalur";
+        const emptyLabel = historySlotFilter === "CAM"
+          ? "Kamera HD"
+          : historySlotFilter === "HID_TAB"
+            ? "Scanner 2"
+            : historySlotFilter === "HID_CR"
+              ? "Scanner 1"
+              : "Semua Jalur";
         const emptyMsg = !navigator.onLine
           ? "Mode offline aktif: belum ada log tersimpan lokal hari ini."
           : (historySlotFilter === "ALL"
@@ -4160,7 +4171,7 @@
       container.innerHTML = visibleLogs.map(item => {
         const srcType = normalizeScannerSourceType(item.scannerSlot);
         const slotBadgeHtml = srcType === "CAM"
-          ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/35 shrink-0">KAMERA</span>`
+          ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/35 shrink-0">KAMERA HD</span>`
           : srcType === "HID_TAB"
             ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/35 shrink-0">SCANNER 2</span>`
             : `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 shrink-0">SCANNER 1</span>`;
