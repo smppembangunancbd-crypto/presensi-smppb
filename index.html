@@ -5275,31 +5275,6 @@
         });
       }
     });
-    let hidBuffer = "";
-    let hidLastTime = 0;
-
-    document.addEventListener("keydown", (e) => {
-      const active = document.activeElement;
-      // Hanya abaikan jika user mengetik di kolom input manual/PIN
-      const ignoredIds = ["devTestUserId", "kioskPinInput", "adminPinInput", "resetPinInput"];
-      if (active && ignoredIds.includes(active.id)) return;
-
-      const now = Date.now();
-      // Reset buffer jika jeda antar karakter > 100ms
-      if (now - hidLastTime > 100) hidBuffer = "";
-      hidLastTime = now;
-
-      if (e.key === "Enter") {
-        e.preventDefault();
-        if (inputEl) {
-        inputEl.addEventListener("keydown", (e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            runDevTestScan(scanMode === "OUT" ? "OUT" : "IN");
-          }
-        });
-      }
-    });
   </script>
 </body>
 </html>
