@@ -2379,15 +2379,16 @@
     }
 
     async function connectSerialScannerBySlot(targetSlot, targetPort = null, portIndex = 0) {
-      if (!isAdminSession()) {
+      // Hanya wajibkan sesi Admin jika memilih port baru secara manual (bukan auto-reconnect port tersimpan)
+      if (!targetPort && !isAdminSession()) {
         denyNonAdminAccess("koneksi perangkat scanner");
         return;
       }
-
+    
       const slot = targetSlot === 1 ? 1 : 2;
       const otherSlot = slot === 1 ? 2 : 1;
       unlockScannerAudio();
-
+    
       if (!("serial" in navigator)) {
         showErrorModal(
           "Web Serial Tidak Didukung",
@@ -2395,45 +2396,54 @@
           "WEB SERIAL",
           slot
         );
-        keepScannerInputFocused();
         return;
       }
-
+    
       try {
         const selectedPort = targetPort || await navigator.serial.requestPort();
-
+    
         if (serialSessions[otherSlot].port === selectedPort) {
           await disconnectSerialSlot(otherSlot, false);
         }
         await disconnectSerialSlot(slot, false);
-
-        const baudCandidates = [9600, 115200, 57600, 38400, 19200];
-        let opened = false;
+    
+        // Cek apakah port sudah dalam kondisi terbuka (misal sisa sesi sebelum reload)
+        let opened = Boolean(selectedPort.readable);
         let lastOpenErr = null;
-
-        for (const rate of baudCandidates) {
-          try {
-            await selectedPort.open({ baudRate: rate });
-            opened = true;
-            break;
-          } catch (openErr) {
-            lastOpenErr = openErr;
-            if (openErr && /already open|locked/i.test(String(openErr.message || ""))) {
+    
+        if (!opened) {
+          const baudCandidates = [9600, 115200, 57600, 38400, 19200];
+          for (const rate of baudCandidates) {
+            try {
+              await selectedPort.open({ baudRate: rate });
+              opened = true;
               break;
+            } catch (openErr) {
+              lastOpenErr = openErr;
+              const msg = String(openErr && openErr.message ? openErr.message : "");
+              // Jika browser melaporkan port sudah terbuka, anggap berhasil dibuka
+              if (/already open/i.test(msg) || openErr.name === "InvalidStateError") {
+                opened = true;
+                break;
+              }
+              // Jika terkunci aplikasi lain (misal Putty/Arduino/driver lain), hentikan loop
+              if (/locked|access denied|in use/i.test(msg)) {
+                break;
+              }
             }
           }
         }
-
+    
         if (!opened) {
           throw lastOpenErr || new Error("Gagal membuka port serial");
         }
-
+    
         const marked = markSerialPortAsPaired(selectedPort, portIndex, slot);
         serialSessions[slot].port = selectedPort;
         serialSessions[slot].keepReading = true;
         serialSessions[slot].lineBuffer = "";
         serialSessions[slot].label = marked.label;
-
+    
         updateSerialConnectionUI();
         updateHwSourceLabel(`Scanner ${slot} (Serial) • PAIRED & Terhubung`);
         showResult(
@@ -2443,9 +2453,17 @@
           `${marked.label} (PAIRED) aktif membaca di jalur Scanner ${slot}.`,
           `SERIAL-${slot}`
         );
-
+    
         const decoder = new TextDecoder();
+        let idleFlushTimer = null;
+    
         while (serialSessions[slot].port && serialSessions[slot].port.readable && serialSessions[slot].keepReading) {
+          // Lewati jika stream sedang terkunci
+          if (serialSessions[slot].port.readable.locked) {
+            await new Promise((r) => setTimeout(r, 150));
+            continue;
+          }
+    
           serialSessions[slot].reader = serialSessions[slot].port.readable.getReader();
           try {
             while (true) {
@@ -2454,13 +2472,27 @@
               if (value) {
                 serialSessions[slot].lineBuffer += decoder.decode(value, { stream: true });
                 consumeSerialSlotBuffer(slot);
+    
+                // Fallback flush: jika scanner tidak mengirim karakter Enter (\r/\n) dalam 120ms
+                clearTimeout(idleFlushTimer);
+                if (serialSessions[slot].lineBuffer.trim().length > 0) {
+                  idleFlushTimer = setTimeout(() => {
+                    if (serialSessions[slot].lineBuffer.trim().length > 0) {
+                      serialSessions[slot].lineBuffer += "\n";
+                      consumeSerialSlotBuffer(slot);
+                    }
+                  }, 120);
+                }
               }
             }
           } catch (readErr) {
             if (serialSessions[slot].keepReading) {
+              console.warn(`Serial slot ${slot} read interrupted:`, readErr);
               updateSerialConnectionUI();
             }
+            break;
           } finally {
+            clearTimeout(idleFlushTimer);
             try {
               serialSessions[slot].reader.releaseLock();
             } catch (e) {}
@@ -2469,7 +2501,6 @@
         }
       } catch (err) {
         if (err && err.name === "NotFoundError") {
-          keepScannerInputFocused();
           return;
         }
         updateSerialConnectionUI();
@@ -2479,8 +2510,6 @@
           "COM-PORT",
           slot
         );
-      } finally {
-        keepScannerInputFocused();
       }
     }
 
@@ -5246,6 +5275,31 @@
             runDevTestScan(scanMode === "OUT" ? "OUT" : "IN");
           }
         });
+      }
+    });
+    let hidBuffer = "";
+    let hidLastTime = 0;
+
+    document.addEventListener("keydown", (e) => {
+      const active = document.activeElement;
+      // Hanya abaikan jika user mengetik di kolom input manual/PIN
+      const ignoredIds = ["devTestUserId", "kioskPinInput", "adminPinInput", "resetPinInput"];
+      if (active && ignoredIds.includes(active.id)) return;
+
+      const now = Date.now();
+      // Reset buffer jika jeda antar karakter > 100ms
+      if (now - hidLastTime > 100) hidBuffer = "";
+      hidLastTime = now;
+
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (hidBuffer.trim().length > 0) {
+          // Pastikan nama fungsi di bawah ini sama dengan fungsi pemroses QR di file Anda
+          prosesHasilScan(hidBuffer.trim(), "USB_HID");
+          hidBuffer = "";
+        }
+      } else if (e.key.length === 1) {
+        hidBuffer += e.key;
       }
     });
   </script>
