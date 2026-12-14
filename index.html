@@ -3193,7 +3193,6 @@
             return;
           }
 
-          // Otomatis kirim setelah 180ms tanpa ketikan baru (mendukung scanner tanpa akhiran Enter)
           inputAutoSubmitTimer = setTimeout(function() {
             const val = multiInput.value.trim();
             if (val.length >= 3) {
