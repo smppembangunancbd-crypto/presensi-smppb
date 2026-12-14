@@ -424,35 +424,41 @@
     </main>
   </div>
 
-  <!-- 2 KARTU NOTIFIKASI TERPISAH: KIRI = SCANNER 1 (CR), KANAN = SCANNER 2 (TAB) -->
+  <!-- 2 KARTU NOTIFIKASI TERPISAH TETAP DI POSISI: KIRI = SCANNER 1 (CR), KANAN = SCANNER 2 (TAB) / KAMERA -->
   <div id="notifOverlay" onclick="handleNotifOverlayClick(event)" class="fixed inset-0 bg-slate-950/65 backdrop-blur-[2px] z-50 hidden items-center justify-center p-4 cursor-pointer">
-    <div onclick="event.stopPropagation()" class="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+    <div onclick="event.stopPropagation()" class="w-full max-w-4xl grid grid-cols-2 gap-4 items-stretch">
 
       <!-- KARTU KIRI: SCANNER 1 (HID • CR) -->
-      <div id="notifSlotCard_HID_CR" onclick="hideSlotNotif('HID_CR')" class="hidden bg-slate-900 border-2 border-emerald-500 rounded-3xl p-5 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all">
-        <div id="notifSourceTag_HID_CR" class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">SCANNER 1 • KIRI (HID • CR)</div>
-        <div id="notifIconCircle_HID_CR" class="w-14 h-14 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-2xl shadow-lg">
+      <div id="notifSlotCard_HID_CR" onclick="hideSlotNotif('HID_CR')" class="invisible bg-slate-900 border-2 border-emerald-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all">
+        <div class="flex items-center justify-between gap-2 text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
+          <span id="notifSourceTag_HID_CR" class="truncate">SCANNER 1 • KIRI (HID • CR)</span>
+          <span id="notifTimer_HID_CR" class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 shrink-0">1.5s</span>
+        </div>
+        <div id="notifIconCircle_HID_CR" class="w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-xl sm:text-2xl shadow-lg">
           <i id="notifIcon_HID_CR" class="fa-solid fa-check"></i>
         </div>
-        <span id="notifBadge_HID_CR" class="inline-block mx-auto px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-emerald-500/20 text-emerald-300">
+        <span id="notifBadge_HID_CR" class="inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-emerald-500/20 text-emerald-300">
           ABSEN MASUK BERHASIL
         </span>
-        <h2 id="notifName_HID_CR" class="text-base sm:text-lg font-extrabold text-white leading-snug">Nama Pengguna</h2>
+        <h2 id="notifName_HID_CR" class="text-sm sm:text-lg font-extrabold text-white leading-snug">Nama Pengguna</h2>
         <p id="notifSubInfo_HID_CR" class="hidden text-xs font-bold text-emerald-300/90"></p>
         <p id="notifDetail_HID_CR" class="text-xs font-medium text-slate-300"></p>
         <p id="notifLateNote_HID_CR" class="hidden text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-xl px-3 py-1.5"></p>
       </div>
 
-      <!-- KARTU KANAN: SCANNER 2 (HID • TAB) & KAMERA -->
-      <div id="notifSlotCard_HID_TAB" onclick="hideSlotNotif('HID_TAB')" class="hidden bg-slate-900 border-2 border-cyan-500 rounded-3xl p-5 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all">
-        <div id="notifSourceTag_HID_TAB" class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">SCANNER 2 • KANAN (HID • TAB)</div>
-        <div id="notifIconCircle_HID_TAB" class="w-14 h-14 mx-auto rounded-full bg-cyan-500 text-slate-950 flex items-center justify-center text-2xl shadow-lg">
+      <!-- KARTU KANAN: SCANNER 2 (HID • TAB) & KAMERA HD -->
+      <div id="notifSlotCard_HID_TAB" onclick="hideSlotNotif('HID_TAB')" class="invisible bg-slate-900 border-2 border-cyan-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all">
+        <div class="flex items-center justify-between gap-2 text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">
+          <span id="notifSourceTag_HID_TAB" class="truncate">SCANNER 2 • KANAN (HID • TAB)</span>
+          <span id="notifTimer_HID_TAB" class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 shrink-0">1.5s</span>
+        </div>
+        <div id="notifIconCircle_HID_TAB" class="w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full bg-cyan-500 text-slate-950 flex items-center justify-center text-xl sm:text-2xl shadow-lg">
           <i id="notifIcon_HID_TAB" class="fa-solid fa-check"></i>
         </div>
-        <span id="notifBadge_HID_TAB" class="inline-block mx-auto px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-cyan-500/20 text-cyan-300">
+        <span id="notifBadge_HID_TAB" class="inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-cyan-500/20 text-cyan-300">
           ABSEN MASUK BERHASIL
         </span>
-        <h2 id="notifName_HID_TAB" class="text-base sm:text-lg font-extrabold text-white leading-snug">Nama Pengguna</h2>
+        <h2 id="notifName_HID_TAB" class="text-sm sm:text-lg font-extrabold text-white leading-snug">Nama Pengguna</h2>
         <p id="notifSubInfo_HID_TAB" class="hidden text-xs font-bold text-cyan-300/90"></p>
         <p id="notifDetail_HID_TAB" class="text-xs font-medium text-slate-300"></p>
         <p id="notifLateNote_HID_TAB" class="hidden text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-xl px-3 py-1.5"></p>
@@ -1690,6 +1696,10 @@
     let sessionLogs = [];
 
     const notifSlotTimers = {
+      HID_CR: null,
+      HID_TAB: null
+    };
+    const notifSlotCountdownIntervals = {
       HID_CR: null,
       HID_TAB: null
     };
@@ -3696,7 +3706,7 @@
       }, 4000);
     }
 
-    /* ================= 2 KARTU NOTIFIKASI TERPISAH (KIRI = HID_CR, KANAN = HID_TAB) ================= */
+    /* ================= 2 KARTU NOTIFIKASI TERPISAH (KIRI = HID_CR, KANAN = HID_TAB / KAMERA) ================= */
 
     function syncNotifOverlayVisibility() {
       const overlay = document.getElementById("notifOverlay");
@@ -3712,18 +3722,28 @@
       }
     }
 
-    function hideSlotNotif(cardSlotKey) {
-      const slotKey = cardSlotKey === "HID_TAB" ? "HID_TAB" : "HID_CR";
+    function clearSlotTimers(slotKey) {
       if (notifSlotTimers[slotKey]) {
         clearTimeout(notifSlotTimers[slotKey]);
         notifSlotTimers[slotKey] = null;
       }
+      if (notifSlotCountdownIntervals[slotKey]) {
+        clearInterval(notifSlotCountdownIntervals[slotKey]);
+        notifSlotCountdownIntervals[slotKey] = null;
+      }
+    }
+
+    function hideSlotNotif(cardSlotKey) {
+      const slotKey = cardSlotKey === "HID_TAB" ? "HID_TAB" : "HID_CR";
+      clearSlotTimers(slotKey);
       notifSlotVisible[slotKey] = false;
       activeNotifSlotCode[slotKey] = "";
 
       const cardEl = document.getElementById(`notifSlotCard_${slotKey}`);
       if (cardEl) {
-        cardEl.classList.add("hidden");
+        cardEl.classList.add("invisible");
+        cardEl.classList.remove("opacity-100");
+        cardEl.classList.add("opacity-0");
       }
       syncNotifOverlayVisibility();
     }
@@ -3745,6 +3765,7 @@
 
       const card = document.getElementById(`notifSlotCard_${cardSlotKey}`);
       const sourceTag = document.getElementById(`notifSourceTag_${cardSlotKey}`);
+      const timerBadge = document.getElementById(`notifTimer_${cardSlotKey}`);
       const circle = document.getElementById(`notifIconCircle_${cardSlotKey}`);
       const icon = document.getElementById(`notifIcon_${cardSlotKey}`);
       const badge = document.getElementById(`notifBadge_${cardSlotKey}`);
@@ -3783,47 +3804,56 @@
       const defaultTagColor = cardSlotKey === "HID_TAB" ? "text-cyan-300" : "text-emerald-300";
 
       if (sourceTag) {
-        sourceTag.className = `text-[10px] font-extrabold uppercase tracking-wider ${
+        sourceTag.className = `truncate text-[10px] font-extrabold uppercase tracking-wider ${
           item.kind === "error" ? "text-rose-300" : (item.isLate ? "text-amber-300" : defaultTagColor)
         }`;
       }
 
       if (item.kind === "error") {
-        card.className = "bg-slate-900 border-2 border-rose-500 rounded-3xl p-5 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all";
-        circle.className = "w-14 h-14 mx-auto rounded-full bg-rose-500 text-white flex items-center justify-center text-2xl shadow-lg shadow-rose-500/30";
+        card.className = "bg-slate-900 border-2 border-rose-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all opacity-100";
+        circle.className = "w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full bg-rose-500 text-white flex items-center justify-center text-xl sm:text-2xl shadow-lg shadow-rose-500/30";
         icon.className = "fa-solid fa-xmark";
-        badge.className = "inline-block mx-auto px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-rose-500/20 text-rose-300";
+        badge.className = "inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-rose-500/20 text-rose-300";
         badge.textContent = "ABSENSI GAGAL";
       } else if (item.mode === "OUT") {
-        card.className = "bg-slate-900 border-2 border-blue-500 rounded-3xl p-5 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all";
-        circle.className = "w-14 h-14 mx-auto rounded-full bg-blue-500 text-white flex items-center justify-center text-2xl shadow-lg shadow-blue-500/30";
+        card.className = "bg-slate-900 border-2 border-blue-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all opacity-100";
+        circle.className = "w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full bg-blue-500 text-white flex items-center justify-center text-xl sm:text-2xl shadow-lg shadow-blue-500/30";
         icon.className = "fa-solid fa-right-from-bracket";
-        badge.className = "inline-block mx-auto px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-blue-500/20 text-blue-300";
+        badge.className = "inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-blue-500/20 text-blue-300";
         badge.textContent = item.isPulangAwal ? "PULANG AWAL BERHASIL" : "ABSEN PULANG BERHASIL";
       } else if (item.isLate) {
-        card.className = "bg-slate-900 border-2 border-amber-500 rounded-3xl p-5 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all";
-        circle.className = "w-14 h-14 mx-auto rounded-full bg-amber-500 text-slate-950 flex items-center justify-center text-2xl shadow-lg shadow-amber-500/30";
+        card.className = "bg-slate-900 border-2 border-amber-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all opacity-100";
+        circle.className = "w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full bg-amber-500 text-slate-950 flex items-center justify-center text-xl sm:text-2xl shadow-lg shadow-amber-500/30";
         icon.className = "fa-solid fa-clock";
-        badge.className = "inline-block mx-auto px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300";
+        badge.className = "inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300";
         badge.textContent = "MASUK BERHASIL (TERLAMBAT)";
       } else {
-        card.className = `bg-slate-900 border-2 ${defaultBorder} rounded-3xl p-5 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all`;
-        circle.className = `w-14 h-14 mx-auto rounded-full ${cardSlotKey === "HID_TAB" ? "bg-cyan-500" : "bg-emerald-500"} text-slate-950 flex items-center justify-center text-2xl shadow-lg`;
+        card.className = `bg-slate-900 border-2 ${defaultBorder} rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all opacity-100`;
+        circle.className = `w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full ${cardSlotKey === "HID_TAB" ? "bg-cyan-500" : "bg-emerald-500"} text-slate-950 flex items-center justify-center text-xl sm:text-2xl shadow-lg`;
         icon.className = "fa-solid fa-check";
-        badge.className = `inline-block mx-auto px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider ${cardSlotKey === "HID_TAB" ? "bg-cyan-500/20 text-cyan-300" : "bg-emerald-500/20 text-emerald-300"}`;
+        badge.className = `inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider ${cardSlotKey === "HID_TAB" ? "bg-cyan-500/20 text-cyan-300" : "bg-emerald-500/20 text-emerald-300"}`;
         badge.textContent = "ABSEN MASUK BERHASIL";
       }
 
-      card.classList.remove("hidden");
+      card.classList.remove("invisible");
       notifSlotVisible[cardSlotKey] = true;
       syncNotifOverlayVisibility();
 
-      if (notifSlotTimers[cardSlotKey]) {
-        clearTimeout(notifSlotTimers[cardSlotKey]);
-      }
+      clearSlotTimers(cardSlotKey);
+      const durationMs = Number(item.durationMs) || NOTIF_DURATION_SUCCESS_MS;
+      const expiresAt = Date.now() + durationMs;
+
+      const updateTimerLabel = () => {
+        if (!timerBadge) return;
+        const remainingSec = Math.max(0.1, (expiresAt - Date.now()) / 1000);
+        timerBadge.textContent = `${remainingSec.toFixed(1)}s`;
+      };
+
+      updateTimerLabel();
+      notifSlotCountdownIntervals[cardSlotKey] = setInterval(updateTimerLabel, 100);
       notifSlotTimers[cardSlotKey] = setTimeout(() => {
         hideSlotNotif(cardSlotKey);
-      }, item.durationMs || NOTIF_DURATION_SUCCESS_MS);
+      }, durationMs);
     }
 
     function showSuccessModal(mode, namaUser, detailText, lateInfo = { isLate: false, text: "" }, subInfoText = "", rawCode = "", isPulangAwal = false, sourceType = "HID_CR") {
