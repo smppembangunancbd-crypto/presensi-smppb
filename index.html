@@ -424,9 +424,9 @@
     </main>
   </div>
 
-  <!-- 2 KARTU NOTIFIKASI TERPISAH TETAP DI POSISI: KIRI = SCANNER 1 (CR), KANAN = SCANNER 2 (TAB) / KAMERA -->
+  <!-- NOTIFIKASI: KIRI = SCANNER 1 (CR), KANAN = SCANNER 2 (TAB), TENGAH = KAMERA HD & INPUT MANUAL -->
   <div id="notifOverlay" onclick="handleNotifOverlayClick(event)" class="fixed inset-0 bg-slate-950/65 backdrop-blur-[2px] z-50 hidden items-center justify-center p-4 cursor-pointer">
-    <div onclick="event.stopPropagation()" class="w-full max-w-4xl grid grid-cols-2 gap-4 items-stretch">
+    <div onclick="event.stopPropagation()" class="relative w-full max-w-4xl grid grid-cols-2 gap-4 items-stretch">
 
       <!-- KARTU KIRI: SCANNER 1 (HID • CR) -->
       <div id="notifSlotCard_HID_CR" onclick="hideSlotNotif('HID_CR')" class="invisible bg-slate-900 border-2 border-emerald-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all">
@@ -446,7 +446,7 @@
         <p id="notifLateNote_HID_CR" class="hidden text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-xl px-3 py-1.5"></p>
       </div>
 
-      <!-- KARTU KANAN: SCANNER 2 (HID • TAB) & KAMERA HD -->
+      <!-- KARTU KANAN: SCANNER 2 (HID • TAB) -->
       <div id="notifSlotCard_HID_TAB" onclick="hideSlotNotif('HID_TAB')" class="invisible bg-slate-900 border-2 border-cyan-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all">
         <div class="flex items-center justify-between gap-2 text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">
           <span id="notifSourceTag_HID_TAB" class="truncate">SCANNER 2 • KANAN (HID • TAB)</span>
@@ -462,6 +462,24 @@
         <p id="notifSubInfo_HID_TAB" class="hidden text-xs font-bold text-cyan-300/90"></p>
         <p id="notifDetail_HID_TAB" class="text-xs font-medium text-slate-300"></p>
         <p id="notifLateNote_HID_TAB" class="hidden text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-xl px-3 py-1.5"></p>
+      </div>
+
+      <!-- KARTU TENGAH: KAMERA HD & INPUT MANUAL -->
+      <div id="notifSlotCard_CENTER" onclick="hideSlotNotif('CENTER')" class="hidden fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-2rem)] max-w-md bg-slate-900 border-2 border-purple-500 rounded-3xl p-5 sm:p-6 text-center shadow-2xl flex-col justify-center space-y-2.5 cursor-pointer transition-all">
+        <div class="flex items-center justify-between gap-2 text-[10px] font-extrabold uppercase tracking-wider text-purple-300">
+          <span id="notifSourceTag_CENTER" class="truncate">KAMERA HD / INPUT MANUAL</span>
+          <span id="notifTimer_CENTER" class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 shrink-0">1.5s</span>
+        </div>
+        <div id="notifIconCircle_CENTER" class="w-14 h-14 mx-auto rounded-full bg-purple-500 text-white flex items-center justify-center text-2xl shadow-lg">
+          <i id="notifIcon_CENTER" class="fa-solid fa-check"></i>
+        </div>
+        <span id="notifBadge_CENTER" class="inline-block mx-auto px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-purple-500/20 text-purple-300">
+          ABSEN MASUK BERHASIL
+        </span>
+        <h2 id="notifName_CENTER" class="text-base sm:text-xl font-extrabold text-white leading-snug">Nama Pengguna</h2>
+        <p id="notifSubInfo_CENTER" class="hidden text-xs font-bold text-purple-300/90"></p>
+        <p id="notifDetail_CENTER" class="text-xs font-medium text-slate-300"></p>
+        <p id="notifLateNote_CENTER" class="hidden text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-xl px-3 py-1.5"></p>
       </div>
 
     </div>
@@ -1553,7 +1571,7 @@
 
       closeManualAttendanceModal();
 
-      submitScanEntry(selectedCode, sourceLabel, "HID_CR", {
+      submitScanEntry(selectedCode, sourceLabel, "MANUAL", {
         overrideMode: chosenMode,
         customTanggal: dateVal,
         customWaktuHHMM: waktuScanHHMM,
@@ -1581,7 +1599,7 @@
     const AUTO_PULANG_START_HOUR = 9;
 
     const NOTIF_DURATION_SUCCESS_MS = 1500;
-    const NOTIF_DURATION_LATE_MS = 1650;
+    const NOTIF_DURATION_LATE_MS = 2200;
     const NOTIF_DURATION_ERROR_MS = 1800;
 
     const SAME_CODE_SILENT_IGNORE_MS = 6000;
@@ -1697,19 +1715,23 @@
 
     const notifSlotTimers = {
       HID_CR: null,
-      HID_TAB: null
+      HID_TAB: null,
+      CENTER: null
     };
     const notifSlotCountdownIntervals = {
       HID_CR: null,
-      HID_TAB: null
+      HID_TAB: null,
+      CENTER: null
     };
     const notifSlotVisible = {
       HID_CR: false,
-      HID_TAB: false
+      HID_TAB: false,
+      CENTER: false
     };
     const activeNotifSlotCode = {
       HID_CR: "",
-      HID_TAB: ""
+      HID_TAB: "",
+      CENTER: ""
     };
 
     let syncQueue = [];
@@ -1729,6 +1751,7 @@
 
     function normalizeScannerSourceType(slotVal) {
       const s = String(slotVal || "").trim().toUpperCase();
+      if (s === "MANUAL" || s === "INPUT MANUAL") return "MANUAL";
       if (s === "CAM" || s === "CAMERA" || s === "KAMERA HD" || s === "KAMERA") return "CAM";
       if (s === "HID_TAB" || s === "TAB" || s === "SCANNER 2" || s === "S2") return "HID_TAB";
       return "HID_CR";
@@ -1736,12 +1759,22 @@
 
     function getScannerSlotMeta(slotVal) {
       const norm = normalizeScannerSourceType(slotVal);
+      if (norm === "MANUAL") {
+        return {
+          code: "MANUAL",
+          cardSlot: "CENTER",
+          shortBadge: "INPUT MANUAL",
+          overlayTag: "INPUT MANUAL • TENGAH",
+          defaultLabel: "Input Manual",
+          suffixText: "Manual"
+        };
+      }
       if (norm === "CAM") {
         return {
           code: "CAM",
-          cardSlot: "HID_TAB",
+          cardSlot: "CENTER",
           shortBadge: "KAMERA HD",
-          overlayTag: "KAMERA HD • KANAN",
+          overlayTag: "KAMERA HD • TENGAH",
           defaultLabel: "Kamera HD",
           suffixText: "Kamera"
         };
@@ -1768,6 +1801,7 @@
 
     function detectSourceTypeFromMetode(metodeText) {
       const m = String(metodeText || "").toUpperCase();
+      if (m.includes("INPUT MANUAL") || m.includes("MANUAL")) return "MANUAL";
       if (m.includes("KAMERA") || m.includes("CAMERA") || m.includes("CAM")) return "CAM";
       if (m.includes("SCANNER 2") || m.includes("TAB")) return "HID_TAB";
       return "HID_CR";
@@ -1921,12 +1955,13 @@
         if (json && json.success) {
           if (json.schedule) {
             const s = json.schedule;
+            const tolSiswa = Number(s.toleransi);
             todayScheduleConfig = {
               dateStr: todayStr,
               hari: String(s.hari || ""),
-              jamMasuk: String(s.jamMasuk || "07:00"),
-              toleransi: Number(s.toleransi) || 15,
-              jamPulang: String(s.jamPulang || "14:00"),
+              jamMasuk: String(s.jamMasuk || "07:00").replace(/\./g, ":"),
+              toleransi: !isNaN(tolSiswa) ? tolSiswa : 15,
+              jamPulang: String(s.jamPulang || "14:00").replace(/\./g, ":"),
               statusHari: String(s.statusHari || "Aktif"),
               isPulangAwal: Boolean(s.isPulangAwal),
               alasanPulangAwal: String(s.alasanPulangAwal || "").trim()
@@ -1935,11 +1970,12 @@
 
           if (json.guruSchedule) {
             const g = json.guruSchedule;
+            const tolGuru = Number(g.toleransi);
             todayGuruScheduleConfig = {
               dateStr: todayStr,
-              jamMasuk: String(g.jamMasuk || "07:00"),
-              toleransi: Number(g.toleransi) || 15,
-              jamPulang: String(g.jamPulang || buildDefaultGuruSchedule().jamPulang),
+              jamMasuk: String(g.jamMasuk || "07:00").replace(/\./g, ":"),
+              toleransi: !isNaN(tolGuru) ? tolGuru : 15,
+              jamPulang: String(g.jamPulang || buildDefaultGuruSchedule().jamPulang).replace(/\./g, ":"),
               statusHari: String(g.statusHari || todayScheduleConfig.statusHari || "Aktif"),
               isPulangAwal: Boolean(g.isPulangAwal),
               alasanPulangAwal: String(g.alasanPulangAwal || "").trim()
@@ -1984,6 +2020,7 @@
         kj.includes("KEPSEK") ||
         kj.includes("OPERATOR") ||
         kj.includes("STAF") ||
+        kj.includes("TENDIK") ||
         kj.includes("TATA USAHA") ||
         kj.includes("TU")
       ) {
@@ -2062,14 +2099,21 @@
     async function syncUsersDirectoryFromSupabase() {
       if (!isAuthenticated || !navigator.onLine) return;
       try {
-        const { data, error } = await sb
+        let res = await sb
           .from("users_public")
-          .select("id_user, nama, kelas_jabatan");
+          .select("id_user, nama, kelas_jabatan, role");
 
-        if (!error && Array.isArray(data)) {
+        if (res.error) {
+          res = await sb
+            .from("users_public")
+            .select("id_user, nama, kelas_jabatan");
+        }
+
+        const data = res.data;
+        if (!res.error && Array.isArray(data)) {
           data.forEach(u => {
             if (u.id_user && u.nama) {
-              saveCachedUserProfile(u.id_user, u.nama, u.kelas_jabatan, "");
+              saveCachedUserProfile(u.id_user, u.nama, u.kelas_jabatan, u.role || "");
             }
           });
           if (isModalOpen("manualAttendanceModal")) {
@@ -2714,6 +2758,7 @@
 
     function timeToMinutes(hhmm) {
       const str = String(hhmm || "").trim();
+      if (!str) return -1;
       if (str.includes("T")) {
         const d = new Date(str);
         if (!isNaN(d.getTime())) {
@@ -2728,7 +2773,7 @@
         }
       }
       const match = str.match(/(\d{1,2})[:.](\d{2})/);
-      if (!match) return 0;
+      if (!match) return -1;
       return (parseInt(match[1], 10) * 60) + parseInt(match[2], 10);
     }
 
@@ -2783,7 +2828,7 @@
 
     function checkLateStatus(mode, waktuScanHHMM, userProfile = null, rawCode = "", serverStatus = "", serverMessage = "", serverIsLate = false) {
       if (mode !== "IN") {
-        return { isLate: false, text: "" };
+        return { isLate: false, text: "", lateMinutes: 0 };
       }
 
       const activeSchedule = getEffectiveScheduleForUser(rawCode, userProfile);
@@ -2791,17 +2836,29 @@
       const masukMins = timeToMinutes(activeSchedule.jamMasuk || "07:00");
       const tolMins = Number.isFinite(Number(activeSchedule.toleransi)) ? Number(activeSchedule.toleransi) : 15;
       const scanMins = timeToMinutes(waktuScanHHMM);
+      const batasMins = masukMins >= 0 ? (masukMins + tolMins) : -1;
+      const diffMins = (scanMins >= 0 && masukMins >= 0) ? Math.max(1, scanMins - masukMins) : 0;
 
       if (serverIsLate || combined.includes("terlambat") || combined.includes("telat")) {
-        return { isLate: true, text: "Terlambat" };
+        return {
+          isLate: true,
+          lateMinutes: diffMins,
+          text: diffMins > 0
+            ? `TERLAMBAT (${diffMins} menit • Jadwal ${activeSchedule.jamMasuk})`
+            : `TERLAMBAT (Jadwal ${activeSchedule.jamMasuk})`
+        };
       }
 
       const statusHariLower = String(activeSchedule.statusHari || "").trim().toLowerCase();
-      if (statusHariLower !== "libur" && scanMins >= 0 && masukMins >= 0 && scanMins > (masukMins + tolMins)) {
-        return { isLate: true, text: "Terlambat" };
+      if (statusHariLower !== "libur" && scanMins >= 0 && batasMins >= 0 && scanMins > batasMins) {
+        return {
+          isLate: true,
+          lateMinutes: diffMins,
+          text: `TERLAMBAT (${diffMins} menit • Batas ${String(Math.floor(batasMins / 60)).padStart(2, "0")}:${String(batasMins % 60).padStart(2, "0")})`
+        };
       }
 
-      return { isLate: false, text: "" };
+      return { isLate: false, text: "", lateMinutes: 0 };
     }
 
     function updateAutoModeBadge() {
@@ -3253,7 +3310,7 @@
       const code = cleanSingleScannedCode(inp.value);
       if (!code) return;
       inp.value = "";
-      submitScanEntry(code, "Input Manual", "HID_CR");
+      submitScanEntry(code, "Input Manual", "MANUAL");
     }
 
     function handleMultiScannerInput(e) {
@@ -3409,6 +3466,7 @@
           title: displayNameMain,
           detail: `[LOKAL] Absen ${modeLabel} (${waktuScan}) • ${resolvedSourceLabel}`,
           isLate: lateInfo.isLate,
+          lateText: lateInfo.text,
           subInfoText: displaySubInfo,
           rawCode: cleanCode,
           isPulangAwal: isPulangAwalToday,
@@ -3443,7 +3501,7 @@
       const instantMsg = isManualEntry
         ? `${alasanFinal} (${tanggalScan} ${waktuScan} WIB) • ${isOfflineNow ? "Antrean Offline" : "Mengirim ke Supabase..."}`
         : lateInfo.isLate
-          ? `Absen ${modeLabel} pukul ${waktuScan} • Terlambat (${slotMeta.shortBadge})`
+          ? `Absen ${modeLabel} pukul ${waktuScan} • ${lateInfo.text || "Terlambat"} (${slotMeta.shortBadge})`
           : (isOfflineNow
               ? `Tersimpan offline pukul ${waktuScan} • Akan dikirim otomatis saat online`
               : isPulangAwalToday
@@ -3472,7 +3530,7 @@
       const historyDetail = isManualEntry
         ? `Manual ${modeLabel} • ${alasanFinal} (${tanggalScan} ${waktuScan})`
         : lateInfo.isLate
-          ? `Absen ${modeLabel} • Terlambat • ${resolvedSourceLabel}`
+          ? `Absen ${modeLabel} • ${lateInfo.text || "Terlambat"} • ${resolvedSourceLabel}`
           : isPulangAwalToday
             ? `Pulang Awal (${alasanFinal}) • ${resolvedSourceLabel}`
             : `Absen ${modeLabel} • ${resolvedSourceLabel} • ${isOfflineNow ? "Antrean Offline" : "Mengirim ke Supabase..."}`;
@@ -3614,7 +3672,7 @@
                 : job.alasan
                   ? `Pulang Awal (${job.alasan}) tersimpan (${job.waktuScan}) • WA & Sheet diproses`
                   : `Absen ${job.modeLabel} tersimpan (${job.waktuScan}) • ${slotMeta.shortBadge}`;
-              const fullMsg = verifiedLate.isLate ? `${baseMsg} • Terlambat` : baseMsg;
+              const fullMsg = verifiedLate.isLate ? `${baseMsg} • ${verifiedLate.text || "Terlambat"}` : baseMsg;
 
               updateHistoryItem(
                 job.logId,
@@ -3638,15 +3696,34 @@
               }
 
               const cSlot = slotMeta.cardSlot;
-              if (effectiveProfile && effectiveProfile.nama && activeNotifSlotCode[cSlot] === job.code) {
-                const nameEl = document.getElementById(`notifName_${cSlot}`);
-                const subEl = document.getElementById(`notifSubInfo_${cSlot}`);
-                if (nameEl) nameEl.textContent = effectiveProfile.nama;
-                if (subEl) {
-                  subEl.textContent = effectiveProfile.kelas_jabatan
-                    ? `${effectiveProfile.kelas_jabatan} • ${job.code} • ${slotMeta.shortBadge}`
-                    : `ID: ${job.code} • ${slotMeta.shortBadge}`;
-                  subEl.classList.remove("hidden");
+              if (activeNotifSlotCode[cSlot] === job.code) {
+                if (verifiedLate.isLate && !job.isLate) {
+                  renderCenterNotif({
+                    kind: "success",
+                    sourceLabel: slotMeta.overlayTag,
+                    sourceType: targetSource,
+                    mode: job.mode,
+                    title: effectiveProfile && effectiveProfile.nama ? effectiveProfile.nama : namaDisplay,
+                    detail: `Absen ${job.modeLabel} Berhasil (${job.waktuScan})`,
+                    isLate: true,
+                    lateText: verifiedLate.text,
+                    subInfoText: effectiveProfile && effectiveProfile.kelas_jabatan
+                      ? `${effectiveProfile.kelas_jabatan} • ${job.code} • ${slotMeta.shortBadge}`
+                      : `ID: ${job.code} • ${slotMeta.shortBadge}`,
+                    rawCode: job.code,
+                    isPulangAwal: false,
+                    durationMs: NOTIF_DURATION_LATE_MS
+                  });
+                } else if (effectiveProfile && effectiveProfile.nama) {
+                  const nameEl = document.getElementById(`notifName_${cSlot}`);
+                  const subEl = document.getElementById(`notifSubInfo_${cSlot}`);
+                  if (nameEl) nameEl.textContent = effectiveProfile.nama;
+                  if (subEl) {
+                    subEl.textContent = effectiveProfile.kelas_jabatan
+                      ? `${effectiveProfile.kelas_jabatan} • ${job.code} • ${slotMeta.shortBadge}`
+                      : `ID: ${job.code} • ${slotMeta.shortBadge}`;
+                    subEl.classList.remove("hidden");
+                  }
                 }
               }
             })
@@ -3706,12 +3783,12 @@
       }, 4000);
     }
 
-    /* ================= 2 KARTU NOTIFIKASI TERPISAH (KIRI = HID_CR, KANAN = HID_TAB / KAMERA) ================= */
+    /* ================= 3 POSISI NOTIFIKASI: KIRI = HID_CR, KANAN = HID_TAB, TENGAH = KAMERA HD & MANUAL ================= */
 
     function syncNotifOverlayVisibility() {
       const overlay = document.getElementById("notifOverlay");
       if (!overlay) return;
-      const anyVisible = Boolean(notifSlotVisible.HID_CR || notifSlotVisible.HID_TAB);
+      const anyVisible = Boolean(notifSlotVisible.HID_CR || notifSlotVisible.HID_TAB || notifSlotVisible.CENTER);
       if (anyVisible) {
         overlay.classList.remove("hidden");
         overlay.classList.add("flex");
@@ -3734,16 +3811,21 @@
     }
 
     function hideSlotNotif(cardSlotKey) {
-      const slotKey = cardSlotKey === "HID_TAB" ? "HID_TAB" : "HID_CR";
+      const slotKey = (cardSlotKey === "HID_TAB" || cardSlotKey === "CENTER") ? cardSlotKey : "HID_CR";
       clearSlotTimers(slotKey);
       notifSlotVisible[slotKey] = false;
       activeNotifSlotCode[slotKey] = "";
 
       const cardEl = document.getElementById(`notifSlotCard_${slotKey}`);
       if (cardEl) {
-        cardEl.classList.add("invisible");
-        cardEl.classList.remove("opacity-100");
-        cardEl.classList.add("opacity-0");
+        if (slotKey === "CENTER") {
+          cardEl.classList.add("hidden");
+          cardEl.classList.remove("flex");
+        } else {
+          cardEl.classList.add("invisible");
+          cardEl.classList.remove("opacity-100");
+          cardEl.classList.add("opacity-0");
+        }
       }
       syncNotifOverlayVisibility();
     }
@@ -3751,6 +3833,7 @@
     function hideNotifOverlay() {
       hideSlotNotif("HID_CR");
       hideSlotNotif("HID_TAB");
+      hideSlotNotif("CENTER");
     }
 
     function handleNotifOverlayClick(e) {
@@ -3762,6 +3845,7 @@
     function renderCenterNotif(item) {
       const slotMeta = getScannerSlotMeta(item.sourceType || item.sourceLabel);
       const cardSlotKey = slotMeta.cardSlot;
+      const isCenterSlot = cardSlotKey === "CENTER";
 
       const card = document.getElementById(`notifSlotCard_${cardSlotKey}`);
       const sourceTag = document.getElementById(`notifSourceTag_${cardSlotKey}`);
@@ -3792,7 +3876,7 @@
 
       if (lateNoteEl) {
         if (item.kind === "success" && item.isLate && item.mode === "IN") {
-          lateNoteEl.textContent = "Terlambat";
+          lateNoteEl.textContent = item.lateText || "TERLAMBAT";
           lateNoteEl.classList.remove("hidden");
         } else {
           lateNoteEl.textContent = "";
@@ -3800,8 +3884,12 @@
         }
       }
 
-      const defaultBorder = cardSlotKey === "HID_TAB" ? "border-cyan-500" : "border-emerald-500";
-      const defaultTagColor = cardSlotKey === "HID_TAB" ? "text-cyan-300" : "text-emerald-300";
+      const defaultBorder = isCenterSlot
+        ? (slotMeta.code === "MANUAL" ? "border-amber-500" : "border-purple-500")
+        : (cardSlotKey === "HID_TAB" ? "border-cyan-500" : "border-emerald-500");
+      const defaultTagColor = isCenterSlot
+        ? (slotMeta.code === "MANUAL" ? "text-amber-300" : "text-purple-300")
+        : (cardSlotKey === "HID_TAB" ? "text-cyan-300" : "text-emerald-300");
 
       if (sourceTag) {
         sourceTag.className = `truncate text-[10px] font-extrabold uppercase tracking-wider ${
@@ -3809,33 +3897,57 @@
         }`;
       }
 
+      const baseCardClasses = isCenterSlot
+        ? "fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-2rem)] max-w-md bg-slate-900 border-2 rounded-3xl p-5 sm:p-6 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all"
+        : "bg-slate-900 border-2 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all opacity-100";
+
+      const circleBaseClasses = isCenterSlot
+        ? "w-14 h-14 mx-auto rounded-full flex items-center justify-center text-2xl shadow-lg"
+        : "w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full flex items-center justify-center text-xl sm:text-2xl shadow-lg";
+
+      const badgeBaseClasses = isCenterSlot
+        ? "inline-block mx-auto px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider"
+        : "inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider";
+
       if (item.kind === "error") {
-        card.className = "bg-slate-900 border-2 border-rose-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all opacity-100";
-        circle.className = "w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full bg-rose-500 text-white flex items-center justify-center text-xl sm:text-2xl shadow-lg shadow-rose-500/30";
+        card.className = `${baseCardClasses} border-rose-500`;
+        circle.className = `${circleBaseClasses} bg-rose-500 text-white shadow-rose-500/30`;
         icon.className = "fa-solid fa-xmark";
-        badge.className = "inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-rose-500/20 text-rose-300";
+        badge.className = `${badgeBaseClasses} bg-rose-500/20 text-rose-300`;
         badge.textContent = "ABSENSI GAGAL";
       } else if (item.mode === "OUT") {
-        card.className = "bg-slate-900 border-2 border-blue-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all opacity-100";
-        circle.className = "w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full bg-blue-500 text-white flex items-center justify-center text-xl sm:text-2xl shadow-lg shadow-blue-500/30";
+        card.className = `${baseCardClasses} border-blue-500`;
+        circle.className = `${circleBaseClasses} bg-blue-500 text-white shadow-blue-500/30`;
         icon.className = "fa-solid fa-right-from-bracket";
-        badge.className = "inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-blue-500/20 text-blue-300";
+        badge.className = `${badgeBaseClasses} bg-blue-500/20 text-blue-300`;
         badge.textContent = item.isPulangAwal ? "PULANG AWAL BERHASIL" : "ABSEN PULANG BERHASIL";
       } else if (item.isLate) {
-        card.className = "bg-slate-900 border-2 border-amber-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all opacity-100";
-        circle.className = "w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full bg-amber-500 text-slate-950 flex items-center justify-center text-xl sm:text-2xl shadow-lg shadow-amber-500/30";
+        card.className = `${baseCardClasses} border-amber-500`;
+        circle.className = `${circleBaseClasses} bg-amber-500 text-slate-950 shadow-amber-500/30`;
         icon.className = "fa-solid fa-clock";
-        badge.className = "inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300";
+        badge.className = `${badgeBaseClasses} bg-amber-500/20 text-amber-300`;
         badge.textContent = "MASUK BERHASIL (TERLAMBAT)";
       } else {
-        card.className = `bg-slate-900 border-2 ${defaultBorder} rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all opacity-100`;
-        circle.className = `w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full ${cardSlotKey === "HID_TAB" ? "bg-cyan-500" : "bg-emerald-500"} text-slate-950 flex items-center justify-center text-xl sm:text-2xl shadow-lg`;
+        const accentBg = isCenterSlot
+          ? (slotMeta.code === "MANUAL" ? "bg-amber-500 text-slate-950" : "bg-purple-500 text-white")
+          : (cardSlotKey === "HID_TAB" ? "bg-cyan-500 text-slate-950" : "bg-emerald-500 text-slate-950");
+        const accentBadge = isCenterSlot
+          ? (slotMeta.code === "MANUAL" ? "bg-amber-500/20 text-amber-300" : "bg-purple-500/20 text-purple-300")
+          : (cardSlotKey === "HID_TAB" ? "bg-cyan-500/20 text-cyan-300" : "bg-emerald-500/20 text-emerald-300");
+
+        card.className = `${baseCardClasses} ${defaultBorder}`;
+        circle.className = `${circleBaseClasses} ${accentBg}`;
         icon.className = "fa-solid fa-check";
-        badge.className = `inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider ${cardSlotKey === "HID_TAB" ? "bg-cyan-500/20 text-cyan-300" : "bg-emerald-500/20 text-emerald-300"}`;
+        badge.className = `${badgeBaseClasses} ${accentBadge}`;
         badge.textContent = "ABSEN MASUK BERHASIL";
       }
 
-      card.classList.remove("invisible");
+      if (isCenterSlot) {
+        card.classList.remove("hidden");
+        card.classList.add("flex");
+      } else {
+        card.classList.remove("invisible");
+      }
       notifSlotVisible[cardSlotKey] = true;
       syncNotifOverlayVisibility();
 
@@ -3869,6 +3981,7 @@
         title: namaUser,
         detail: detailText,
         isLate,
+        lateText: (lateInfo && lateInfo.text) ? lateInfo.text : "TERLAMBAT",
         subInfoText,
         rawCode,
         isPulangAwal,
@@ -4200,11 +4313,13 @@
 
       container.innerHTML = visibleLogs.map(item => {
         const srcType = normalizeScannerSourceType(item.scannerSlot);
-        const slotBadgeHtml = srcType === "CAM"
-          ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/35 shrink-0">KAMERA HD</span>`
-          : srcType === "HID_TAB"
-            ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/35 shrink-0">SCANNER 2</span>`
-            : `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 shrink-0">SCANNER 1</span>`;
+        const slotBadgeHtml = srcType === "MANUAL"
+          ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/35 shrink-0">MANUAL</span>`
+          : srcType === "CAM"
+            ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/35 shrink-0">KAMERA HD</span>`
+            : srcType === "HID_TAB"
+              ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/35 shrink-0">SCANNER 2</span>`
+              : `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 shrink-0">SCANNER 1</span>`;
 
         const isLate = String(item.statusLabel || "").startsWith("TERLAMBAT");
         const isOut = item.mode === "OUT" || String(item.statusLabel || "").startsWith("PULANG");
