@@ -182,7 +182,7 @@
             <i class="fa-regular fa-clock text-emerald-400 shrink-0 text-sm"></i>
             <div class="min-w-0">
               <div id="scheduleInfoText" class="truncate leading-tight text-[11px] sm:text-xs">
-                Masuk: <b>05:00 WIB</b> • Pulang: <b>09:00 WIB</b>
+                Masuk: <b>05:00 WIB</b> (Telat &gt;07:00) • Pulang: <b>09:00 WIB</b>
               </div>
               <div class="mt-0.5 text-[11px] sm:text-[10px] font-mono font-bold text-emerald-300" id="wibClockDisplay">--:--:-- WIB</div>
             </div>
@@ -1623,10 +1623,13 @@
     const DAILY_LOCK_PREFIX = "smp_pembangunan_absen_harian_";
     const OFFLINE_QUEUE_KEY = "smp_pembangunan_offline_sync_queue_v1";
     const USERS_CACHE_KEY = "smp_pembangunan_users_cache_v2";
-    const SCHEDULE_CACHE_KEY = "smp_pembangunan_schedule_cache_v3";
+    const SCHEDULE_CACHE_KEY = "smp_pembangunan_schedule_cache_v4";
 
     const AUTO_MASUK_START_HOUR = 5;
     const AUTO_PULANG_START_HOUR = 9;
+
+    const SISWA_JAM_MASUK_DEFAULT = "07:00";
+    const SISWA_TOLERANSI_DEFAULT = 0; // Siswa lewat 07:00 (mulai 07:01) otomatis terlambat
 
     const NOTIF_DURATION_SUCCESS_MS = 1500;
     const NOTIF_DURATION_LATE_MS = 2200;
@@ -1698,8 +1701,8 @@
     let todayScheduleConfig = {
       dateStr: "",
       hari: "",
-      jamMasuk: "07:00",
-      toleransi: 15,
+      jamMasuk: SISWA_JAM_MASUK_DEFAULT,
+      toleransi: SISWA_TOLERANSI_DEFAULT,
       jamPulang: "14:00",
       statusHari: "Aktif",
       isPulangAwal: false,
@@ -1942,6 +1945,34 @@
       return `${p.year}-${p.month}-${p.day}`;
     }
 
+    function normalizeUserSchedulesPayload(rawMap) {
+      const normalizedMap = {};
+      if (!rawMap) return normalizedMap;
+
+      if (Array.isArray(rawMap)) {
+        rawMap.forEach(item => {
+          if (!item || typeof item !== "object") return;
+          const uid = String(item.id_user || item.idUser || item.nip || item.code || "")
+            .trim()
+            .toUpperCase();
+          if (uid) {
+            normalizedMap[uid] = item;
+          }
+        });
+        return normalizedMap;
+      }
+
+      if (typeof rawMap === "object") {
+        Object.keys(rawMap).forEach(k => {
+          const cleanKey = String(k).trim().toUpperCase();
+          if (cleanKey && rawMap[k] && typeof rawMap[k] === "object") {
+            normalizedMap[cleanKey] = rawMap[k];
+          }
+        });
+      }
+      return normalizedMap;
+    }
+
     function loadScheduleCache() {
       todayGuruScheduleConfig = buildDefaultGuruSchedule();
       try {
@@ -1950,13 +1981,16 @@
         const parsed = JSON.parse(raw);
         const todayStr = getTodayWibDateStr();
         if (parsed && parsed.siswa && parsed.siswa.dateStr === todayStr) {
-          todayScheduleConfig = Object.assign({}, todayScheduleConfig, parsed.siswa);
+          todayScheduleConfig = Object.assign({}, todayScheduleConfig, parsed.siswa, {
+            jamMasuk: SISWA_JAM_MASUK_DEFAULT,
+            toleransi: SISWA_TOLERANSI_DEFAULT
+          });
         }
         if (parsed && parsed.guru && parsed.guru.dateStr === todayStr) {
           todayGuruScheduleConfig = Object.assign({}, todayGuruScheduleConfig, parsed.guru);
         }
         if (parsed && parsed.userSchedules && typeof parsed.userSchedules === "object") {
-          todayUserSchedulesMap = parsed.userSchedules;
+          todayUserSchedulesMap = normalizeUserSchedulesPayload(parsed.userSchedules);
         }
       } catch (e) {}
     }
@@ -1976,21 +2010,26 @@
       const gasUrl = getGasUrl();
       if (!gasUrl || !gasUrl.startsWith("http")) return;
 
-      try {
-        const sep = gasUrl.includes("?") ? "&" : "?";
-        const res = await fetch(`${gasUrl}${sep}action=liveFeed`, { cache: "no-store" });
-        const json = await res.json();
-        const todayStr = getTodayWibDateStr();
+      const actionsToTry = ["liveFeed", "getSchedule"];
+      for (const actionName of actionsToTry) {
+        try {
+          const sep = gasUrl.includes("?") ? "&" : "?";
+          const res = await fetch(`${gasUrl}${sep}action=${encodeURIComponent(actionName)}`, { cache: "no-store" });
+          const json = await res.json();
+          const todayStr = getTodayWibDateStr();
 
-        if (json && json.success) {
-          if (json.schedule) {
-            const s = json.schedule;
-            const tolSiswa = Number(s.toleransi);
+          if (!json || json.success === false) continue;
+
+          const root = (json.data && typeof json.data === "object") ? json.data : json;
+          const schedContainer = (root.schedule && typeof root.schedule === "object") ? root.schedule : root;
+
+          const s = schedContainer.siswa || json.schedule || json.siswaSchedule || null;
+          if (s && typeof s === "object") {
             todayScheduleConfig = {
               dateStr: todayStr,
               hari: String(s.hari || ""),
-              jamMasuk: String(s.jamMasuk || "07:00").replace(/\./g, ":"),
-              toleransi: !isNaN(tolSiswa) ? tolSiswa : 15,
+              jamMasuk: SISWA_JAM_MASUK_DEFAULT,
+              toleransi: SISWA_TOLERANSI_DEFAULT,
               jamPulang: String(s.jamPulang || "14:00").replace(/\./g, ":"),
               statusHari: String(s.statusHari || "Aktif"),
               isPulangAwal: Boolean(s.isPulangAwal),
@@ -1998,8 +2037,8 @@
             };
           }
 
-          if (json.guruSchedule) {
-            const g = json.guruSchedule;
+          const g = schedContainer.guru || json.guruSchedule || null;
+          if (g && typeof g === "object") {
             const tolGuru = Number(g.toleransi);
             todayGuruScheduleConfig = {
               dateStr: todayStr,
@@ -2017,18 +2056,23 @@
             });
           }
 
-          if (json.userSchedules && typeof json.userSchedules === "object") {
-            const normalizedMap = {};
-            Object.keys(json.userSchedules).forEach(k => {
-              normalizedMap[String(k).trim().toUpperCase()] = json.userSchedules[k];
-            });
-            todayUserSchedulesMap = normalizedMap;
+          const mergedUserSchedules = Object.assign(
+            {},
+            normalizeUserSchedulesPayload(json.guruSchedules),
+            normalizeUserSchedulesPayload(json.userSchedules),
+            normalizeUserSchedulesPayload(schedContainer.byUserId),
+            normalizeUserSchedulesPayload(root.userSchedules)
+          );
+
+          if (Object.keys(mergedUserSchedules).length > 0) {
+            todayUserSchedulesMap = mergedUserSchedules;
           }
 
           saveScheduleCache();
           evaluateAutoScanMode();
-        }
-      } catch (e) {}
+          break;
+        } catch (e) {}
+      }
     }
 
     function detectRoleFromFields(code, roleField, kelasJabatanField) {
@@ -2045,14 +2089,24 @@
         upperCode.startsWith("GURU") ||
         upperCode.startsWith("KEPSEK") ||
         upperCode.startsWith("NIP") ||
+        upperCode.startsWith("NIPY") ||
+        upperCode.startsWith("PTK") ||
+        upperCode.startsWith("TENDIK") ||
         kj.includes("GURU") ||
         kj.includes("KEPALA") ||
         kj.includes("KEPSEK") ||
         kj.includes("OPERATOR") ||
         kj.includes("STAF") ||
+        kj.includes("STAFF") ||
         kj.includes("TENDIK") ||
+        kj.includes("TENAGA KEPENDIDIKAN") ||
+        kj.includes("PEGAWAI") ||
         kj.includes("TATA USAHA") ||
-        kj.includes("TU")
+        kj.includes("TU") ||
+        kj.includes("PUSTAKAWAN") ||
+        kj.includes("LABORAN") ||
+        kj.includes("PENJAGA") ||
+        kj.includes("SATPAM")
       ) {
         return "GURU";
       }
@@ -2821,41 +2875,54 @@
         (isKepsek ? (todayUserSchedulesMap["KEPSEK"] || todayUserSchedulesMap["KEPALA_SEKOLAH"]) : null) ||
         null;
 
-      let jamMasuk = isGuru ? (baseGuru.jamMasuk || "07:00") : (baseSiswa.jamMasuk || "07:00");
-      let jamPulang = isGuru ? (baseGuru.jamPulang || "13:30") : (baseSiswa.jamPulang || "14:00");
-      let toleransi = Number(isGuru ? baseGuru.toleransi : baseSiswa.toleransi);
+      // Siswa: tetap pukul 07:00 WIB tanpa toleransi (lewat 07:00 / mulai 07:01 = TERLAMBAT)
+      if (!isGuru) {
+        const statusHariSiswa = String(baseSiswa.statusHari || "Aktif");
+        return {
+          isKepsek: false,
+          isGuru: false,
+          jamMasuk: SISWA_JAM_MASUK_DEFAULT,
+          jamPulang: baseSiswa.jamPulang || "14:00",
+          toleransi: SISWA_TOLERANSI_DEFAULT,
+          statusHari: statusHariSiswa,
+          isPulangAwal: Boolean(baseSiswa.isPulangAwal),
+          alasanPulangAwal: String(baseSiswa.alasanPulangAwal || "").trim()
+        };
+      }
+
+      // Guru / Tendik / Kepsek: menyesuaikan jadwal dari GAS
+      let jamMasuk = baseGuru.jamMasuk || "07:00";
+      let jamPulang = baseGuru.jamPulang || "13:30";
+      let toleransi = Number(baseGuru.toleransi);
       if (isNaN(toleransi)) toleransi = 15;
-      let statusHari = String((entry && entry.statusHari) || (isGuru ? baseGuru.statusHari : baseSiswa.statusHari) || "Aktif");
+      let statusHari = String((entry && entry.statusHari) || baseGuru.statusHari || "Aktif");
 
       if (entry && entry.jamMasuk) {
-        jamMasuk = entry.jamMasuk;
+        jamMasuk = String(entry.jamMasuk).replace(/\./g, ":");
       }
       if (entry && entry.jamPulang) {
-        jamPulang = entry.jamPulang;
+        jamPulang = String(entry.jamPulang).replace(/\./g, ":");
       }
-      if (entry && entry.toleransi !== undefined && !isNaN(Number(entry.toleransi))) {
+      if (entry && entry.toleransi !== undefined && entry.toleransi !== "" && !isNaN(Number(entry.toleransi))) {
         toleransi = Number(entry.toleransi);
       }
 
       if (isKepsek) {
-        jamMasuk = entry && entry.jamMasuk ? entry.jamMasuk : "09:00";
+        jamMasuk = (entry && entry.jamMasuk) ? String(entry.jamMasuk).replace(/\./g, ":") : "09:00";
         jamPulang = (entry && entry.jamPulang && !String(entry.jamPulang).toUpperCase().includes("SISWA"))
-          ? entry.jamPulang
+          ? String(entry.jamPulang).replace(/\./g, ":")
           : (baseGuru.jamPulang || "13:30");
       }
 
-      const isPulangAwal = isKepsek ? false : Boolean(baseSiswa.isPulangAwal);
-      const alasanPulangAwal = isKepsek ? "" : String(baseSiswa.alasanPulangAwal || "").trim();
-
       return {
         isKepsek,
-        isGuru,
+        isGuru: true,
         jamMasuk,
         jamPulang,
         toleransi,
         statusHari,
-        isPulangAwal,
-        alasanPulangAwal
+        isPulangAwal: false,
+        alasanPulangAwal: ""
       };
     }
 
@@ -2866,11 +2933,14 @@
 
       const activeSchedule = getEffectiveScheduleForUser(rawCode, userProfile);
       const combined = `${serverStatus} ${serverMessage}`.toLowerCase();
-      const masukMins = timeToMinutes(activeSchedule.jamMasuk || "07:00");
-      const tolMins = Number.isFinite(Number(activeSchedule.toleransi)) ? Number(activeSchedule.toleransi) : 15;
+      const defaultMasuk = activeSchedule.isGuru ? "07:00" : SISWA_JAM_MASUK_DEFAULT;
+      const masukMins = timeToMinutes(activeSchedule.jamMasuk || defaultMasuk);
+      const tolMins = activeSchedule.isGuru
+        ? (Number.isFinite(Number(activeSchedule.toleransi)) ? Number(activeSchedule.toleransi) : 15)
+        : SISWA_TOLERANSI_DEFAULT;
       const scanMins = timeToMinutes(waktuScanHHMM);
       const batasMins = masukMins >= 0 ? (masukMins + tolMins) : -1;
-      const diffMins = (scanMins >= 0 && masukMins >= 0) ? Math.max(1, scanMins - masukMins) : 0;
+      const diffMins = (scanMins >= 0 && batasMins >= 0) ? Math.max(1, scanMins - batasMins) : 0;
 
       if (serverIsLate || combined.includes("terlambat") || combined.includes("telat")) {
         return {
@@ -2884,10 +2954,13 @@
 
       const statusHariLower = String(activeSchedule.statusHari || "").trim().toLowerCase();
       if (statusHariLower !== "libur" && scanMins >= 0 && batasMins >= 0 && scanMins > batasMins) {
+        const batasFormatted = `${String(Math.floor(batasMins / 60)).padStart(2, "0")}:${String(batasMins % 60).padStart(2, "0")}`;
         return {
           isLate: true,
           lateMinutes: diffMins,
-          text: `TERLAMBAT (${diffMins} menit • Batas ${String(Math.floor(batasMins / 60)).padStart(2, "0")}:${String(batasMins % 60).padStart(2, "0")})`
+          text: activeSchedule.isGuru
+            ? `TERLAMBAT (${diffMins} menit • Batas ${batasFormatted})`
+            : `TERLAMBAT (${diffMins} menit • Masuk ${activeSchedule.jamMasuk})`
         };
       }
 
@@ -2925,7 +2998,7 @@
         if (todayScheduleConfig.isPulangAwal && todayScheduleConfig.alasanPulangAwal) {
           infoEl.innerHTML = `<span class="text-amber-300 font-bold">PULANG AWAL:</span> ${escapeHtmlAttr(todayScheduleConfig.alasanPulangAwal)}`;
         } else {
-          infoEl.innerHTML = `Masuk: <b>05:00 WIB</b> • Pulang: <b>09:00 WIB</b>`;
+          infoEl.innerHTML = `Masuk: <b>05:00 WIB</b> (Telat &gt;07:00) • Pulang: <b>09:00 WIB</b>`;
         }
       }
 
