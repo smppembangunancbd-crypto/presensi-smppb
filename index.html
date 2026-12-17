@@ -1128,84 +1128,7 @@
         startFaceAutoScanLoop();
       }, 650);
     }
-    
-    let faceAutoScanTimer = null;
-    let isFaceAutoScanning = false;
-    const FACE_BASE_TABLE = "users"; // GANTI dengan nama tabel asli di Supabase Anda (yang terlihat di Table Editor)
-    
-    function stopFaceAutoScanLoop() {
-      if (faceAutoScanTimer) {
-        clearTimeout(faceAutoScanTimer);
-        faceAutoScanTimer = null;
-      }
-      isFaceAutoScanning = false;
-    }
-    
-    function startFaceAutoScanLoop() {
-      stopFaceAutoScanLoop();
-      const modal = document.getElementById("faceScanModal");
-      const enrollPanel = document.getElementById("faceEnrollPanel");
-      if (!modal || modal.classList.contains("hidden")) return;
-      if (enrollPanel && !enrollPanel.classList.contains("hidden")) return;
-    
-      faceAutoScanTimer = setTimeout(async () => {
-        if (isFaceAutoScanning) return;
-        const video = document.getElementById("faceVideoPreview");
-        if (!video || video.readyState < 2 || !faceModelsLoaded) {
-          startFaceAutoScanLoop();
-          return;
-        }
-    
-        isFaceAutoScanning = true;
-        try {
-          const detection = await faceapi
-            .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.55 }))
-            .withFaceLandmarks()
-            .withFaceDescriptor();
-    
-          if (detection && detection.descriptor) {
-            const descriptor = Array.from(detection.descriptor);
-            lastCapturedDescriptor = descriptor;
-    
-            let bestMatchId = "";
-            let bestDist = Infinity;
-            Object.entries(faceDescriptorsCache || {}).forEach(([idKey, savedArr]) => {
-              if (!Array.isArray(savedArr) || savedArr.length !== 128) return;
-              const dist = euclideanDistance(descriptor, savedArr);
-              if (dist < bestDist) {
-                bestDist = dist;
-                bestMatchId = idKey;
-              }
-            });
-    
-            if (bestMatchId && bestDist <= FACE_MATCH_THRESHOLD) {
-              stopFaceAutoScanLoop();
-              playBeep(true);
-              const prof = getCachedUserProfile(bestMatchId);
-              setFaceStatus("Wajah Dikenali!", "emerald");
-              showFaceFeedback(`Cocok: ${formatUserDisplay(bestMatchId, prof)}. Mencatat presensi...`, "success");
-              setTimeout(() => {
-                closeFaceScanModal();
-                submitScanEntry(bestMatchId, "Lupa Kartu (Scan Wajah)", "CAM");
-              }, 450);
-              return;
-            } else {
-              stopFaceAutoScanLoop();
-              playBeep(false);
-              setFaceStatus("Wajah Belum Terdaftar", "amber");
-              showFaceFeedback("Wajah terdeteksi tetapi belum terdaftar. Pilih Kelas & Nama di bawah untuk mendaftarkan (1x saja).", "warn");
-              toggleFaceEnrollForm(true);
-              return;
-            }
-          }
-        } catch (e) {}
-        finally {
-          isFaceAutoScanning = false;
-        }
-        startFaceAutoScanLoop();
-      }, 650);
-    }
-    
+            
     async function openFaceScanModal() {
       if (!isAuthenticated) return;
       unlockScannerAudio();
@@ -1264,19 +1187,6 @@
       }
     }
     
-    function toggleFaceEnrollForm(showEnroll) {
-      const autoBox = document.getElementById("faceActionAuto");
-      const enrollBox = document.getElementById("faceEnrollPanel");
-      if (autoBox) autoBox.classList.toggle("hidden", showEnroll);
-      if (enrollBox) enrollBox.classList.toggle("hidden", !showEnroll);
-      if (showEnroll) {
-        stopFaceAutoScanLoop();
-        populateFaceEnrollPersonDropdown();
-      } else {
-        startFaceAutoScanLoop();
-      }
-    }
-    
     async function startFaceCamera() {
       stopFaceCamera();
       const video = document.getElementById("faceVideoPreview");
@@ -1302,17 +1212,7 @@
       const video = document.getElementById("faceVideoPreview");
       if (video) video.srcObject = null;
     }
-
-    function toggleFaceEnrollForm(showEnroll) {
-      const autoBox = document.getElementById("faceActionAuto");
-      const enrollBox = document.getElementById("faceEnrollPanel");
-      if (autoBox) autoBox.classList.toggle("hidden", showEnroll);
-      if (enrollBox) enrollBox.classList.toggle("hidden", !showEnroll);
-      if (showEnroll) {
-        populateFaceEnrollPersonDropdown();
-      }
-    }
-
+    
     function setFaceEnrollCategory(cat) {
       const isGuru = cat === "GURU";
       const valEl = document.getElementById("faceEnrollCategoryValue");
@@ -1422,7 +1322,7 @@
 
           setTimeout(() => {
             closeFaceScanModal();
-            submitScanEntry(bestMatchId, "Lupa Kartu (Scan Wajah)", "CAM");
+            submitScanEntry(bestMatchId, "Lupa Kartu (Scan Wajah)", "FACE");
           }, 500);
         } else {
           playBeep(false);
