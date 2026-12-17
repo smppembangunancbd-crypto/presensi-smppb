@@ -1058,7 +1058,10 @@
           .not("face_descriptor", "is", null);
 
         if (error || !Array.isArray(data)) return;
-        let updated = false;
+
+        // Bangun ulang cache dari data terbaru di Supabase
+        // (agar wajah yang sudah dihapus di server ikut terhapus di lokal)
+        const freshCache = {};
         data.forEach(row => {
           const idKey = String(row.id_user || "").trim().toUpperCase();
           if (!idKey || !row.face_descriptor) return;
@@ -1067,14 +1070,15 @@
             try { arr = JSON.parse(arr); } catch (e) { arr = null; }
           }
           if (Array.isArray(arr) && arr.length === 128) {
-            faceDescriptorsCache[idKey] = arr;
-            updated = true;
+            freshCache[idKey] = arr;
           }
           if (row.nama) {
             saveCachedUserProfile(idKey, row.nama, row.kelas_jabatan || "", row.role || "");
           }
         });
-        if (updated) persistFaceDescriptorsCache();
+
+        faceDescriptorsCache = freshCache;
+        persistFaceDescriptorsCache();
       } catch (e) {}
     }
 
