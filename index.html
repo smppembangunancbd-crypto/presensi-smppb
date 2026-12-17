@@ -1028,7 +1028,7 @@
       try {
         const { data, error } = await sb
           .from("users_public")
-          .select("id_user, nama, kelas_jabatan, role, face_descriptor")
+          .select("id_user, nama, kelas_jabatan, face_descriptor")
           .not("face_descriptor", "is", null);
 
         if (error || !Array.isArray(data)) return;
@@ -2764,15 +2764,9 @@
     async function syncUsersDirectoryFromSupabase() {
       if (!isAuthenticated || !navigator.onLine) return;
       try {
-        let res = await sb
+        const res = await sb
           .from("users_public")
-          .select("id_user, nama, kelas_jabatan, role");
-
-        if (res.error) {
-          res = await sb
-            .from("users_public")
-            .select("id_user, nama, kelas_jabatan");
-        }
+          .select("id_user, nama, kelas_jabatan");
 
         const data = res.data;
         if (!res.error && Array.isArray(data)) {
@@ -4323,19 +4317,11 @@
 
               let effectiveProfile = getCachedUserProfile(job.code);
               if (!effectiveProfile) {
-                let userRes = await sb
+                const userRes = await sb
                   .from("users_public")
-                  .select("nama, kelas_jabatan, role")
+                  .select("nama, kelas_jabatan")
                   .eq("id_user", job.code)
                   .maybeSingle();
-
-                if (userRes.error) {
-                  userRes = await sb
-                    .from("users_public")
-                    .select("nama, kelas_jabatan")
-                    .eq("id_user", job.code)
-                    .maybeSingle();
-                }
 
                 const userProfile = userRes.data;
                 if (userProfile && userProfile.nama) {
