@@ -499,12 +499,8 @@
         </div>
       </div>
 
-      <!-- Panel Aksi Utama Scan Otomatis -->
+     <!-- Panel Aksi Otomatis (Tanpa Tombol Pindai) -->
       <div id="faceActionAuto" class="space-y-2">
-        <button type="button" id="btnScanFaceNow" onclick="handleScanFaceAuto()" class="w-full min-h-[42px] py-2.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 active:scale-[0.98] text-white font-extrabold text-xs shadow-lg flex items-center justify-center gap-2 transition">
-          <i class="fa-solid fa-camera"></i>
-          <span>Pindai Wajah Sekarang</span>
-        </button>
         <button type="button" onclick="toggleFaceEnrollForm(true)" class="w-full min-h-[38px] py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition">
           Wajah Belum Terdaftar? Daftarkan Wajah Baru
         </button>
@@ -1053,39 +1049,195 @@
       } catch (e) {}
     }
 
+    let faceAutoScanTimer = null;
+    let isFaceAutoScanning = false;
+    const FACE_BASE_TABLE = "users"; // GANTI dengan nama tabel asli di Supabase Anda (yang terlihat di Table Editor)
+    
+    function stopFaceAutoScanLoop() {
+      if (faceAutoScanTimer) {
+        clearTimeout(faceAutoScanTimer);
+        faceAutoScanTimer = null;
+      }
+      isFaceAutoScanning = false;
+    }
+    
+    function startFaceAutoScanLoop() {
+      stopFaceAutoScanLoop();
+      const modal = document.getElementById("faceScanModal");
+      const enrollPanel = document.getElementById("faceEnrollPanel");
+      if (!modal || modal.classList.contains("hidden")) return;
+      if (enrollPanel && !enrollPanel.classList.contains("hidden")) return;
+    
+      faceAutoScanTimer = setTimeout(async () => {
+        if (isFaceAutoScanning) return;
+        const video = document.getElementById("faceVideoPreview");
+        if (!video || video.readyState < 2 || !faceModelsLoaded) {
+          startFaceAutoScanLoop();
+          return;
+        }
+    
+        isFaceAutoScanning = true;
+        try {
+          const detection = await faceapi
+            .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.55 }))
+            .withFaceLandmarks()
+            .withFaceDescriptor();
+    
+          if (detection && detection.descriptor) {
+            const descriptor = Array.from(detection.descriptor);
+            lastCapturedDescriptor = descriptor;
+    
+            let bestMatchId = "";
+            let bestDist = Infinity;
+            Object.entries(faceDescriptorsCache || {}).forEach(([idKey, savedArr]) => {
+              if (!Array.isArray(savedArr) || savedArr.length !== 128) return;
+              const dist = euclideanDistance(descriptor, savedArr);
+              if (dist < bestDist) {
+                bestDist = dist;
+                bestMatchId = idKey;
+              }
+            });
+    
+            if (bestMatchId && bestDist <= FACE_MATCH_THRESHOLD) {
+              stopFaceAutoScanLoop();
+              playBeep(true);
+              const prof = getCachedUserProfile(bestMatchId);
+              setFaceStatus("Wajah Dikenali!", "emerald");
+              showFaceFeedback(`Cocok: ${formatUserDisplay(bestMatchId, prof)}. Mencatat presensi...`, "success");
+              setTimeout(() => {
+                closeFaceScanModal();
+                submitScanEntry(bestMatchId, "Lupa Kartu (Scan Wajah)", "CAM");
+              }, 450);
+              return;
+            } else {
+              stopFaceAutoScanLoop();
+              playBeep(false);
+              setFaceStatus("Wajah Belum Terdaftar", "amber");
+              showFaceFeedback("Wajah terdeteksi tetapi belum terdaftar. Pilih Kelas & Nama di bawah untuk mendaftarkan (1x saja).", "warn");
+              toggleFaceEnrollForm(true);
+              return;
+            }
+          }
+        } catch (e) {}
+        finally {
+          isFaceAutoScanning = false;
+        }
+        startFaceAutoScanLoop();
+      }, 650);
+    }
+    
+    let faceAutoScanTimer = null;
+    let isFaceAutoScanning = false;
+    const FACE_BASE_TABLE = "users"; // GANTI dengan nama tabel asli di Supabase Anda (yang terlihat di Table Editor)
+    
+    function stopFaceAutoScanLoop() {
+      if (faceAutoScanTimer) {
+        clearTimeout(faceAutoScanTimer);
+        faceAutoScanTimer = null;
+      }
+      isFaceAutoScanning = false;
+    }
+    
+    function startFaceAutoScanLoop() {
+      stopFaceAutoScanLoop();
+      const modal = document.getElementById("faceScanModal");
+      const enrollPanel = document.getElementById("faceEnrollPanel");
+      if (!modal || modal.classList.contains("hidden")) return;
+      if (enrollPanel && !enrollPanel.classList.contains("hidden")) return;
+    
+      faceAutoScanTimer = setTimeout(async () => {
+        if (isFaceAutoScanning) return;
+        const video = document.getElementById("faceVideoPreview");
+        if (!video || video.readyState < 2 || !faceModelsLoaded) {
+          startFaceAutoScanLoop();
+          return;
+        }
+    
+        isFaceAutoScanning = true;
+        try {
+          const detection = await faceapi
+            .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.55 }))
+            .withFaceLandmarks()
+            .withFaceDescriptor();
+    
+          if (detection && detection.descriptor) {
+            const descriptor = Array.from(detection.descriptor);
+            lastCapturedDescriptor = descriptor;
+    
+            let bestMatchId = "";
+            let bestDist = Infinity;
+            Object.entries(faceDescriptorsCache || {}).forEach(([idKey, savedArr]) => {
+              if (!Array.isArray(savedArr) || savedArr.length !== 128) return;
+              const dist = euclideanDistance(descriptor, savedArr);
+              if (dist < bestDist) {
+                bestDist = dist;
+                bestMatchId = idKey;
+              }
+            });
+    
+            if (bestMatchId && bestDist <= FACE_MATCH_THRESHOLD) {
+              stopFaceAutoScanLoop();
+              playBeep(true);
+              const prof = getCachedUserProfile(bestMatchId);
+              setFaceStatus("Wajah Dikenali!", "emerald");
+              showFaceFeedback(`Cocok: ${formatUserDisplay(bestMatchId, prof)}. Mencatat presensi...`, "success");
+              setTimeout(() => {
+                closeFaceScanModal();
+                submitScanEntry(bestMatchId, "Lupa Kartu (Scan Wajah)", "CAM");
+              }, 450);
+              return;
+            } else {
+              stopFaceAutoScanLoop();
+              playBeep(false);
+              setFaceStatus("Wajah Belum Terdaftar", "amber");
+              showFaceFeedback("Wajah terdeteksi tetapi belum terdaftar. Pilih Kelas & Nama di bawah untuk mendaftarkan (1x saja).", "warn");
+              toggleFaceEnrollForm(true);
+              return;
+            }
+          }
+        } catch (e) {}
+        finally {
+          isFaceAutoScanning = false;
+        }
+        startFaceAutoScanLoop();
+      }, 650);
+    }
+    
     async function openFaceScanModal() {
       if (!isAuthenticated) return;
       unlockScannerAudio();
       stopCamera();
       hideFaceFeedback();
       lastCapturedDescriptor = null;
-
+    
       const modal = document.getElementById("faceScanModal");
       if (modal) {
         modal.classList.remove("hidden");
         modal.classList.add("flex");
       }
-
+    
       const classSelect = document.getElementById("faceEnrollClassSelect");
       if (classSelect && classSelect.options.length === 0) {
         classSelect.innerHTML = KELAS_LIST_7A_9F.map(cls => `<option value="${cls}">Kelas ${cls}</option>`).join("");
       }
       setFaceEnrollCategory("SISWA");
       toggleFaceEnrollForm(false);
-
+    
       loadFaceDescriptorsCache();
       await startFaceCamera();
       try {
         await ensureFaceModelsLoaded();
         await syncFaceDescriptorsFromSupabase();
-        setFaceStatus("Kamera & AI Wajah Siap", "emerald");
+        setFaceStatus("Mendeteksi wajah otomatis...", "emerald");
+        startFaceAutoScanLoop();
       } catch (err) {
         setFaceStatus("Gagal memuat model AI", "rose");
         showFaceFeedback(err.message || "Gagal memuat model pengenalan wajah.", "error");
       }
     }
-
+    
     function closeFaceScanModal() {
+      stopFaceAutoScanLoop();
       stopFaceCamera();
       lastCapturedDescriptor = null;
       const modal = document.getElementById("faceScanModal");
@@ -1095,7 +1247,33 @@
       }
       keepScannerInputFocused();
     }
-
+    
+    function toggleFaceEnrollForm(showEnroll) {
+      const autoBox = document.getElementById("faceActionAuto");
+      const enrollBox = document.getElementById("faceEnrollPanel");
+      if (autoBox) autoBox.classList.toggle("hidden", showEnroll);
+      if (enrollBox) enrollBox.classList.toggle("hidden", !showEnroll);
+      if (showEnroll) {
+        stopFaceAutoScanLoop();
+        populateFaceEnrollPersonDropdown();
+      } else {
+        startFaceAutoScanLoop();
+      }
+    }
+    
+    function toggleFaceEnrollForm(showEnroll) {
+      const autoBox = document.getElementById("faceActionAuto");
+      const enrollBox = document.getElementById("faceEnrollPanel");
+      if (autoBox) autoBox.classList.toggle("hidden", showEnroll);
+      if (enrollBox) enrollBox.classList.toggle("hidden", !showEnroll);
+      if (showEnroll) {
+        stopFaceAutoScanLoop();
+        populateFaceEnrollPersonDropdown();
+      } else {
+        startFaceAutoScanLoop();
+      }
+    }
+    
     async function startFaceCamera() {
       stopFaceCamera();
       const video = document.getElementById("faceVideoPreview");
@@ -1276,11 +1454,12 @@
 
         if (navigator.onLine) {
           const { error } = await sb
-            .from("users_public")
+            .from(FACE_BASE_TABLE) // Arahkan ke tabel asli, bukan view users_public
             .update({ face_descriptor: descriptor })
             .eq("id_user", selectedId);
+        
           if (error) {
-            console.warn("Gagal simpan face_descriptor ke Supabase:", error.message);
+            throw new Error(`Gagal simpan ke Supabase: ${error.message}`);
           }
         }
 
