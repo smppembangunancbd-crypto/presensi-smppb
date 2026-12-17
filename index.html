@@ -801,22 +801,36 @@
 
         <div id="resetAbsenFeedback" class="hidden rounded-xl p-2.5 text-xs font-semibold"></div>
 
-        <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+        <!-- BAGIAN YANG DIGANTI MULAI SINI -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
           <button
             type="button"
-            onclick="closeResetAbsenModal()"
-            class="min-h-[42px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition"
+            id="btnResetFaceInModal"
+            onclick="handleResetFaceButtonClick()"
+            class="min-h-[42px] px-3.5 py-2.5 rounded-xl bg-fuchsia-600/20 hover:bg-fuchsia-600/35 border border-fuchsia-500/40 text-fuchsia-300 text-xs font-extrabold inline-flex items-center gap-1.5 transition"
+            title="Hapus data wajah terdaftar untuk NIS/NIP ini"
           >
-            Batal
+            <i class="fa-solid fa-face-meh-blank"></i> Reset Wajah
           </button>
-          <button
-            type="submit"
-            id="btnSubmitResetAbsen"
-            class="min-h-[42px] px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-lg transition"
-          >
-            <i class="fa-solid fa-trash-can"></i> Hapus &amp; Reset
-          </button>
+
+          <div class="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              onclick="closeResetAbsenModal()"
+              class="min-h-[42px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              id="btnSubmitResetAbsen"
+              class="min-h-[42px] px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-lg transition"
+            >
+              <i class="fa-solid fa-trash-can"></i> Hapus &amp; Reset
+            </button>
+          </div>
         </div>
+        <!-- SAMPAI SINI -->
       </form>
     </div>
   </div>
@@ -1349,6 +1363,55 @@
       if (faceDescriptorsCache && faceDescriptorsCache[cleanId]) {
         delete faceDescriptorsCache[cleanId];
         persistFaceDescriptorsCache();
+      }
+    }
+
+    async function handleResetFaceButtonClick() {
+      if (!isAdminSession() || !isDevScanTestEnabled()) {
+        denyNonAdminAccess("Reset Wajah (aktifkan Mode Dev: ON terlebih dahulu)");
+        return;
+      }
+
+      const idUser = String(document.getElementById("resetIdUserInput")?.value || "").trim().toUpperCase();
+      const btn = document.getElementById("btnResetFaceInModal");
+
+      if (!idUser) {
+        showResetFeedback("Masukkan NIS / NIP / ID User terlebih dahulu.", false);
+        return;
+      }
+
+      if (!navigator.onLine) {
+        showResetFeedback("Tidak ada koneksi internet. Hubungkan internet untuk mereset wajah di Supabase.", false);
+        return;
+      }
+
+      const cachedProf = getCachedUserProfile(idUser);
+      const displayUser = formatUserDisplay(idUser, cachedProf);
+
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Mereset...';
+      }
+
+      try {
+        await resetUserFace(idUser);
+        playBeep(true);
+        showResetFeedback(`Data wajah ${displayUser} berhasil dihapus. Silakan daftar ulang lewat modal Scan Wajah.`, true);
+        showResult(
+          "success",
+          "RESET WAJAH SELESAI",
+          displayUser,
+          `Data wajah (${idUser}) sudah dihapus dari Supabase & cache lokal.`,
+          idUser
+        );
+      } catch (err) {
+        playBeep(false);
+        showResetFeedback(err.message || "Gagal mereset data wajah.", false);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-face-meh-blank"></i> Reset Wajah';
+        }
       }
     }
 
