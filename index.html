@@ -1335,6 +1335,23 @@
       }
     }
 
+    async function resetUserFace(idUser) {
+      const cleanId = String(idUser || "").trim().toUpperCase();
+      if (!cleanId) return;
+
+      // 1. Hapus di Supabase via RPC
+      const { error } = await sb.rpc("reset_face_descriptor", {
+        p_id_user: cleanId
+      });
+      if (error) throw new Error(error.message);
+
+      // 2. Hapus juga dari cache lokal browser
+      if (faceDescriptorsCache && faceDescriptorsCache[cleanId]) {
+        delete faceDescriptorsCache[cleanId];
+        persistFaceDescriptorsCache();
+      }
+    }
+
     /* ================= AKHIR FITUR LUPA KARTU (SCAN WAJAH) ================= */
 
     function updatePinDotsUI(isError = false) {
