@@ -392,6 +392,9 @@
                   <button type="button" id="filterSlotCam" onclick="setHistorySlotFilter('CAM')" class="px-2.5 py-1 rounded-lg text-purple-300 hover:bg-purple-500/15 shrink-0 transition">
                     Kamera HD
                   </button>
+                  <button type="button" id="filterSlotFace" onclick="setHistorySlotFilter('FACE')" class="px-2.5 py-1 rounded-lg text-fuchsia-300 hover:bg-fuchsia-500/15 shrink-0 transition">
+                    Lupa Kartu
+                  </button>
                 </div>
                 <span id="historySlotSummary" class="text-[10px] font-mono text-slate-400 truncate shrink-0">S1: 0 • S2: 0 • Kam: 0</span>
               </div>
@@ -1106,7 +1109,7 @@
               showFaceFeedback(`Cocok: ${formatUserDisplay(bestMatchId, prof)}. Mencatat presensi...`, "success");
               setTimeout(() => {
                 closeFaceScanModal();
-                submitScanEntry(bestMatchId, "Lupa Kartu (Scan Wajah)", "CAM");
+                submitScanEntry(bestMatchId, "Lupa Kartu (Scan Wajah)", "FACE");
               }, 450);
               return;
             } else {
@@ -1469,7 +1472,7 @@
 
         setTimeout(() => {
           closeFaceScanModal();
-          submitScanEntry(selectedId, "Lupa Kartu (Scan Wajah)", "CAM");
+          submitScanEntry(selectedId, "Lupa Kartu (Scan Wajah)", "FACE");
         }, 600);
       } catch (err) {
         playBeep(false);
@@ -2445,6 +2448,7 @@
     function normalizeScannerSourceType(slotVal) {
       const s = String(slotVal || "").trim().toUpperCase();
       if (s === "MANUAL" || s === "INPUT MANUAL") return "MANUAL";
+      if (s === "FACE" || s === "WAJAH" || s === "LUPA KARTU") return "FACE";
       if (s === "CAM" || s === "CAMERA" || s === "KAMERA HD" || s === "KAMERA") return "CAM";
       if (s === "HID_TAB" || s === "TAB" || s === "SCANNER 2" || s === "S2") return "HID_TAB";
       return "HID_CR";
@@ -2460,6 +2464,16 @@
           overlayTag: "INPUT MANUAL • TENGAH",
           defaultLabel: "Input Manual",
           suffixText: "Manual"
+        };
+      }
+      if (norm === "FACE") {
+        return {
+          code: "FACE",
+          cardSlot: "CENTER",
+          shortBadge: "LUPA KARTU",
+          overlayTag: "LUPA KARTU (SCAN WAJAH)",
+          defaultLabel: "Lupa Kartu (Scan Wajah)",
+          suffixText: "Wajah"
         };
       }
       if (norm === "CAM") {
@@ -2495,19 +2509,21 @@
     function detectSourceTypeFromMetode(metodeText) {
       const m = String(metodeText || "").toUpperCase();
       if (m.includes("INPUT MANUAL") || m.includes("MANUAL")) return "MANUAL";
-      if (m.includes("KAMERA") || m.includes("CAMERA") || m.includes("CAM") || m.includes("WAJAH")) return "CAM";
+      if (m.includes("LUPA KARTU") || m.includes("WAJAH")) return "FACE";
+      if (m.includes("KAMERA") || m.includes("CAMERA") || m.includes("CAM")) return "CAM";
       if (m.includes("SCANNER 2") || m.includes("TAB")) return "HID_TAB";
       return "HID_CR";
     }
 
     function setHistorySlotFilter(filterVal) {
-      const valid = ["ALL", "HID_CR", "HID_TAB", "CAM"];
+      const valid = ["ALL", "HID_CR", "HID_TAB", "CAM", "FACE"];
       historySlotFilter = valid.includes(filterVal) ? filterVal : "ALL";
 
       const btnAll = document.getElementById("filterSlotAll");
       const btn1 = document.getElementById("filterSlot1");
       const btn2 = document.getElementById("filterSlot2");
       const btnCam = document.getElementById("filterSlotCam");
+      const btnFace = document.getElementById("filterSlotFace");
 
       if (btnAll) {
         btnAll.className = historySlotFilter === "ALL"
@@ -2528,6 +2544,11 @@
         btnCam.className = historySlotFilter === "CAM"
           ? "px-2.5 py-1 rounded-lg bg-purple-600 text-white shrink-0 transition"
           : "px-2.5 py-1 rounded-lg text-purple-300 hover:bg-purple-500/15 shrink-0 transition";
+      }
+      if (btnFace) {
+        btnFace.className = historySlotFilter === "FACE"
+          ? "px-2.5 py-1 rounded-lg bg-fuchsia-600 text-white shrink-0 transition"
+          : "px-2.5 py-1 rounded-lg text-fuchsia-300 hover:bg-fuchsia-500/15 shrink-0 transition";
       }
 
       renderHistoryList();
@@ -5059,19 +5080,18 @@
       const summary = document.getElementById("historySlotSummary");
       if (!container) return;
 
-      let countS1 = 0;
-      let countS2 = 0;
-      let countCam = 0;
+      let countS1 = 0, countS2 = 0, countCam = 0, countFace = 0;
 
       sessionLogs.forEach(item => {
         const src = normalizeScannerSourceType(item.sourceType);
         if (src === "HID_CR") countS1++;
         else if (src === "HID_TAB") countS2++;
+        else if (src === "FACE") countFace++;
         else countCam++;
       });
-
+    
       if (summary) {
-        summary.textContent = `S1: ${countS1} • S2: ${countS2} • Kam: ${countCam}`;
+        summary.textContent = `S1: ${countS1} • S2: ${countS2} • Kam: ${countCam} • LK: ${countFace}`;
       }
 
       const filtered = sessionLogs.filter(item => {
@@ -5109,6 +5129,7 @@
         if (src === "HID_TAB") srcClass = "bg-cyan-500/15 text-cyan-300 border-cyan-500/30";
         else if (src === "CAM") srcClass = "bg-purple-500/15 text-purple-300 border-purple-500/30";
         else if (src === "MANUAL") srcClass = "bg-amber-500/15 text-amber-300 border-amber-500/30";
+        else if (src === "FACE") srcClass = "bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30";
 
         const showAdminResetBtn = isAdminSession() && isDevScanTestEnabled() && item.rawCode;
         const resetBtnHtml = showAdminResetBtn
