@@ -1356,10 +1356,10 @@
         persistFaceDescriptorsCache();
 
         if (navigator.onLine) {
-          const { error } = await sb
-            .from(FACE_BASE_TABLE) // Arahkan ke tabel asli, bukan view users_public
-            .update({ face_descriptor: descriptor })
-            .eq("id_user", selectedId);
+          const { error } = await sb.rpc("save_face_descriptor", {
+            p_id_user: selectedId,
+            p_descriptor: descriptor
+          });
         
           if (error) {
             throw new Error(`Gagal simpan ke Supabase: ${error.message}`);
