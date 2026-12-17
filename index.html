@@ -771,18 +771,32 @@
 
       <form id="formResetAbsen" onsubmit="handleResetAbsenSubmit(event)" class="space-y-3 text-xs">
         <div class="space-y-1">
-          <label for="resetIdUserInput" class="block font-bold text-slate-200">
-            NIS / NIP / ID User <span class="text-rose-400">*</span>
-          </label>
-          <input
-            type="text"
-            id="resetIdUserInput"
-            required
-            autocomplete="off"
-            placeholder="Contoh: 20140714"
-            class="min-h-[42px] w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm sm:text-xs font-mono focus:outline-none focus:ring-2 focus:ring-rose-500"
-          />
-          <p id="resetUserPreviewText" class="hidden text-[11px] font-semibold text-emerald-300 mt-1"></p>
+          <label class="block font-bold text-slate-200">Kategori</label>
+          <div class="grid grid-cols-2 gap-2 bg-slate-950 p-1 rounded-xl border border-slate-800">
+            <button type="button" id="btnResetCatSiswa" onclick="setResetCategory('SISWA')" class="min-h-[38px] py-2 rounded-lg font-extrabold text-xs bg-emerald-600 text-white transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-user-graduate"></i> Siswa
+            </button>
+            <button type="button" id="btnResetCatGuru" onclick="setResetCategory('GURU')" class="min-h-[38px] py-2 rounded-lg font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-chalkboard-user"></i> Guru / Tendik
+            </button>
+          </div>
+          <input type="hidden" id="resetCategoryValue" value="SISWA" />
+        </div>
+
+        <div id="resetClassGroup" class="space-y-1">
+          <label for="resetClassSelect" class="block font-bold text-slate-200">Kelas (7A – 9F)</label>
+          <select id="resetClassSelect" onchange="populateResetPersonDropdown()" class="min-h-[42px] w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm sm:text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-rose-500">
+          </select>
+        </div>
+
+        <div class="space-y-1">
+          <div class="flex items-center justify-between">
+            <label for="resetIdUserInput" id="resetPersonLabel" class="block font-bold text-slate-200">Nama Siswa</label>
+            <span id="resetPersonCountInfo" class="text-[10px] font-mono text-slate-400">0 orang</span>
+          </div>
+          <select id="resetIdUserInput" required class="min-h-[42px] w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm sm:text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-rose-500">
+            <option value="">-- Pilih Nama --</option>
+          </select>
         </div>
 
         <div class="space-y-1">
@@ -801,7 +815,6 @@
 
         <div id="resetAbsenFeedback" class="hidden rounded-xl p-2.5 text-xs font-semibold"></div>
 
-        <!-- BAGIAN YANG DIGANTI MULAI SINI -->
         <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
           <button
             type="button"
@@ -830,7 +843,6 @@
             </button>
           </div>
         </div>
-        <!-- SAMPAI SINI -->
       </form>
     </div>
   </div>
@@ -1637,6 +1649,76 @@
       }
     }
 
+    function setResetCategory(category) {
+      const isGuru = category === "GURU";
+      const catInput = document.getElementById("resetCategoryValue");
+      const classGroup = document.getElementById("resetClassGroup");
+      const btnSiswa = document.getElementById("btnResetCatSiswa");
+      const btnGuru = document.getElementById("btnResetCatGuru");
+      const personLabel = document.getElementById("resetPersonLabel");
+
+      if (catInput) catInput.value = isGuru ? "GURU" : "SISWA";
+      if (classGroup) classGroup.classList.toggle("hidden", isGuru);
+      if (personLabel) personLabel.textContent = isGuru ? "Nama Guru / Kepsek / Tendik" : "Nama Siswa";
+
+      if (btnSiswa && btnGuru) {
+        if (isGuru) {
+          btnGuru.className = "min-h-[38px] py-2 rounded-lg font-extrabold text-xs bg-cyan-600 text-white transition flex items-center justify-center gap-1.5";
+          btnSiswa.className = "min-h-[38px] py-2 rounded-lg font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5";
+        } else {
+          btnSiswa.className = "min-h-[38px] py-2 rounded-lg font-extrabold text-xs bg-emerald-600 text-white transition flex items-center justify-center gap-1.5";
+          btnGuru.className = "min-h-[38px] py-2 rounded-lg font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5";
+        }
+      }
+
+      populateResetPersonDropdown();
+    }
+
+    function populateResetPersonDropdown(selectedIdToMatch = "") {
+      const cat = document.getElementById("resetCategoryValue")?.value || "SISWA";
+      const selectedClass = document.getElementById("resetClassSelect")?.value || "7A";
+      const personSelect = document.getElementById("resetIdUserInput");
+      const countInfo = document.getElementById("resetPersonCountInfo");
+      if (!personSelect) return;
+
+      const entries = Object.entries(usersDirectoryMap || {});
+      const matched = [];
+
+      entries.forEach(([idKey, prof]) => {
+        if (!prof || !prof.nama) return;
+        const role = detectRoleFromFields(idKey, prof.role, prof.kelas_jabatan);
+        if (cat === "GURU") {
+          if (role === "GURU") matched.push({ id: idKey, nama: prof.nama });
+        } else if (role === "SISWA") {
+          if (normalizeClassCode(prof.kelas_jabatan) === selectedClass) {
+            matched.push({ id: idKey, nama: prof.nama });
+          }
+        }
+      });
+
+      matched.sort((a, b) => a.nama.localeCompare(b.nama, "id"));
+      if (countInfo) countInfo.textContent = `${matched.length} orang`;
+
+      if (matched.length === 0) {
+        personSelect.innerHTML = cat === "GURU"
+          ? `<option value="">-- Belum ada data Guru di cache --</option>`
+          : `<option value="">-- Belum ada data siswa Kelas ${selectedClass} --</option>`;
+        return;
+      }
+
+      const placeholder = cat === "GURU"
+        ? "-- Pilih Nama Guru / Tendik --"
+        : `-- Pilih Nama Siswa (${selectedClass}) --`;
+
+      personSelect.innerHTML = `<option value="">${placeholder}</option>` + matched.map(item =>
+        `<option value="${escapeHtmlAttr(item.id)}">${escapeHtmlAttr(item.nama)} (${escapeHtmlAttr(item.id)})</option>`
+      ).join("");
+
+      if (selectedIdToMatch) {
+        personSelect.value = selectedIdToMatch.toUpperCase();
+      }
+    }
+
     function openResetAbsenModal(prefillIdUser = "", prefillMode = "ALL") {
       if (!isAuthenticated) return;
       if (!isAdminSession() || !isDevScanTestEnabled()) {
@@ -1645,29 +1727,46 @@
       }
 
       const modal = document.getElementById("modalResetAbsen");
-      const input = document.getElementById("resetIdUserInput");
+      const classSelect = document.getElementById("resetClassSelect");
       const modeSelect = document.getElementById("resetModeSelect");
       const feedback = document.getElementById("resetAbsenFeedback");
-      if (!modal || !input) return;
+      if (!modal) return;
 
       if (feedback) {
         feedback.classList.add("hidden");
         feedback.textContent = "";
       }
 
-      input.value = String(prefillIdUser || "").trim().toUpperCase();
+      if (classSelect && classSelect.options.length === 0) {
+        classSelect.innerHTML = KELAS_LIST_7A_9F.map(cls => `<option value="${cls}">Kelas ${cls}</option>`).join("");
+      }
+
+      const normPrefill = String(prefillIdUser || "").trim().toUpperCase();
+      if (normPrefill) {
+        const prof = getCachedUserProfile(normPrefill);
+        const role = prof ? detectRoleFromFields(normPrefill, prof.role, prof.kelas_jabatan) : "SISWA";
+        if (role === "GURU") {
+          setResetCategory("GURU");
+          populateResetPersonDropdown(normPrefill);
+        } else {
+          const normCls = normalizeClassCode(prof?.kelas_jabatan || "");
+          if (normCls && classSelect) classSelect.value = normCls;
+          setResetCategory("SISWA");
+          populateResetPersonDropdown(normPrefill);
+        }
+      } else {
+        setResetCategory("SISWA");
+      }
+
       if (modeSelect) {
         const normMode = String(prefillMode || "ALL").toUpperCase();
         modeSelect.value = (normMode === "IN" || normMode === "OUT") ? normMode : "ALL";
       }
 
-      updateResetUserPreview();
-
       modal.classList.remove("hidden");
       modal.classList.add("flex");
-      setTimeout(() => input.focus(), 60);
     }
-
+    
     function closeResetAbsenModal() {
       const modal = document.getElementById("modalResetAbsen");
       if (!modal) return;
@@ -2812,6 +2911,9 @@
           }
           if (isModalOpen("faceScanModal")) {
             populateFaceEnrollPersonDropdown();
+          }
+          if (isModalOpen("modalResetAbsen")) {
+            populateResetPersonDropdown();
           }
           if (isModalOpen("modalResetAbsen")) {
             updateResetUserPreview();
