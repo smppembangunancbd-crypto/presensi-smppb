@@ -1054,7 +1054,6 @@
 
     let faceAutoScanTimer = null;
     let isFaceAutoScanning = false;
-    const FACE_BASE_TABLE = "users"; // GANTI dengan nama tabel asli di Supabase Anda (yang terlihat di Table Editor)
     
     function stopFaceAutoScanLoop() {
       if (faceAutoScanTimer) {
@@ -1291,54 +1290,7 @@
       }
       return Array.from(detection.descriptor);
     }
-
-    async function handleScanFaceAuto() {
-      const btn = document.getElementById("btnScanFaceNow");
-      if (btn) btn.disabled = true;
-      hideFaceFeedback();
-      setFaceStatus("Memindai wajah...", "amber");
-
-      try {
-        const descriptor = await captureSingleFaceDescriptor();
-        lastCapturedDescriptor = descriptor;
-
-        let bestMatchId = "";
-        let bestDist = Infinity;
-
-        Object.entries(faceDescriptorsCache || {}).forEach(([idKey, savedArr]) => {
-          if (!Array.isArray(savedArr) || savedArr.length !== 128) return;
-          const dist = euclideanDistance(descriptor, savedArr);
-          if (dist < bestDist) {
-            bestDist = dist;
-            bestMatchId = idKey;
-          }
-        });
-
-        if (bestMatchId && bestDist <= FACE_MATCH_THRESHOLD) {
-          playBeep(true);
-          const prof = getCachedUserProfile(bestMatchId);
-          setFaceStatus("Wajah Dikenali!", "emerald");
-          showFaceFeedback(`Cocok: ${formatUserDisplay(bestMatchId, prof)}. Mencatat presensi...`, "success");
-
-          setTimeout(() => {
-            closeFaceScanModal();
-            submitScanEntry(bestMatchId, "Lupa Kartu (Scan Wajah)", "FACE");
-          }, 500);
-        } else {
-          playBeep(false);
-          setFaceStatus("Wajah Belum Terdaftar", "amber");
-          showFaceFeedback("Wajah belum terdaftar di sistem. Silakan pilih Kelas & Nama di bawah untuk mendaftarkan wajah (1x saja).", "warn");
-          toggleFaceEnrollForm(true);
-        }
-      } catch (err) {
-        playBeep(false);
-        setFaceStatus("Gagal Memindai", "rose");
-        showFaceFeedback(err.message || "Gagal memindai wajah.", "error");
-      } finally {
-        if (btn) btn.disabled = false;
-      }
-    }
-
+    
     async function handleEnrollFaceAndAttend() {
       const selectedId = String(document.getElementById("faceEnrollPersonSelect")?.value || "").trim().toUpperCase();
       if (!selectedId) {
