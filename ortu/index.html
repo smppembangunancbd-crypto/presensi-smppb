@@ -179,7 +179,7 @@
         .order("created_at", { ascending: true });
 
       if (logErr) {
-        resKeterangan.textContent = "Error v_live_feed: " + logErr.message;
+        resKeterangan.textContent = "Error: " + logErr.message;
         resKeterangan.className = "text-xs text-center font-medium text-red-600 pt-0.5";
       } else if (!logs || logs.length === 0) {
         resJamDatang.textContent = "--:--";
