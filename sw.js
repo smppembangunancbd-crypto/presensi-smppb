@@ -67,6 +67,7 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
 
   const url = new URL(req.url);
+  if (url.pathname.includes("/ortu/")) return;
 
   // Jangan mengintersep request API Supabase atau Google Apps Script
   if (
