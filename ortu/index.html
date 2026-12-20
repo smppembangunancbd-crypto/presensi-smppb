@@ -115,7 +115,7 @@
             </p>
           </div>
 
-          <!-- Kotak Pesan Lengkap (Otomatis dari v_live_feed) -->
+          <!-- Kotak Pesan Lengkap (Otomatis dari v_live_feed + jadwal_harian) -->
           <div id="resPesanBox" class="hidden rounded-xl bg-blue-50/80 border border-blue-100 p-3.5 text-xs text-slate-700 leading-relaxed flex items-start gap-2.5">
             <svg class="w-4 h-4 shrink-0 mt-0.5 opacity-80" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20 10 10 0 000-20z" />
@@ -262,7 +262,7 @@
 
       const { data: logs, error: logErr } = await sb
         .from("v_live_feed")
-        .select("mode, created_at")
+        .select("mode, created_at, status_kehadiran")
         .eq("id_user", data.id_user)
         .gte("created_at", startWib)
         .lte("created_at", endWib)
@@ -291,17 +291,38 @@
         let pesanClass = "rounded-xl bg-blue-50/80 border border-blue-100 p-3.5 text-xs text-slate-700 leading-relaxed flex items-start gap-2.5";
 
         if (logOut) {
-          statusText = "Status: Sudah Pulang";
-          statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70";
-          pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) tercatat PULANG dari SMP Pembangunan pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logOut.created_at)}. Semoga selamat sampai di rumah.`;
-          pesanClass = "rounded-xl bg-emerald-50/90 border border-emerald-200/80 p-3.5 text-xs text-emerald-900 leading-relaxed flex items-start gap-2.5";
-        } else if (logIn) {
-          const jamIn = formatIsoToWibHHMM(logIn.created_at).replace(" WIB", "");
-          const [hh, mm] = jamIn.split(":").map(Number);
-          const totalMenitIn = hh * 60 + mm;
-          const batasMenit = 7 * 60 + 0; // 07:00 WIB (ubah ke 7 * 60 + 15 jika toleransi 15 menit)
+          const stOut = (logOut.status_kehadiran || "").toString().toUpperCase();
+          if (stOut.includes("PULANG_AWAL") || stOut.includes("AWAL")) {
+            statusText = "Status: Pulang Lebih Awal";
+            statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200/70";
 
-          if (!isNaN(totalMenitIn) && totalMenitIn > batasMenit) {
+            // Ambil alasan pulang awal dari tabel jadwal_harian hari ini
+            let alasanText = "";
+            const { data: jadwalRow } = await sb
+              .from("jadwal_harian")
+              .select("alasan_pulang_awal")
+              .eq("tanggal", today)
+              .eq("target_key", "SISWA")
+              .maybeSingle();
+
+            if (jadwalRow && jadwalRow.alasan_pulang_awal) {
+              alasanText = jadwalRow.alasan_pulang_awal.trim();
+            }
+
+            pesanText = alasanText
+              ? `${data.nama} (${data.kelas_jabatan || "-"}) tercatat PULANG LEBIH AWAL dari SMP Pembangunan pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logOut.created_at)} karena ${alasanText}.`
+              : `${data.nama} (${data.kelas_jabatan || "-"}) tercatat PULANG LEBIH AWAL dari SMP Pembangunan pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logOut.created_at)}.`;
+
+            pesanClass = "rounded-xl bg-orange-50/90 border border-orange-200/80 p-3.5 text-xs text-orange-900 leading-relaxed flex items-start gap-2.5";
+          } else {
+            statusText = "Status: Sudah Pulang";
+            statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70";
+            pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) tercatat PULANG dari SMP Pembangunan pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logOut.created_at)}. Semoga selamat sampai di rumah.`;
+            pesanClass = "rounded-xl bg-emerald-50/90 border border-emerald-200/80 p-3.5 text-xs text-emerald-900 leading-relaxed flex items-start gap-2.5";
+          }
+        } else if (logIn) {
+          const st = (logIn.status_kehadiran || "").toString().toUpperCase();
+          if (st.includes("TERLAMBAT") || st.includes("LATE")) {
             statusText = "Status: Hadir (Terlambat)";
             statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70";
             pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) hadir TERLAMBAT pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logIn.created_at)}. Mohon perhatian untuk hadir lebih awal.`;
