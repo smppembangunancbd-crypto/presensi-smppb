@@ -231,11 +231,18 @@
 
     window.addEventListener("DOMContentLoaded", () => {
       const urlParams = new URLSearchParams(window.location.search);
-      const idFromUrl = urlParams.get("id");
-      const savedId = idFromUrl || localStorage.getItem(STORAGE_KEY);
-      if (savedId) loadSiswa(savedId);
-    });
+      const idFromUrl = (urlParams.get("id") || "").trim();
+      const savedId = (localStorage.getItem(STORAGE_KEY) || "").trim();
+      const targetId = idFromUrl || savedId;
 
+      if (targetId) {
+        loadSiswa(targetId);
+      } else {
+        // Jika benar-benar kosong, tampilkan pesan diagnostik kecil
+        inputBox.classList.remove("hidden");
+        resultBox.classList.add("hidden");
+      }
+    });
     document.getElementById("btnCek").addEventListener("click", () => {
       const id = idUserInput.value.trim();
       if (id) loadSiswa(id);
