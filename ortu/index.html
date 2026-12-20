@@ -134,14 +134,16 @@
       const { data, error } = await sb
         .from("users_public")
         .select("id_user, nama, kelas_jabatan")
-        .eq("id_user", id)
+        .ilike("id_user", id)
         .maybeSingle();
 
       if (error || !data) {
         localStorage.removeItem(STORAGE_KEY);
         inputBox.classList.remove("hidden");
         resultBox.classList.add("hidden");
-        inputError.textContent = "ID / NIS tidak ditemukan.";
+        inputError.textContent = error
+          ? `Error Supabase: ${error.message}`
+          : `ID "${id}" tidak ditemukan di users_public.`;
         inputError.classList.remove("hidden");
         return;
       }
