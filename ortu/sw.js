@@ -40,15 +40,5 @@ self.addEventListener("notificationclick", (event) => {
     (event.notification.data && event.notification.data.url) ||
     "https://presensi-smppb.vercel.app/ortu/";
 
-  event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (list) => {
-      for (const client of list) {
-        if (client.url.includes("/ortu/") && "focus" in client) {
-          await client.navigate(targetUrl);
-          return client.focus();
-        }
-      }
-      return clients.openWindow(targetUrl);
-    })
-  );
+  event.waitUntil(clients.openWindow(targetUrl));
 });
