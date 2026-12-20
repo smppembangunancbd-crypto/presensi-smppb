@@ -262,7 +262,7 @@
 
       const { data: logs, error: logErr } = await sb
         .from("v_live_feed")
-        .select("mode, created_at, status")
+        .select("mode, created_at")
         .eq("id_user", data.id_user)
         .gte("created_at", startWib)
         .lte("created_at", endWib)
@@ -296,8 +296,12 @@
           pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) tercatat PULANG dari SMP Pembangunan pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logOut.created_at)}. Semoga selamat sampai di rumah.`;
           pesanClass = "rounded-xl bg-emerald-50/90 border border-emerald-200/80 p-3.5 text-xs text-emerald-900 leading-relaxed flex items-start gap-2.5";
         } else if (logIn) {
-          const st = (logIn.status || "").toString().toUpperCase();
-          if (st.includes("TERLAMBAT") || st.includes("LATE")) {
+          const jamIn = formatIsoToWibHHMM(logIn.created_at).replace(" WIB", "");
+          const [hh, mm] = jamIn.split(":").map(Number);
+          const totalMenitIn = hh * 60 + mm;
+          const batasMenit = 7 * 60 + 0; // 07:00 WIB (ubah ke 7 * 60 + 15 jika toleransi 15 menit)
+
+          if (!isNaN(totalMenitIn) && totalMenitIn > batasMenit) {
             statusText = "Status: Hadir (Terlambat)";
             statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70";
             pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) hadir TERLAMBAT pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logIn.created_at)}. Mohon perhatian untuk hadir lebih awal.`;
