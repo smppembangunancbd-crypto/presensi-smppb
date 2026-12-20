@@ -172,14 +172,14 @@
 
       const { data: logs, error: logErr } = await sb
         .from("v_live_feed")
-        .select("mode, created_at, status")
+        .select("mode, created_at")
         .eq("id_user", data.id_user)
         .gte("created_at", startWib)
         .lte("created_at", endWib)
         .order("created_at", { ascending: true });
 
       if (logErr) {
-        resKeterangan.textContent = "Gagal memuat status kehadiran.";
+        resKeterangan.textContent = "Error v_live_feed: " + logErr.message;
         resKeterangan.className = "text-xs text-center font-medium text-red-600 pt-0.5";
       } else if (!logs || logs.length === 0) {
         resJamDatang.textContent = "--:--";
