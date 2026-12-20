@@ -37,13 +37,14 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const targetUrl =
-    (event.notification.data && event.notification.data.url) || "/ortu/";
+    (event.notification.data && event.notification.data.url) ||
+    "https://presensi-smppb.vercel.app/ortu/";
 
   event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (list) => {
       for (const client of list) {
         if (client.url.includes("/ortu/") && "focus" in client) {
-          client.navigate(targetUrl);
+          await client.navigate(targetUrl);
           return client.focus();
         }
       }
