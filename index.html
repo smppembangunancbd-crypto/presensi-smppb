@@ -1084,52 +1084,87 @@
 
     let faceAutoScanTimer = null;
     let isFaceAutoScanning = false;
-    
+    let faceDescriptorsFloatCache = [];
+    let unknownFaceStreak = 0;
+
+    function rebuildFaceFloatCache() {
+      faceDescriptorsFloatCache = [];
+      Object.entries(faceDescriptorsCache || {}).forEach(([idKey, arr]) => {
+        if (Array.isArray(arr) && arr.length === 128) {
+          faceDescriptorsFloatCache.push({
+            id: idKey,
+            vec: new Float32Array(arr)
+          });
+        }
+      });
+    }
+
     function stopFaceAutoScanLoop() {
       if (faceAutoScanTimer) {
         clearTimeout(faceAutoScanTimer);
         faceAutoScanTimer = null;
       }
       isFaceAutoScanning = false;
+      unknownFaceStreak = 0;
     }
-    
+
     function startFaceAutoScanLoop() {
       stopFaceAutoScanLoop();
       const modal = document.getElementById("faceScanModal");
       const enrollPanel = document.getElementById("faceEnrollPanel");
       if (!modal || modal.classList.contains("hidden")) return;
       if (enrollPanel && !enrollPanel.classList.contains("hidden")) return;
-    
-      faceAutoScanTimer = setTimeout(async () => {
-        if (isFaceAutoScanning) return;
+
+      rebuildFaceFloatCache();
+      const detectorOpts = new faceapi.TinyFaceDetectorOptions({
+        inputSize: 224,
+        scoreThreshold: 0.45
+      });
+
+      const runTick = async () => {
+        if (!modal || modal.classList.contains("hidden")) return;
+        if (enrollPanel && !enrollPanel.classList.contains("hidden")) return;
+
         const video = document.getElementById("faceVideoPreview");
         if (!video || video.readyState < 2 || !faceModelsLoaded) {
-          startFaceAutoScanLoop();
+          faceAutoScanTimer = setTimeout(runTick, 180);
           return;
         }
-    
+
+        if (isFaceAutoScanning) {
+          faceAutoScanTimer = setTimeout(runTick, 120);
+          return;
+        }
+
         isFaceAutoScanning = true;
         try {
           const detection = await faceapi
-            .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.55 }))
+            .detectSingleFace(video, detectorOpts)
             .withFaceLandmarks()
             .withFaceDescriptor();
-    
+
           if (detection && detection.descriptor) {
-            const descriptor = Array.from(detection.descriptor);
-            lastCapturedDescriptor = descriptor;
-    
+            const descVec = detection.descriptor;
+            lastCapturedDescriptor = Array.from(descVec);
+
             let bestMatchId = "";
             let bestDist = Infinity;
-            Object.entries(faceDescriptorsCache || {}).forEach(([idKey, savedArr]) => {
-              if (!Array.isArray(savedArr) || savedArr.length !== 128) return;
-              const dist = euclideanDistance(descriptor, savedArr);
+
+            for (let i = 0; i < faceDescriptorsFloatCache.length; i++) {
+              const item = faceDescriptorsFloatCache[i];
+              let sum = 0;
+              const saved = item.vec;
+              for (let j = 0; j < 128; j++) {
+                const diff = descVec[j] - saved[j];
+                sum += diff * diff;
+              }
+              const dist = Math.sqrt(sum);
               if (dist < bestDist) {
                 bestDist = dist;
-                bestMatchId = idKey;
+                bestMatchId = item.id;
               }
-            });
-    
+            }
+
             if (bestMatchId && bestDist <= FACE_MATCH_THRESHOLD) {
               stopFaceAutoScanLoop();
               playBeep(true);
@@ -1139,50 +1174,68 @@
               setTimeout(() => {
                 closeFaceScanModal();
                 submitScanEntry(bestMatchId, "Lupa Kartu (Scan Wajah)", "FACE");
-              }, 450);
+              }, 220);
               return;
             } else {
-              stopFaceAutoScanLoop();
-              playBeep(false);
-              setFaceStatus("Wajah Belum Terdaftar", "amber");
-              showFaceFeedback("Wajah terdeteksi tetapi belum terdaftar. Pilih Kelas & Nama di bawah untuk mendaftarkan (1x saja).", "warn");
-              toggleFaceEnrollForm(true);
-              return;
+              // Tunggu 2x berturut-turut agar tidak salah buka form pendaftaran saat wajah baru masuk bingkai
+              unknownFaceStreak += 1;
+              if (unknownFaceStreak >= 2) {
+                stopFaceAutoScanLoop();
+                playBeep(false);
+                setFaceStatus("Wajah Belum Terdaftar", "amber");
+                showFaceFeedback("Wajah terdeteksi tetapi belum terdaftar. Pilih Kelas & Nama di bawah untuk mendaftarkan (1x saja).", "warn");
+                toggleFaceEnrollForm(true);
+                return;
+              }
             }
+          } else {
+            unknownFaceStreak = 0;
           }
         } catch (e) {}
         finally {
           isFaceAutoScanning = false;
         }
-        startFaceAutoScanLoop();
-      }, 650);
+
+        faceAutoScanTimer = setTimeout(runTick, 220);
+      };
+
+      faceAutoScanTimer = setTimeout(runTick, 150);
     }
-            
+
     async function openFaceScanModal() {
       if (!isAuthenticated) return;
       unlockScannerAudio();
       stopCamera();
       hideFaceFeedback();
       lastCapturedDescriptor = null;
-    
+
       const modal = document.getElementById("faceScanModal");
       if (modal) {
         modal.classList.remove("hidden");
         modal.classList.add("flex");
       }
-    
+
       const classSelect = document.getElementById("faceEnrollClassSelect");
       if (classSelect && classSelect.options.length === 0) {
         classSelect.innerHTML = KELAS_LIST_7A_9F.map(cls => `<option value="${cls}">Kelas ${cls}</option>`).join("");
       }
       setFaceEnrollCategory("SISWA");
       toggleFaceEnrollForm(false);
-    
+
       loadFaceDescriptorsCache();
-      await startFaceCamera();
+      rebuildFaceFloatCache();
+
+      // Sinkronisasi wajah di latar belakang agar pembukaan kamera tidak tertunda
+      syncFaceDescriptorsFromSupabase().then(() => {
+        rebuildFaceFloatCache();
+      }).catch(() => {});
+
       try {
-        await ensureFaceModelsLoaded();
-        await syncFaceDescriptorsFromSupabase();
+        // Jalankan pembukaan kamera HD & load model AI secara paralel
+        await Promise.all([
+          startFaceCamera(),
+          ensureFaceModelsLoaded()
+        ]);
         setFaceStatus("Mendeteksi wajah otomatis...", "emerald");
         startFaceAutoScanLoop();
       } catch (err) {
@@ -1220,11 +1273,49 @@
       stopFaceCamera();
       const video = document.getElementById("faceVideoPreview");
       if (!video) return;
+
+      const hdConstraints = {
+        video: {
+          facingMode: "user",
+          width: { ideal: 1280, min: 640 },
+          height: { ideal: 720, min: 480 },
+          frameRate: { ideal: 30, min: 20 }
+        },
+        audio: false
+      };
+
+      const fallbackConstraints = {
+        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false
+      };
+
       try {
-        faceVideoStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
-          audio: false
-        });
+        try {
+          faceVideoStream = await navigator.mediaDevices.getUserMedia(hdConstraints);
+        } catch (hdErr) {
+          faceVideoStream = await navigator.mediaDevices.getUserMedia(fallbackConstraints);
+        }
+
+        const track = faceVideoStream.getVideoTracks()[0];
+        if (track && typeof track.getCapabilities === "function") {
+          try {
+            const caps = track.getCapabilities();
+            const advanced = [];
+            if (caps.focusMode && caps.focusMode.includes("continuous")) {
+              advanced.push({ focusMode: "continuous" });
+            }
+            if (caps.exposureMode && caps.exposureMode.includes("continuous")) {
+              advanced.push({ exposureMode: "continuous" });
+            }
+            if (caps.whiteBalanceMode && caps.whiteBalanceMode.includes("continuous")) {
+              advanced.push({ whiteBalanceMode: "continuous" });
+            }
+            if (advanced.length > 0) {
+              await track.applyConstraints({ advanced });
+            }
+          } catch (e) {}
+        }
+
         video.srcObject = faceVideoStream;
         await video.play();
       } catch (err) {
@@ -1311,7 +1402,7 @@
         throw new Error("Kamera belum siap. Tunggu sebentar lalu coba lagi.");
       }
       const detection = await faceapi
-        .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+        .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 }))
         .withFaceLandmarks()
         .withFaceDescriptor();
 
@@ -3515,6 +3606,10 @@
         subscribeScanLogsRealtime();
       }
       startLiveFeedPolling();
+
+      setTimeout(() => {
+        if (navigator.onLine) ensureFaceModelsLoaded().catch(() => {});
+      }, 2500);
     }
 
     function getGasUrl() {
