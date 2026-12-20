@@ -76,7 +76,7 @@
     // Sudah disesuaikan dengan proyek Supabase Anda
     const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
-    const VAPID_PUBLIC_KEY = "GANTI_DENGAN_VAPID_PUBLIC_KEY_ANDA";
+    const VAPID_PUBLIC_KEY = "BPavmh0nY-Fk_6aI41Q3UmKVtot1j1Yem7l8DSxFoZN-6rYLefDUaCHMQWPbd1oeDmcw0bVr-w419W2pWkQLCsY";
     const STORAGE_KEY = "smppb_id_user";
 
     const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
