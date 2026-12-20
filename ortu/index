@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Cek Presensi - SMP Pembangunan</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-50 min-h-screen flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-md rounded-2xl shadow-sm border border-slate-200 p-6 space-y-5">
+    <div class="text-center">
+      <h1 class="text-xl font-bold text-slate-800">Presensi SMP Pembangunan</h1>
+      <p class="text-sm text-slate-500 mt-1">Cek kehadiran & aktifkan notifikasi tanpa instal aplikasi</p>
+    </div>
+
+    <!-- Form Input (Hanya muncul sekali) -->
+    <div id="inputBox" class="space-y-3">
+      <label class="block text-sm font-medium text-slate-700">Masukkan ID / NIS Siswa</label>
+      <div class="flex gap-2">
+        <input id="idUserInput" type="text" placeholder="Contoh: 2425001"
+          class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <button id="btnCek"
+          class="bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm px-4 py-2.5 rounded-xl">
+          Simpan
+        </button>
+      </div>
+      <p id="inputError" class="text-xs text-red-600 hidden"></p>
+    </div>
+
+    <!-- Hasil Pencarian (Otomatis muncul di kunjungan berikutnya) -->
+    <div id="resultBox" class="hidden rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-4">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <p id="resNama" class="font-bold text-slate-800 text-base">-</p>
+          <p id="resKelas" class="text-xs text-slate-500">-</p>
+        </div>
+        <button id="btnGanti" class="text-xs text-blue-600 hover:underline font-medium shrink-0">
+          Ganti Siswa
+        </button>
+      </div>
+
+      <!-- Status Presensi Hari Ini -->
+      <div class="bg-white rounded-xl p-3.5 border border-slate-200 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-500">Kehadiran Hari Ini</span>
+          <span id="resTanggal" class="text-xs text-slate-400">-</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 text-center">
+          <div class="rounded-lg bg-slate-50 border border-slate-100 p-2.5">
+            <p class="text-[11px] text-slate-500">Jam Datang</p>
+            <p id="resJamDatang" class="text-base font-bold text-slate-800 mt-0.5">--:--</p>
+          </div>
+          <div class="rounded-lg bg-slate-50 border border-slate-100 p-2.5">
+            <p class="text-[11px] text-slate-500">Jam Pulang</p>
+            <p id="resJamPulang" class="text-base font-bold text-slate-800 mt-0.5">--:--</p>
+          </div>
+        </div>
+
+        <p id="resKeterangan" class="text-xs text-center font-medium text-slate-500 pt-0.5">
+          Memuat status...
+        </p>
+      </div>
+
+      <button id="btnPush"
+        class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm py-2.5 rounded-xl">
+        Aktifkan Notifikasi di HP Ini
+      </button>
+      <p id="pushMsg" class="text-xs text-center text-slate-500"></p>
+    </div>
+  </div>
+
+  <script>
+    // Sudah disesuaikan dengan proyek Supabase Anda
+    const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
+    const VAPID_PUBLIC_KEY = "GANTI_DENGAN_VAPID_PUBLIC_KEY_ANDA";
+    const STORAGE_KEY = "smppb_id_user";
+
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    let currentUserId = null;
+
+    const inputBox = document.getElementById("inputBox");
+    const resultBox = document.getElementById("resultBox");
+    const inputError = document.getElementById("inputError");
+    const idUserInput = document.getElementById("idUserInput");
+    const pushMsg = document.getElementById("pushMsg");
+
+    function getTodayWIB() {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Jakarta",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).format(new Date());
+    }
+
+    function getTodayLabelWIB() {
+      return new Intl.DateTimeFormat("id-ID", {
+        timeZone: "Asia/Jakarta",
+        day: "numeric",
+        month: "short",
+        year: "numeric"
+      }).format(new Date());
+    }
+
+    function formatIsoToWibHHMM(isoStr) {
+      if (!isoStr) return "--:--";
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return "--:--";
+      return new Intl.DateTimeFormat("id-ID", {
+        timeZone: "Asia/Jakarta",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+      }).format(d).replace(/\./g, ":") + " WIB";
+    }
+
+    function urlBase64ToUint8Array(base64String) {
+      const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/\-/g, "+").replace(/_/g, "/");
+      const rawData = window.atob(base64);
+      const outputArray = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+      return outputArray;
+    }
+
+    async function loadSiswa(rawId) {
+      const id = String(rawId || "").trim().toUpperCase();
+      inputError.classList.add("hidden");
+
+      const { data, error } = await sb
+        .from("users_public")
+        .select("id_user, nama, kelas_jabatan")
+        .eq("id_user", id)
+        .maybeSingle();
+
+      if (error || !data) {
+        localStorage.removeItem(STORAGE_KEY);
+        inputBox.classList.remove("hidden");
+        resultBox.classList.add("hidden");
+        inputError.textContent = "ID / NIS tidak ditemukan.";
+        inputError.classList.remove("hidden");
+        return;
+      }
+
+      localStorage.setItem(STORAGE_KEY, data.id_user);
+      currentUserId = data.id_user;
+
+      document.getElementById("resNama").textContent = data.nama;
+      document.getElementById("resKelas").textContent = (data.kelas_jabatan || "-") + " • ID: " + data.id_user;
+      document.getElementById("resTanggal").textContent = getTodayLabelWIB();
+
+      inputBox.classList.add("hidden");
+      resultBox.classList.remove("hidden");
+      pushMsg.textContent = "";
+
+      // Ambil log hari ini dari v_live_feed (sama dengan scanner Anda)
+      const resJamDatang = document.getElementById("resJamDatang");
+      const resJamPulang = document.getElementById("resJamPulang");
+      const resKeterangan = document.getElementById("resKeterangan");
+
+      const today = getTodayWIB();
+      const startWib = `${today}T00:00:00+07:00`;
+      const endWib = `${today}T23:59:59.999+07:00`;
+
+      const { data: logs, error: logErr } = await sb
+        .from("v_live_feed")
+        .select("mode, created_at, alasan")
+        .eq("id_user", data.id_user)
+        .gte("created_at", startWib)
+        .lte("created_at", endWib)
+        .order("created_at", { ascending: true });
+
+      if (logErr) {
+        resKeterangan.textContent = "Gagal memuat status kehadiran.";
+      } else if (!logs || logs.length === 0) {
+        resJamDatang.textContent = "--:--";
+        resJamPulang.textContent = "--:--";
+        resKeterangan.textContent = "Belum melakukan presensi hari ini.";
+        resKeterangan.className = "text-xs text-center font-medium text-amber-600 pt-0.5";
+      } else {
+        const logIn = logs.find(l => String(l.mode).toUpperCase() === "IN");
+        const logOut = [...logs].reverse().find(l => String(l.mode).toUpperCase() === "OUT");
+
+        resJamDatang.textContent = logIn ? formatIsoToWibHHMM(logIn.created_at) : "--:--";
+        resJamPulang.textContent = logOut ? formatIsoToWibHHMM(logOut.created_at) : "--:--";
+
+        resKeterangan.textContent = logOut
+          ? "Status: Sudah Pulang"
+          : "Status: Sudah Hadir di Sekolah";
+        resKeterangan.className = "text-xs text-center font-medium text-emerald-700 pt-0.5";
+      }
+
+      // Cek apakah notifikasi sudah aktif di HP ini
+      if ("serviceWorker" in navigator && Notification.permission === "granted") {
+        const reg = await navigator.serviceWorker.getRegistration("./sw.js");
+        if (reg) {
+          const sub = await reg.pushManager.getSubscription();
+          if (sub) {
+            document.getElementById("btnPush").textContent = "Notifikasi Sudah Aktif di HP Ini";
+          }
+        }
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const urlParams = new URLSearchParams(window.location.search);
+      const idFromUrl = urlParams.get("id");
+      const savedId = idFromUrl || localStorage.getItem(STORAGE_KEY);
+      if (savedId) loadSiswa(savedId);
+    });
+
+    document.getElementById("btnCek").addEventListener("click", () => {
+      const id = idUserInput.value.trim();
+      if (id) loadSiswa(id);
+    });
+
+    document.getElementById("btnGanti").addEventListener("click", () => {
+      localStorage.removeItem(STORAGE_KEY);
+      currentUserId = null;
+      idUserInput.value = "";
+      resultBox.classList.add("hidden");
+      inputBox.classList.remove("hidden");
+    });
+
+    document.getElementById("btnPush").addEventListener("click", async () => {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+        pushMsg.textContent = "Browser ini tidak mendukung notifikasi. Gunakan Google Chrome.";
+        return;
+      }
+
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") {
+          pushMsg.textContent = "Izin notifikasi ditolak di pengaturan browser.";
+          return;
+        }
+
+        const reg = await navigator.serviceWorker.register("./sw.js");
+        await navigator.serviceWorker.ready;
+
+        const sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+        });
+
+        const subJson = sub.toJSON();
+        const { error } = await sb.from("push_subscriptions").upsert({
+          id_user: currentUserId,
+          endpoint: subJson.endpoint,
+          p256dh: subJson.keys.p256dh,
+          auth: subJson.keys.auth,
+          user_agent: navigator.userAgent
+        }, { onConflict: "endpoint" });
+
+        if (error) throw error;
+        document.getElementById("btnPush").textContent = "Notifikasi Sudah Aktif di HP Ini";
+        pushMsg.textContent = "Berhasil! HP ini akan menerima notifikasi presensi.";
+      } catch (err) {
+        pushMsg.textContent = "Gagal mengaktifkan: " + err.message;
+      }
+    });
+  </script>
+</body>
+</html>
