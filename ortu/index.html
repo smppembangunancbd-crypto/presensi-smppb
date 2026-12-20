@@ -73,7 +73,6 @@
   </div>
 
   <script>
-    // Sudah disesuaikan dengan proyek Supabase Anda
     const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
     const VAPID_PUBLIC_KEY = "BPavmh0nY-Fk_6aI41Q3UmKVtot1j1Yem7l8DSxFoZN-6rYLefDUaCHMQWPbd1oeDmcw0bVr-w419W2pWkQLCsY";
@@ -137,13 +136,17 @@
         .ilike("id_user", id)
         .maybeSingle();
 
-      if (error || !data) {
+      if (error) {
+        inputError.textContent = "Error Supabase: " + error.message;
+        inputError.classList.remove("hidden");
+        return;
+      }
+
+      if (!data) {
         localStorage.removeItem(STORAGE_KEY);
         inputBox.classList.remove("hidden");
         resultBox.classList.add("hidden");
-        inputError.textContent = error
-          ? `Error Supabase: ${error.message}`
-          : `ID "${id}" tidak ditemukan di users_public.`;
+        inputError.textContent = `ID / NIS "${id}" tidak ditemukan di users_public.`;
         inputError.classList.remove("hidden");
         return;
       }
@@ -159,7 +162,6 @@
       resultBox.classList.remove("hidden");
       pushMsg.textContent = "";
 
-      // Ambil log hari ini dari v_live_feed (sama dengan scanner Anda)
       const resJamDatang = document.getElementById("resJamDatang");
       const resJamPulang = document.getElementById("resJamPulang");
       const resKeterangan = document.getElementById("resKeterangan");
@@ -170,7 +172,7 @@
 
       const { data: logs, error: logErr } = await sb
         .from("v_live_feed")
-        .select("mode, created_at, status") // <-- tambahkan status di sini
+        .select("mode, created_at, status")
         .eq("id_user", data.id_user)
         .gte("created_at", startWib)
         .lte("created_at", endWib)
@@ -178,19 +180,13 @@
 
       if (logErr) {
         resKeterangan.textContent = "Gagal memuat status kehadiran.";
+        resKeterangan.className = "text-xs text-center font-medium text-red-600 pt-0.5";
       } else if (!logs || logs.length === 0) {
         resJamDatang.textContent = "--:--";
         resJamPulang.textContent = "--:--";
         resKeterangan.textContent = "Belum melakukan presensi hari ini.";
         resKeterangan.className = "text-xs text-center font-medium text-amber-600 pt-0.5";
       } else {
-        const logIn = logs.find(l => String(l.mode).toUpperCase() === "IN");
-        const logOut = [...logs].reverse().find(l => String(l.mode).toUpperCase() === "OUT");
-
-        resJamDatang.textContent = logIn ? formatIsoToWibHHMM(logIn.created_at) : "--:--";
-        resJamPulang.textContent = logOut ? formatIsoToWibHHMM(logOut.created_at) : "--:--";
-
-        } else {
         const logIn = logs.find(l => String(l.mode).toUpperCase() === "IN");
         const logOut = [...logs].reverse().find(l => String(l.mode).toUpperCase() === "OUT");
 
@@ -205,7 +201,6 @@
           statusClass = "text-xs text-center font-medium text-emerald-700 pt-0.5";
         } else if (logIn) {
           const st = (logIn.status || "").toString().toUpperCase();
-
           if (st.includes("TERLAMBAT") || st.includes("LATE")) {
             statusText = "Status: Sudah Hadir (Terlambat)";
             statusClass = "text-xs text-center font-medium text-amber-600 pt-0.5";
@@ -218,14 +213,15 @@
         resKeterangan.textContent = statusText;
         resKeterangan.className = statusClass;
       }
-      
-      // Cek apakah notifikasi sudah aktif di HP ini
+
+      // Cek status notifikasi di HP ini
+      const btnPush = document.getElementById("btnPush");
       if ("serviceWorker" in navigator && Notification.permission === "granted") {
         const reg = await navigator.serviceWorker.getRegistration("./sw.js");
         if (reg) {
           const sub = await reg.pushManager.getSubscription();
           if (sub) {
-            document.getElementById("btnPush").textContent = "Notifikasi Sudah Aktif di HP Ini";
+            btnPush.textContent = "Notifikasi Sudah Aktif di HP Ini";
           }
         }
       }
@@ -240,11 +236,11 @@
       if (targetId) {
         loadSiswa(targetId);
       } else {
-        // Jika benar-benar kosong, tampilkan pesan diagnostik kecil
         inputBox.classList.remove("hidden");
         resultBox.classList.add("hidden");
       }
     });
+
     document.getElementById("btnCek").addEventListener("click", () => {
       const id = idUserInput.value.trim();
       if (id) loadSiswa(id);
