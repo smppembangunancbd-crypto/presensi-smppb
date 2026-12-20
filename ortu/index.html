@@ -168,7 +168,7 @@
 
       const { data: logs, error: logErr } = await sb
         .from("v_live_feed")
-        .select("mode, created_at")
+        .select("mode, created_at, status") // <-- tambahkan status di sini
         .eq("id_user", data.id_user)
         .gte("created_at", startWib)
         .lte("created_at", endWib)
@@ -188,12 +188,35 @@
         resJamDatang.textContent = logIn ? formatIsoToWibHHMM(logIn.created_at) : "--:--";
         resJamPulang.textContent = logOut ? formatIsoToWibHHMM(logOut.created_at) : "--:--";
 
-        resKeterangan.textContent = logOut
-          ? "Status: Sudah Pulang"
-          : "Status: Sudah Hadir di Sekolah";
-        resKeterangan.className = "text-xs text-center font-medium text-emerald-700 pt-0.5";
-      }
+        } else {
+        const logIn = logs.find(l => String(l.mode).toUpperCase() === "IN");
+        const logOut = [...logs].reverse().find(l => String(l.mode).toUpperCase() === "OUT");
 
+        resJamDatang.textContent = logIn ? formatIsoToWibHHMM(logIn.created_at) : "--:--";
+        resJamPulang.textContent = logOut ? formatIsoToWibHHMM(logOut.created_at) : "--:--";
+
+        let statusText = "Belum melakukan presensi hari ini.";
+        let statusClass = "text-xs text-center font-medium text-amber-600 pt-0.5";
+
+        if (logOut) {
+          statusText = "Status: Sudah Pulang";
+          statusClass = "text-xs text-center font-medium text-emerald-700 pt-0.5";
+        } else if (logIn) {
+          const st = (logIn.status || "").toString().toUpperCase();
+
+          if (st.includes("TERLAMBAT") || st.includes("LATE")) {
+            statusText = "Status: Sudah Hadir (Terlambat)";
+            statusClass = "text-xs text-center font-medium text-amber-600 pt-0.5";
+          } else {
+            statusText = "Status: Sudah Hadir di Sekolah";
+            statusClass = "text-xs text-center font-medium text-emerald-700 pt-0.5";
+          }
+        }
+
+        resKeterangan.textContent = statusText;
+        resKeterangan.className = statusClass;
+      }
+      
       // Cek apakah notifikasi sudah aktif di HP ini
       if ("serviceWorker" in navigator && Notification.permission === "granted") {
         const reg = await navigator.serviceWorker.getRegistration("./sw.js");
