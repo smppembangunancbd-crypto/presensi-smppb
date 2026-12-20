@@ -1,3 +1,11 @@
+self.addEventListener("install", () => {
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
 self.addEventListener("push", (event) => {
   let data = {
     title: "Presensi SMP Pembangunan",
@@ -12,13 +20,16 @@ self.addEventListener("push", (event) => {
     }
   }
 
+  const targetUrl =
+    data.url || (data.data && data.data.url) || "/ortu/";
+
   event.waitUntil(
-    self.registration.showNotification(data.title, {
-      body: data.body,
+    self.registration.showNotification(data.title || "Presensi SMP Pembangunan", {
+      body: data.body || "Terdapat pembaruan presensi terbaru.",
       icon: "https://smppb.sch.id/favicon.ico",
       badge: "https://smppb.sch.id/favicon.ico",
       vibrate: [200, 100, 200],
-      data: { url: data.url || "./" }
+      data: { url: targetUrl }
     })
   );
 });
