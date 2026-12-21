@@ -347,7 +347,7 @@
               <div class="min-w-0 flex-1">
                 <span id="resultBadge" class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">MENUNGGU SCAN</span>
                 <h2 id="resultTitle" class="font-extrabold text-[13px] sm:text-sm text-white truncate mt-0.5">Arahkan Scanner ke QR Code</h2>
-                <p id="resultDesc" class="text-[11px] sm:text-xs text-slate-400 truncate">Otomatis tersimpan ke Supabase, WA &amp; Sheet</p>
+                <p id="resultDesc" class="text-[11px] sm:text-xs text-slate-400 truncate">Otomatis tersimpan ke Supabase, Notif (TG/Web) &amp; Sheet</p>
               </div>
             </div>
           </div>
@@ -443,7 +443,7 @@
             </select>
             <select
               id="devTestBackendSelect"
-              title="Pilih Jalur Uji Coba (Lokal: tanpa Supabase, WA & Sheet | Online: Supabase, WA & Sheet)"
+              title="Pilih Jalur Uji Coba (Lokal: tanpa Supabase, Notif & Sheet | Online: Supabase, Notif & Sheet)"
               class="min-h-[40px] sm:min-h-0 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-cyan-200 text-xs font-bold focus:outline-none focus:border-amber-400 cursor-pointer"
             >
               <option value="LOCAL_ONLY">Lokal</option>
@@ -4373,7 +4373,7 @@
         const simBadge = lateInfo.isLate
           ? `LOKAL TERLAMBAT • ${modeLabel}`
           : `LOKAL • ${modeLabel}`;
-        const simDesc = `Uji coba lokal (${resolvedSourceLabel}) • Tanpa Supabase, WA & Sheet`;
+        const simDesc = `Uji coba lokal (${resolvedSourceLabel}) • Tanpa Supabase, Notif & Sheet`;
         const logId = "dev_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
 
         showResult(lateInfo.isLate ? "late" : "success", simBadge, displayTitleFull, simDesc, cleanCode);
@@ -4396,7 +4396,7 @@
         prependHistory(
           waktuScan,
           displayTitleFull,
-          `[LOKAL] Absen ${modeLabel} • ${resolvedSourceLabel} • Tanpa Supabase, WA & Sheet`,
+          `[LOKAL] Absen ${modeLabel} • ${resolvedSourceLabel} • Tanpa Supabase, Notif & Sheet`,
           true,
           logId,
           lateInfo.isLate ? "TERLAMBAT (LOKAL)" : "LOKAL",
@@ -4579,9 +4579,9 @@
               }
 
               const baseMsg = job.isManualEntry
-                ? `Manual ${job.modeLabel} (${job.alasan}) tersimpan (${job.tanggalScan} ${job.waktuScan}) • WA & Sheet diproses`
+                ? `Manual ${job.modeLabel} (${job.alasan}) tersimpan (${job.tanggalScan} ${job.waktuScan}) • Notif & Sheet diproses`
                 : job.alasan
-                  ? `Keterangan (${job.alasan}) tersimpan (${job.waktuScan}) • WA & Sheet diproses`
+                  ? `Keterangan (${job.alasan}) tersimpan (${job.waktuScan}) • Notif & Sheet diproses`
                   : `Absen ${job.modeLabel} tersimpan (${job.waktuScan}) • ${slotMeta.shortBadge}`;
               const fullMsg = verifiedLate.isLate ? `${baseMsg} • ${verifiedLate.text || "Terlambat"}` : baseMsg;
 
@@ -5035,8 +5035,8 @@
         const endWib = `${wibDateStr}T23:59:59.999+07:00`;
 
         const { data, error } = await sb
-          .from("v_live_feed")
-          .select("*")
+          .from("scan_logs")
+          .select("id, id_user, mode, metode, alasan, gsheet_status, tg_push_status, created_at")
           .gte("created_at", startWib)
           .lte("created_at", endWib)
           .order("created_at", { ascending: false })
@@ -5056,7 +5056,7 @@
           const mode = String(r.mode || "IN").trim().toUpperCase();
           const metode = String(r.metode || "Scanner 1 (HID • CR)").trim();
           const alasan = String(r.alasan || "").trim();
-          const statusWa = String(r.wa_status || "").trim();
+          const statusNotif = String(r.tg_push_status || "").trim();
           const statusGas = String(r.gsheet_status || "").trim();
 
           if (code && r.nama) {
@@ -5087,9 +5087,9 @@
           }
 
           const detailParts = [`Absen ${mode === "OUT" ? "PULANG" : "MASUK"}`, slotMeta.defaultLabel];
-          if (alasan) detailParts.push(alasan);
-          if (statusGas) detailParts.push(`Sheet: ${statusGas}`);
-          if (statusWa) detailParts.push(`WA: ${statusWa}`);
+            if (alasan) detailParts.push(alasan);
+            if (statusGas) detailParts.push(`Sheet: ${statusGas}`);
+            if (statusNotif) detailParts.push(`TG/Web: ${statusNotif}`);
 
           return {
             id: `sb_${r.id || `${code}_${mode}_${r.created_at}`}`,
