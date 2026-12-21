@@ -131,8 +131,8 @@
           <button type="button" id="btnHeaderFaceScan" onclick="openFaceScanModal()" class="min-w-[36px] min-h-[36px] p-2 sm:p-2.5 rounded-xl bg-fuchsia-500/20 hover:bg-fuchsia-500/30 active:scale-95 border border-fuchsia-500/40 text-fuchsia-300 text-sm flex items-center justify-center transition" title="Lupa Kartu (Scan Wajah)">
             <i class="fa-solid fa-user-check"></i>
           </button>
-          <!-- TOMBOL INPUT MANUAL: HANYA TAMPIL DI ADMIN (DIHILANGKAN DI PIKET) -->
-          <button type="button" id="btnHeaderManualInput" onclick="openManualAttendanceGate()" class="hidden min-h-[36px] px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 active:scale-95 border border-amber-500/40 text-amber-200 text-[11px] sm:text-xs font-extrabold items-center gap-1.5 transition" title="Input Manual Lupa Kartu / Kartu Hilang (Khusus Admin)">
+          <!-- TOMBOL INPUT MANUAL: TAMPIL DI PIKET & ADMIN -->
+          <button type="button" id="btnHeaderManualInput" onclick="openManualAttendanceGate()" class="flex min-h-[36px] px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 active:scale-95 border border-amber-500/40 text-amber-200 text-[11px] sm:text-xs font-extrabold items-center gap-1.5 transition" title="Input Manual Lupa Kartu / Kartu Hilang (Piket & Admin)">
             <i class="fa-solid fa-user-pen"></i> <span class="hidden sm:inline">Input Manual</span>
           </button>
           <span id="sessionRoleBadge" class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-cyan-300">
@@ -629,8 +629,8 @@
         <div class="w-11 h-11 sm:w-12 sm:h-12 mx-auto rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center text-lg sm:text-xl">
           <i class="fa-solid fa-key"></i>
         </div>
-        <h3 class="text-sm sm:text-base font-extrabold text-white">Masukkan PIN Admin</h3>
-        <p class="text-[11px] text-slate-400">Ketuk 4 digit PIN Admin untuk membuka form Lupa Kartu / Kartu Hilang</p>
+        <h3 class="text-sm sm:text-base font-extrabold text-white">Masukkan PIN Piket / Admin</h3>
+        <p class="text-[11px] text-slate-400">Ketuk 4 digit PIN Piket atau Admin untuk membuka form Lupa Kartu / Kartu Hilang</p>
       </div>
 
       <div class="flex items-center justify-center gap-3.5 py-1">
@@ -932,8 +932,8 @@
       if (btnConfig) btnConfig.classList.toggle("hidden", !admin);
       if (btnRetry) btnRetry.classList.toggle("hidden", !admin);
       if (btnManualHeader) {
-        btnManualHeader.classList.toggle("hidden", !admin);
-        btnManualHeader.classList.toggle("flex", admin);
+        btnManualHeader.classList.remove("hidden");
+        btnManualHeader.classList.add("flex");
       }
       if (btnResetHeader) btnResetHeader.classList.add("hidden");
       if (btnToggleDev) {
@@ -2104,10 +2104,6 @@
 
     function openManualAttendanceGate() {
       if (!isAuthenticated) return;
-      if (!isAdminSession()) {
-        denyNonAdminAccess("Input Manual");
-        return;
-      }
       unlockScannerAudio();
       verifiedManualActorRole = "";
       manualPinBuffer = "";
@@ -2145,10 +2141,11 @@
 
       if (manualPinBuffer.length === 4) {
         const isAdminPin = manualPinBuffer === ADMIN_BYPASS_PIN;
+        const isPiketPin = manualPinBuffer === KIOSK_PIN_CODE;
 
-        if (isAdminPin) {
+        if (isAdminPin || isPiketPin) {
           playBeep(true);
-          verifiedManualActorRole = "ADMIN";
+          verifiedManualActorRole = isAdminPin ? "ADMIN" : "PIKET";
           setTimeout(() => {
             closeManualPinGate();
             openManualAttendanceFormModal();
@@ -2163,7 +2160,7 @@
             card.classList.add("animate-pin-shake");
           }
           if (errEl) {
-            errEl.textContent = "PIN salah! Input Manual hanya untuk Admin.";
+            errEl.textContent = "PIN salah! Masukkan PIN Piket atau Admin.";
             errEl.classList.remove("hidden");
           }
           setTimeout(() => {
@@ -2214,8 +2211,13 @@
 
       const roleBadge = document.getElementById("manualActorRoleBadge");
       if (roleBadge) {
-        roleBadge.className = "px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40";
-        roleBadge.textContent = "ADMIN";
+        if (verifiedManualActorRole === "ADMIN") {
+          roleBadge.className = "px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40";
+          roleBadge.textContent = "ADMIN";
+        } else {
+          roleBadge.className = "px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40";
+          roleBadge.textContent = "PIKET";
+        }
       }
 
       const classSelect = document.getElementById("manualClassSelect");
