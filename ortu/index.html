@@ -115,7 +115,7 @@
             </p>
           </div>
 
-          <!-- Kotak Pesan Lengkap (Otomatis dari v_live_feed + jadwal_harian) -->
+          <!-- Kotak Pesan Lengkap (Otomatis dari scan_logs + jadwal_harian) -->
           <div id="resPesanBox" class="hidden rounded-xl bg-blue-50/80 border border-blue-100 p-3.5 text-xs text-slate-700 leading-relaxed flex items-start gap-2.5">
             <svg class="w-4 h-4 shrink-0 mt-0.5 opacity-80" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20 10 10 0 000-20z" />
@@ -261,7 +261,7 @@
       const endWib = `${today}T23:59:59.999+07:00`;
 
       const { data: logs, error: logErr } = await sb
-        .from("v_live_feed")
+        .from("scan_logs")
         .select("mode, created_at, status_kehadiran")
         .eq("id_user", data.id_user)
         .gte("created_at", startWib)
