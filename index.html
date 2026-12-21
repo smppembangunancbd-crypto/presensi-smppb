@@ -5214,28 +5214,50 @@
     }
 
     function syncLocalLockWithSupabaseLogs(serverRows) {
-      if (!Array.isArray(serverRows) || serverRows.length === 0) return;
       const todayKey = getTodayDateKey();
-      const records = getDailyAttendanceRecord();
-      let changed = false;
-
-      serverRows.forEach(r => {
+      const safeServerRows = Array.isArray(serverRows) ? serverRows : [];
+    
+      // 1. Bangun ulang daftar absen hari ini murni dari data terbaru Supabase
+      const freshRecords = {};
+      safeServerRows.forEach(r => {
         const code = String(r.id_user || "").trim().toUpperCase();
         const mode = String(r.mode || "IN").trim().toUpperCase();
         const waktuHHMM = formatIsoToWibHHMM(r.created_at) || "00:00";
         if (code && (mode === "IN" || mode === "OUT")) {
-          if (!records[code]) records[code] = {};
-          if (!records[code][mode]) {
-            records[code][mode] = waktuHHMM;
-            changed = true;
-          }
+          if (!freshRecords[code]) freshRecords[code] = {};
+          freshRecords[code][mode] = waktuHHMM;
         }
       });
-
-      if (changed) {
+    
+      // 2. Pertahankan antrean offline / optimistic yang BELUM masuk ke Supabase
+      if (Array.isArray(syncQueue) && syncQueue.length > 0) {
+        syncQueue.forEach(job => {
+          const code = String(job.code || "").trim().toUpperCase();
+          const mode = String(job.mode || "IN").trim().toUpperCase();
+          if (code && (mode === "IN" || mode === "OUT")) {
+            if (!freshRecords[code]) freshRecords[code] = {};
+            freshRecords[code][mode] = job.waktuScan || "00:00";
+          }
+        });
+      }
+    
+      // 3. Cek apakah ada perubahan antara localStorage lama vs data terbaru Supabase
+      const oldRecords = getDailyAttendanceRecord();
+      const oldJson = JSON.stringify(oldRecords);
+      const freshJson = JSON.stringify(freshRecords);
+    
+      if (oldJson !== freshJson) {
         try {
-          localStorage.setItem(todayKey, JSON.stringify(records));
+          localStorage.setItem(todayKey, freshJson);
         } catch (e) {}
+    
+        // 4. Bersihkan juga cooldown 6 detik (recentSubmittedMap) untuk ID yang sudah direset
+        for (const key of recentSubmittedMap.keys()) {
+          const [idKey, modeKey] = key.split("_");
+          if (!freshRecords[idKey] || !freshRecords[idKey][modeKey]) {
+            recentSubmittedMap.delete(key);
+          }
+        }
       }
     }
 
