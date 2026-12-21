@@ -878,7 +878,10 @@
     const KIOSK_SESSION_KEY = "smp_pembangunan_pin_unlocked_v2";
     const DEV_SCAN_TEST_MODE_KEY = "smp_pembangunan_dev_scan_test_mode_v1";
     const FACE_DESCRIPTORS_CACHE_KEY = "smp_pembangunan_face_descriptors_v1";
-    const FACE_MATCH_THRESHOLD = 0.48;
+    const FACE_MATCH_THRESHOLD = 0.38;
+    const FACE_MARGIN_THRESHOLD = 0.08;
+    const FACE_MATCH_STREAK_REQUIRED = 3;
+    const FACE_MIN_BOX_RATIO = 0.14;
     const FACE_MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model";
 
     let isAuthenticated = false;
@@ -1086,6 +1089,44 @@
     let isFaceAutoScanning = false;
     let faceDescriptorsFloatCache = [];
     let unknownFaceStreak = 0;
+    let faceMatchStreak = { id: "", count: 0 };
+
+    function matchFaceDescriptorStrict(descVec) {
+      if (!Array.isArray(faceDescriptorsFloatCache) || faceDescriptorsFloatCache.length === 0) {
+        return { matchedId: "", bestDist: Infinity, secondDist: Infinity, reason: "EMPTY_CACHE" };
+      }
+    
+      let bestId = "";
+      let bestDist = Infinity;
+      let secondDist = Infinity;
+    
+      for (let i = 0; i < faceDescriptorsFloatCache.length; i++) {
+        const item = faceDescriptorsFloatCache[i];
+        const saved = item.vec;
+        let sum = 0;
+        for (let j = 0; j < 128; j++) {
+          const diff = descVec[j] - saved[j];
+          sum += diff * diff;
+        }
+        const dist = Math.sqrt(sum);
+    
+        if (dist < bestDist) {
+          secondDist = bestDist;
+          bestDist = dist;
+          bestId = item.id;
+        } else if (dist < secondDist) {
+          secondDist = dist;
+        }
+      }
+    
+      const marginOk = (secondDist - bestDist) >= FACE_MARGIN_THRESHOLD || faceDescriptorsFloatCache.length === 1;
+      const thresholdOk = bestDist <= FACE_MATCH_THRESHOLD;
+    
+      if (bestId && thresholdOk && marginOk) {
+        return { matchedId: bestId, bestDist, secondDist, reason: "OK" };
+      }
+      return { matchedId: "", bestDist, secondDist, reason: "NO_MATCH" };
+    }
 
     function rebuildFaceFloatCache() {
       faceDescriptorsFloatCache = [];
@@ -1106,10 +1147,14 @@
       }
       isFaceAutoScanning = false;
       unknownFaceStreak = 0;
+      faceMatchStreak = { id: "", count: 0 };
     }
 
     function startFaceAutoScanLoop() {
       stopFaceAutoScanLoop();
+      faceMatchStreak = { id: "", count: 0 };
+      unknownFaceStreak = 0;
+
       const modal = document.getElementById("faceScanModal");
       const enrollPanel = document.getElementById("faceEnrollPanel");
       if (!modal || modal.classList.contains("hidden")) return;
@@ -1144,51 +1189,60 @@
             .withFaceDescriptor();
 
           if (detection && detection.descriptor) {
-            const descVec = detection.descriptor;
-            lastCapturedDescriptor = Array.from(descVec);
+            const box = detection.detection.box;
+            const videoW = video.videoWidth || 1;
+            const scoreOk = (detection.detection.score || 0) >= 0.65;
+            const sizeOk = (box.width / videoW) >= FACE_MIN_BOX_RATIO;
 
-            let bestMatchId = "";
-            let bestDist = Infinity;
+            if (scoreOk && sizeOk) {
+              const descVec = detection.descriptor;
+              lastCapturedDescriptor = Array.from(descVec);
 
-            for (let i = 0; i < faceDescriptorsFloatCache.length; i++) {
-              const item = faceDescriptorsFloatCache[i];
-              let sum = 0;
-              const saved = item.vec;
-              for (let j = 0; j < 128; j++) {
-                const diff = descVec[j] - saved[j];
-                sum += diff * diff;
+              const match = matchFaceDescriptorStrict(descVec);
+              if (match.matchedId) {
+                unknownFaceStreak = 0;
+                if (faceMatchStreak.id === match.matchedId) {
+                  faceMatchStreak.count += 1;
+                } else {
+                  faceMatchStreak = { id: match.matchedId, count: 1 };
+                }
+
+                setFaceStatus(
+                  `Verifikasi wajah (${faceMatchStreak.count}/${FACE_MATCH_STREAK_REQUIRED})...`,
+                  "emerald"
+                );
+
+                if (faceMatchStreak.count >= FACE_MATCH_STREAK_REQUIRED) {
+                  const matchedId = match.matchedId;
+                  stopFaceAutoScanLoop();
+                  playBeep(true);
+                  const prof = getCachedUserProfile(matchedId);
+                  setFaceStatus("Wajah Dikenali!", "emerald");
+                  showFaceFeedback(`Cocok: ${formatUserDisplay(matchedId, prof)}. Mencatat presensi...`, "success");
+                  setTimeout(() => {
+                    closeFaceScanModal();
+                    submitScanEntry(matchedId, "Lupa Kartu (Scan Wajah)", "FACE");
+                  }, 220);
+                  return;
+                }
+              } else {
+                faceMatchStreak = { id: "", count: 0 };
+                unknownFaceStreak += 1;
+                if (unknownFaceStreak >= 4) {
+                  stopFaceAutoScanLoop();
+                  playBeep(false);
+                  setFaceStatus("Wajah Belum Terdaftar", "amber");
+                  showFaceFeedback("Wajah tidak cocok dengan data terdaftar. Daftarkan (perlu persetujuan/PIN) atau pakai Input Manual.", "warn");
+                  toggleFaceEnrollForm(true);
+                  return;
+                }
               }
-              const dist = Math.sqrt(sum);
-              if (dist < bestDist) {
-                bestDist = dist;
-                bestMatchId = item.id;
-              }
-            }
-
-            if (bestMatchId && bestDist <= FACE_MATCH_THRESHOLD) {
-              stopFaceAutoScanLoop();
-              playBeep(true);
-              const prof = getCachedUserProfile(bestMatchId);
-              setFaceStatus("Wajah Dikenali!", "emerald");
-              showFaceFeedback(`Cocok: ${formatUserDisplay(bestMatchId, prof)}. Mencatat presensi...`, "success");
-              setTimeout(() => {
-                closeFaceScanModal();
-                submitScanEntry(bestMatchId, "Lupa Kartu (Scan Wajah)", "FACE");
-              }, 220);
-              return;
             } else {
-              // Tunggu 2x berturut-turut agar tidak salah buka form pendaftaran saat wajah baru masuk bingkai
-              unknownFaceStreak += 1;
-              if (unknownFaceStreak >= 2) {
-                stopFaceAutoScanLoop();
-                playBeep(false);
-                setFaceStatus("Wajah Belum Terdaftar", "amber");
-                showFaceFeedback("Wajah terdeteksi tetapi belum terdaftar. Pilih Kelas & Nama di bawah untuk mendaftarkan (1x saja).", "warn");
-                toggleFaceEnrollForm(true);
-                return;
-              }
+              faceMatchStreak = { id: "", count: 0 };
+              setFaceStatus("Dekatkan wajah ke kamera", "amber");
             }
           } else {
+            faceMatchStreak = { id: "", count: 0 };
             unknownFaceStreak = 0;
           }
         } catch (e) {}
@@ -1206,6 +1260,7 @@
       if (!isAuthenticated) return;
       unlockScannerAudio();
       stopCamera();
+      stopFaceAutoScanLoop();
       hideFaceFeedback();
       lastCapturedDescriptor = null;
 
