@@ -4650,12 +4650,20 @@
                   : `Absen ${job.modeLabel} tersimpan (${job.waktuScan}) • ${slotMeta.shortBadge}`;
               const fullMsg = verifiedLate.isLate ? `${baseMsg} • ${verifiedLate.text || "Terlambat"}` : baseMsg;
 
+              const isPulangAwalJob = Boolean(
+                job.alasan &&
+                !job.isManualEntry &&
+                targetSource !== "FACE" &&
+                !String(job.alasan).toUpperCase().includes("LUPA KARTU") &&
+                !String(job.alasan).toUpperCase().includes("SCAN WAJAH")
+              );
+
               updateHistoryItem(
                 job.logId,
                 namaDisplay,
                 fullMsg,
                 true,
-                verifiedLate.isLate ? "TERLAMBAT" : (job.mode === "OUT" ? (job.alasan && !job.isManualEntry ? "PULANG AWAL" : "PULANG") : "MASUK"),
+                verifiedLate.isLate ? "TERLAMBAT" : (job.mode === "OUT" ? (isPulangAwalJob ? "PULANG AWAL" : "PULANG") : "MASUK"),
                 false,
                 false
               );
@@ -5142,10 +5150,16 @@
             serverCodeModes.add(`${code}_${mode}`);
           }
 
+          const isPulangAwalReason = Boolean(
+            alasan &&
+            !alasan.toUpperCase().includes("LUPA KARTU") &&
+            !alasan.toUpperCase().includes("SCAN WAJAH")
+          );
+
           let badgeLabel = mode === "OUT" ? "PULANG" : "MASUK";
           if (isLateCheck.isLate) {
             badgeLabel = "TERLAMBAT";
-          } else if (mode === "OUT" && alasan && !metode.toUpperCase().includes("MANUAL")) {
+          } else if (mode === "OUT" && sourceType !== "FACE" && isPulangAwalReason && !metode.toUpperCase().includes("MANUAL")) {
             badgeLabel = "PULANG AWAL";
           } else if (statusGas.toUpperCase() === "GAS_REJECTED") {
             badgeLabel = "RETRY GAS";
