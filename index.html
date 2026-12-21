@@ -151,9 +151,6 @@
           <button type="button" id="btnAudio" onclick="toggleSound()" class="min-w-[36px] min-h-[36px] p-2 sm:p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-emerald-400 text-xs font-bold flex items-center justify-center" title="Suara Notifikasi">
             <i class="fa-solid fa-volume-high"></i>
           </button>
-          <button type="button" id="btnConfigGas" onclick="toggleConfigModal()" class="min-w-[36px] min-h-[36px] px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5" title="Pengaturan URL GAS">
-            <i class="fa-solid fa-link"></i> <span class="hidden sm:inline">URL GAS</span>
-          </button>
           <button type="button" onclick="lockKioskSession()" class="min-w-[36px] min-h-[36px] p-2 sm:p-2.5 rounded-xl bg-slate-800 hover:bg-amber-500/20 active:scale-95 text-amber-300 text-xs font-bold flex items-center justify-center" title="Kunci Layar Scanner">
             <i class="fa-solid fa-lock"></i>
           </button>
@@ -2465,7 +2462,7 @@
     const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
     const SUPABASE_API_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
     const EDGE_PROCESS_SCAN_URL = `${SUPABASE_URL}/functions/v1/process-scan`;
-    const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbytFH-lXi2e5tZVqlTl5YkRcT124hrEaRriDhYYr9tFUaHlMD5WH4ZsRCcj4vkSR1eu/exec";
+    const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbxoHDxpP-2ozkzJWzfujR8SA2iqJc-ToHCo5cLsNFTFD3r5EyIWtqItsxrvxPbBGnM/exec";
 
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_API_KEY);
 
@@ -3603,11 +3600,9 @@
     });
 
     function bootstrapScannerApp() {
-      if (!localStorage.getItem(GAS_URL_KEY) && DEFAULT_GAS_URL) {
-        localStorage.setItem(GAS_URL_KEY, DEFAULT_GAS_URL);
-      }
-      const savedUrl = localStorage.getItem(GAS_URL_KEY) || DEFAULT_GAS_URL;
-      document.getElementById("gasUrlInput").value = savedUrl;
+      try { localStorage.removeItem(GAS_URL_KEY); } catch (e) {}
+      const gasInp = document.getElementById("gasUrlInput");
+      if (gasInp) gasInp.value = DEFAULT_GAS_URL;
       updateUrlAlertVisibility();
       applyRolePermissions(getSessionRole() || "PIKET");
 
@@ -3672,7 +3667,7 @@
     }
 
     function getGasUrl() {
-      return (localStorage.getItem(GAS_URL_KEY) || DEFAULT_GAS_URL).trim();
+      return DEFAULT_GAS_URL.trim();
     }
 
     function updateUrlAlertVisibility() {
