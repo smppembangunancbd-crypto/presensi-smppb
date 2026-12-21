@@ -878,9 +878,9 @@
     const KIOSK_SESSION_KEY = "smp_pembangunan_pin_unlocked_v2";
     const DEV_SCAN_TEST_MODE_KEY = "smp_pembangunan_dev_scan_test_mode_v1";
     const FACE_DESCRIPTORS_CACHE_KEY = "smp_pembangunan_face_descriptors_v1";
-    const FACE_MATCH_THRESHOLD = 0.38;
-    const FACE_MARGIN_THRESHOLD = 0.08;
-    const FACE_MATCH_STREAK_REQUIRED = 3;
+    const FACE_MATCH_THRESHOLD = 0.48;
+    const FACE_MARGIN_THRESHOLD = 0.04;
+    const FACE_MATCH_STREAK_REQUIRED = 2;
     const FACE_MIN_BOX_RATIO = 0.14;
     const FACE_MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model";
 
@@ -1199,7 +1199,11 @@
               lastCapturedDescriptor = Array.from(descVec);
 
               const match = matchFaceDescriptorStrict(descVec);
-              if (match.matchedId) {
+              if (match.reason === "EMPTY_CACHE") {
+                faceMatchStreak = { id: "", count: 0 };
+                unknownFaceStreak = 0;
+                setFaceStatus("Belum ada data wajah di perangkat / menyinkronkan...", "amber");
+              } else if (match.matchedId) {
                 unknownFaceStreak = 0;
                 if (faceMatchStreak.id === match.matchedId) {
                   faceMatchStreak.count += 1;
@@ -1283,6 +1287,9 @@
       // Sinkronisasi wajah di latar belakang agar pembukaan kamera tidak tertunda
       syncFaceDescriptorsFromSupabase().then(() => {
         rebuildFaceFloatCache();
+        if (faceDescriptorsFloatCache.length > 0) {
+          setFaceStatus("Mendeteksi wajah otomatis...", "emerald");
+        }
       }).catch(() => {});
 
       try {
@@ -1476,11 +1483,15 @@
 
       const btn = document.getElementById("btnEnrollFaceAndAttend");
       if (btn) btn.disabled = true;
-      setFaceStatus("Mendaftarkan wajah...", "amber");
+      stopFaceAutoScanLoop();
+      lastCapturedDescriptor = null;
+      setFaceStatus("Mengambil wajah baru...", "amber");
 
       try {
-        const descriptor = lastCapturedDescriptor || (await captureSingleFaceDescriptor());
+        const descriptor = await captureSingleFaceDescriptor();
+        lastCapturedDescriptor = descriptor;
         faceDescriptorsCache[selectedId] = descriptor;
+        rebuildFaceFloatCache();
         persistFaceDescriptorsCache();
 
         if (navigator.onLine) {
@@ -1488,7 +1499,7 @@
             p_id_user: selectedId,
             p_descriptor: descriptor
           });
-        
+
           if (error) {
             throw new Error(`Gagal simpan ke Supabase: ${error.message}`);
           }
@@ -1510,7 +1521,6 @@
         if (btn) btn.disabled = false;
       }
     }
-
     async function resetUserFace(idUser) {
       const cleanId = String(idUser || "").trim().toUpperCase();
       if (!cleanId) return;
