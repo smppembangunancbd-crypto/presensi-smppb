@@ -57,7 +57,7 @@
       <!-- Hasil Pencarian -->
       <div id="resultBox" class="hidden space-y-4">
 
-        <!-- Profil (Anti-tumpuk, tanpa label peran di UI) -->
+        <!-- Profil (Anti-tumpuk, tanpa label peran mencolok di UI) -->
         <div class="flex items-start justify-between gap-3 bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80">
           <div class="flex items-start gap-3 min-w-0 flex-1">
             <div id="resAvatar" class="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-sm mt-0.5">
@@ -125,7 +125,7 @@
           </div>
         </div>
 
-        <!-- Tombol Aksi: Notifikasi & Ajukan Izin/Sakit -->
+        <!-- Tombol Aksi: Notifikasi & Ajukan Izin/Sakit(/Dinas) -->
         <div class="space-y-2.5 pt-1">
           <button id="btnPush"
             class="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-semibold text-sm py-3 rounded-xl shadow-sm shadow-emerald-200 transition">
@@ -140,7 +140,7 @@
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
-            <span>Ajukan Izin / Sakit Hari Ini</span>
+            <span id="btnOpenIzinLabel">Ajukan Izin / Sakit Hari Ini</span>
           </button>
 
           <p id="pushMsg" class="text-[11px] text-center text-slate-500 min-h-[16px]"></p>
@@ -159,7 +159,7 @@
     <div class="w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
         <div>
-          <h2 class="text-sm font-bold text-slate-800">Ajukan Izin / Sakit</h2>
+          <h2 id="izinModalTitle" class="text-sm font-bold text-slate-800">Ajukan Izin / Sakit Hari Ini</h2>
           <p class="text-[11px] text-slate-500">Senin–Jumat, diverifikasi operator sekolah</p>
         </div>
         <button id="btnCloseIzin" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-sm font-bold">
@@ -211,7 +211,7 @@
 
     const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     let currentUserId = null;
-    let currentRole = "SISWA"; // Disimpan di memori saja, tidak ditampilkan di UI
+    let currentRole = "SISWA"; // Disimpan di memori saja, tidak ditampilkan sebagai badge di UI
 
     const inputBox = document.getElementById("inputBox");
     const resultBox = document.getElementById("resultBox");
@@ -229,6 +229,8 @@
     const btnSubmitIzin = document.getElementById("btnSubmitIzin");
     const optDinas = document.getElementById("optDinas");
     const izinStatus = document.getElementById("izinStatus");
+    const btnOpenIzinLabel = document.getElementById("btnOpenIzinLabel");
+    const izinModalTitle = document.getElementById("izinModalTitle");
 
     function getTodayWIB() {
       return new Intl.DateTimeFormat("en-CA", {
@@ -280,9 +282,13 @@
       currentRole = role;
       if (role === "GURU") {
         optDinas.classList.remove("hidden");
+        btnOpenIzinLabel.textContent = "Ajukan Izin / Sakit / Dinas Hari Ini";
+        izinModalTitle.textContent = "Ajukan Izin / Sakit / Dinas Hari Ini";
       } else {
         optDinas.classList.add("hidden");
         if (izinStatus.value === "DINAS") izinStatus.value = "SAKIT";
+        btnOpenIzinLabel.textContent = "Ajukan Izin / Sakit Hari Ini";
+        izinModalTitle.textContent = "Ajukan Izin / Sakit Hari Ini";
       }
     }
 
