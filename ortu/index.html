@@ -182,6 +182,16 @@
             class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
         </div>
 
+        <div class="space-y-1.5">
+          <label for="izinTglLahir" class="block text-xs font-semibold text-slate-700">Verifikasi Tanggal Lahir Siswa (Wajib)</label>
+          <input id="izinTglLahir" type="date" required
+            class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+
+        <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200/70 rounded-xl px-3 py-2 leading-relaxed">
+          📌 Untuk keterangan <b>sakit lebih dari 1 hari</b>, mohon tetap menyerahkan/mengirimkan foto surat dokter ke wali kelas.
+        </p>
+
         <button type="submit" id="btnSubmitIzin"
           class="w-full bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-semibold text-sm py-2.5 rounded-xl shadow-sm transition">
           Kirim Pengajuan
@@ -391,12 +401,20 @@
             pesanClass = "rounded-xl bg-blue-50/80 border border-blue-100 p-3.5 text-xs text-slate-700 leading-relaxed flex items-start gap-2.5";
           }
         } else if (logIzinSakit) {
-          const isSakit = String(logIzinSakit.status_kehadiran || "").toUpperCase().includes("SAKIT");
-          statusText = isSakit ? "Status: Sakit" : "Status: Izin";
-          statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200/70";
+          const stRaw = String(logIzinSakit.status_kehadiran || "").toUpperCase();
+          const isPending = stRaw.includes("PENDING");
+          const isSakit = stRaw.includes("SAKIT");
+          statusText = isPending
+            ? `Status: Menunggu Konfirmasi (${isSakit ? "Sakit" : "Izin"})`
+            : (isSakit ? "Status: Sakit" : "Status: Izin");
+          statusClass = isPending
+            ? "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70"
+            : "text-xs font-semibold px-3 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200/70";
           const ket = (logIzinSakit.keterangan || "").trim();
-          pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) tercatat ${isSakit ? "SAKIT" : "IZIN"} pada ${getTodayLabelWIB()}${ket ? " dengan keterangan: " + ket : ""}.`;
-          pesanClass = "rounded-xl bg-sky-50/90 border border-sky-200/80 p-3.5 text-xs text-sky-900 leading-relaxed flex items-start gap-2.5";
+          pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) tercatat ${isPending ? "mengajukan " : ""}${isSakit ? "SAKIT" : "IZIN"} pada ${getTodayLabelWIB()}${ket ? " dengan keterangan: " + ket : ""}.`;
+          pesanClass = isPending
+            ? "rounded-xl bg-amber-50/90 border border-amber-200/80 p-3.5 text-xs text-amber-900 leading-relaxed flex items-start gap-2.5"
+            : "rounded-xl bg-sky-50/90 border border-sky-200/80 p-3.5 text-xs text-sky-900 leading-relaxed flex items-start gap-2.5";
         }
 
         resKeterangan.textContent = statusText;
@@ -485,6 +503,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             id_user: currentUserId,
+            tgl_lahir: document.getElementById("izinTglLahir").value,
             status: document.getElementById("izinStatus").value,
             keterangan: document.getElementById("izinKeterangan").value.trim(),
           }),
@@ -496,7 +515,6 @@
           izinResultMsg.className = "rounded-xl p-3 text-xs bg-emerald-50 text-emerald-700 border border-emerald-200";
           izinResultMsg.textContent = "✅ " + json.message;
           izinForm.reset();
-          // Muat ulang status kehadiran di halaman utama
           await loadSiswa(currentUserId);
         } else {
           izinResultMsg.className = "rounded-xl p-3 text-xs bg-red-50 text-red-700 border border-red-200";
