@@ -17,7 +17,7 @@
 <body class="min-h-screen bg-gradient-to-br from-slate-100 via-blue-50/50 to-emerald-50/40 flex items-center justify-center p-4">
 
   <div class="w-full max-w-md bg-white/95 backdrop-blur rounded-3xl shadow-xl shadow-slate-200/70 border border-slate-200/70 overflow-hidden">
-    
+
     <!-- Header Gradient -->
     <div class="bg-gradient-to-r from-slate-900 via-slate-800 to-blue-900 px-6 pt-7 pb-6 text-white text-center relative">
       <div class="w-12 h-12 mx-auto rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center mb-3 border border-white/20 shadow-sm">
@@ -27,7 +27,7 @@
         </svg>
       </div>
       <h1 class="text-lg font-bold tracking-tight">Presensi SMP Pembangunan</h1>
-      <p class="text-xs text-slate-300 mt-1">Pantau kehadiran &amp; terima notifikasi langsung</p>
+      <p id="headerSubtitle" class="text-xs text-slate-300 mt-1">Pantau kehadiran &amp; terima notifikasi langsung</p>
     </div>
 
     <div class="p-6 space-y-5">
@@ -35,7 +35,7 @@
       <!-- Form Input (Hanya muncul sekali) -->
       <div id="inputBox" class="space-y-3.5">
         <div class="space-y-1">
-          <label for="idUserInput" class="block text-sm font-semibold text-slate-800">ID / NIS Siswa</label>
+          <label for="idUserInput" class="block text-sm font-semibold text-slate-800">ID / NIS Siswa atau NIP Guru</label>
           <p class="text-xs text-slate-500">Masukkan satu kali untuk menyimpan data di HP ini.</p>
         </div>
         <div class="relative flex items-center gap-2">
@@ -43,7 +43,7 @@
             <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
             </svg>
-            <input id="idUserInput" type="text" placeholder="Contoh: 2425001"
+            <input id="idUserInput" type="text" placeholder="Contoh: 2425001 atau GURU01"
               class="w-full rounded-xl border border-slate-300 bg-slate-50/70 pl-10 pr-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition" />
           </div>
           <button id="btnCek"
@@ -57,14 +57,17 @@
       <!-- Hasil Pencarian -->
       <div id="resultBox" class="hidden space-y-4">
 
-        <!-- Profil Siswa -->
+        <!-- Profil Siswa / Guru -->
         <div class="flex items-center justify-between gap-3 bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80">
           <div class="flex items-center gap-3 min-w-0">
             <div id="resAvatar" class="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-sm">
               S
             </div>
             <div class="min-w-0">
-              <p id="resNama" class="font-bold text-slate-800 text-sm truncate">-</p>
+              <div class="flex items-center gap-1.5">
+                <p id="resNama" class="font-bold text-slate-800 text-sm truncate">-</p>
+                <span id="resRoleBadge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 shrink-0">GURU</span>
+              </div>
               <p id="resKelas" class="text-xs text-slate-500 truncate mt-0.5">-</p>
             </div>
           </div>
@@ -124,7 +127,7 @@
           </div>
         </div>
 
-        <!-- Tombol Aksi: Notifikasi & Ajukan Izin/Sakit -->
+        <!-- Tombol Aksi: Notifikasi & Ajukan Izin/Sakit(/Dinas) -->
         <div class="space-y-2.5 pt-1">
           <button id="btnPush"
             class="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-semibold text-sm py-3 rounded-xl shadow-sm shadow-emerald-200 transition">
@@ -139,7 +142,7 @@
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
-            <span>Ajukan Izin / Sakit Hari Ini</span>
+            <span id="btnOpenIzinLabel">Ajukan Izin / Sakit Hari Ini</span>
           </button>
 
           <p id="pushMsg" class="text-[11px] text-center text-slate-500 min-h-[16px]"></p>
@@ -153,12 +156,12 @@
     </div>
   </div>
 
-  <!-- Modal Form Pengajuan Izin / Sakit -->
+  <!-- Modal Form Pengajuan Izin / Sakit (/ Dinas untuk Guru) -->
   <div id="izinModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
         <div>
-          <h2 class="text-sm font-bold text-slate-800">Ajukan Izin / Sakit</h2>
+          <h2 id="izinModalTitle" class="text-sm font-bold text-slate-800">Ajukan Izin / Sakit</h2>
           <p class="text-[11px] text-slate-500">Senin–Jumat, diverifikasi operator sekolah</p>
         </div>
         <button id="btnCloseIzin" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-sm font-bold">
@@ -172,7 +175,7 @@
           aria-hidden="true" class="hidden" />
 
         <div class="space-y-1.5">
-          <label class="block text-xs font-semibold text-slate-700">Status</label>
+          <label for="izinStatus" class="block text-xs font-semibold text-slate-700">Status</label>
           <select id="izinStatus" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
             <option value="SAKIT">🤒 Sakit</option>
             <option value="IZIN">📩 Izin</option>
@@ -180,13 +183,13 @@
         </div>
 
         <div class="space-y-1.5">
-          <label for="izinKeterangan" class="block text-xs font-semibold text-slate-700">Alasan (Wajib)</label>
+          <label for="izinKeterangan" class="block text-xs font-semibold text-slate-700">Alasan / Keterangan (Wajib)</label>
           <textarea id="izinKeterangan" rows="3" required minlength="3"
             placeholder="Contoh: Demam dan batuk sejak semalam"
             class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
         </div>
 
-        <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200/70 rounded-xl px-3 py-2 leading-relaxed">
+        <p id="izinNoteText" class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200/70 rounded-xl px-3 py-2 leading-relaxed">
           📌 Pengajuan akan masuk antrean konfirmasi operator sekolah. Untuk <b>sakit lebih dari 3 hari</b>, mohon kirimkan foto surat dokter ke wali kelas.
         </p>
 
@@ -210,6 +213,7 @@
 
     const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     let currentUserId = null;
+    let currentUserIsGuru = false;
 
     const inputBox = document.getElementById("inputBox");
     const resultBox = document.getElementById("resultBox");
@@ -218,10 +222,16 @@
     const pushMsg = document.getElementById("pushMsg");
     const resPesanBox = document.getElementById("resPesanBox");
     const resPesanText = document.getElementById("resPesanText");
+    const resRoleBadge = document.getElementById("resRoleBadge");
     const btnPush = document.getElementById("btnPush");
     const btnPushLabel = document.getElementById("btnPushLabel");
+    const btnOpenIzinLabel = document.getElementById("btnOpenIzinLabel");
 
     const izinModal = document.getElementById("izinModal");
+    const izinModalTitle = document.getElementById("izinModalTitle");
+    const izinStatusSelect = document.getElementById("izinStatus");
+    const izinKeteranganInput = document.getElementById("izinKeterangan");
+    const izinNoteText = document.getElementById("izinNoteText");
     const izinForm = document.getElementById("izinForm");
     const izinResultMsg = document.getElementById("izinResultMsg");
     const btnSubmitIzin = document.getElementById("btnSubmitIzin");
@@ -263,6 +273,51 @@
       return (parts[0][0] + parts[1][0]).toUpperCase();
     }
 
+    function isGuruOrTendikUser(user) {
+      const idU = String(user?.id_user || "").trim().toUpperCase();
+      const kj = String(user?.kelas_jabatan || "").trim().toUpperCase();
+      const peran = String(user?.peran || user?.role || "").trim().toUpperCase();
+
+      if (peran === "SISWA") return false;
+      if (["GURU", "TENDIK", "KEPSEK", "KEPALA_SEKOLAH", "OPERATOR", "PEGAWAI", "ADMIN"].some(k => peran.includes(k))) {
+        return true;
+      }
+      if (/^(GURU|TENDIK|NIP|NIPY|PTK|KEPSEK)/.test(idU)) return true;
+      return /(GURU|TENDIK|KEPSEK|KEPALA SEKOLAH|OPERATOR|TU|TATA USAHA|PEGAWAI|STAF|STAFF|PUSTAKAWAN|LABORAN)/.test(kj);
+    }
+
+    function applyRoleFormUI(isGuru) {
+      currentUserIsGuru = Boolean(isGuru);
+
+      if (currentUserIsGuru) {
+        resRoleBadge.textContent = "GURU / TENDIK";
+        resRoleBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 shrink-0";
+        btnOpenIzinLabel.textContent = "Ajukan Izin / Sakit / Dinas";
+        izinModalTitle.textContent = "Ajukan Izin / Sakit / Dinas";
+        izinKeteranganInput.placeholder = "Contoh: Rapat dinas / Bimtek / Demam";
+        izinNoteText.innerHTML =
+          "📌 Pengajuan akan masuk antrean konfirmasi operator sekolah. Untuk <b>DINAS</b>, sertakan lokasi/nomor surat tugas pada alasan.";
+
+        if (!izinStatusSelect.querySelector('option[value="DINAS"]')) {
+          const optDinas = document.createElement("option");
+          optDinas.value = "DINAS";
+          optDinas.textContent = "🧳 Dinas Luar";
+          izinStatusSelect.appendChild(optDinas);
+        }
+      } else {
+        resRoleBadge.className = "hidden";
+        btnOpenIzinLabel.textContent = "Ajukan Izin / Sakit Hari Ini";
+        izinModalTitle.textContent = "Ajukan Izin / Sakit";
+        izinKeteranganInput.placeholder = "Contoh: Demam dan batuk sejak semalam";
+        izinNoteText.innerHTML =
+          "📌 Pengajuan akan masuk antrean konfirmasi operator sekolah. Untuk <b>sakit lebih dari 3 hari</b>, mohon kirimkan foto surat dokter ke wali kelas.";
+
+        const optDinas = izinStatusSelect.querySelector('option[value="DINAS"]');
+        if (optDinas) optDinas.remove();
+        if (izinStatusSelect.value === "DINAS") izinStatusSelect.value = "SAKIT";
+      }
+    }
+
     function urlBase64ToUint8Array(base64String) {
       const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
       const base64 = (base64String + padding).replace(/\-/g, "+").replace(/_/g, "/");
@@ -297,13 +352,16 @@
         localStorage.removeItem(STORAGE_KEY);
         inputBox.classList.remove("hidden");
         resultBox.classList.add("hidden");
-        inputError.textContent = `ID / NIS "${id}" tidak ditemukan di users_public.`;
+        inputError.textContent = `ID / NIS / NIP "${id}" tidak ditemukan di users_public.`;
         inputError.classList.remove("hidden");
         return;
       }
 
       localStorage.setItem(STORAGE_KEY, data.id_user);
       currentUserId = data.id_user;
+
+      const isGuru = isGuruOrTendikUser(data);
+      applyRoleFormUI(isGuru);
 
       document.getElementById("resAvatar").textContent = getInitials(data.nama);
       document.getElementById("resNama").textContent = data.nama;
@@ -343,7 +401,13 @@
         resPesanBox.classList.add("hidden");
       } else {
         const isLeaveStatus = (st) =>
-          st.includes("IZIN") || st.includes("IJIN") || st.includes("SAKIT");
+          st.includes("IZIN") || st.includes("IJIN") || st.includes("SAKIT") || st.includes("DINAS");
+
+        const formatLeaveLabel = (stRaw) => {
+          if (stRaw.includes("SAKIT")) return { label: "Sakit", upper: "SAKIT" };
+          if (stRaw.includes("DINAS")) return { label: "Dinas Luar", upper: "DINAS" };
+          return { label: "Izin", upper: "IZIN" };
+        };
 
         const logApprovedLeave = [...logs].reverse().find(l => {
           const st = String(l.status_kehadiran || "").toUpperCase();
@@ -387,7 +451,7 @@
               .from("jadwal_harian")
               .select("alasan_pulang_awal")
               .eq("tanggal", today)
-              .eq("target_key", "SISWA")
+              .eq("target_key", isGuru ? "GURU" : "SISWA")
               .maybeSingle();
 
             if (jadwalRow && jadwalRow.alasan_pulang_awal) {
@@ -407,19 +471,23 @@
           }
         } else if (logApprovedLeave) {
           const stRaw = String(logApprovedLeave.status_kehadiran || "").toUpperCase();
-          const isSakit = stRaw.includes("SAKIT");
+          const info = formatLeaveLabel(stRaw);
           const ket = (logApprovedLeave.keterangan || "").trim();
-          statusText = `Status: Diterima (${isSakit ? "Sakit" : "Izin"})`;
-          statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200/70";
-          pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) pengajuan ${isSakit ? "SAKIT" : "IZIN"} pada ${getTodayLabelWIB()} telah DITERIMA${ket ? " dengan keterangan: " + ket : ""}.`;
-          pesanClass = "rounded-xl bg-sky-50/90 border border-sky-200/80 p-3.5 text-xs text-sky-900 leading-relaxed flex items-start gap-2.5";
+          statusText = `Status: Diterima (${info.label})`;
+          statusClass = info.upper === "DINAS"
+            ? "text-xs font-semibold px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/70"
+            : "text-xs font-semibold px-3 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200/70";
+          pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) pengajuan ${info.upper} pada ${getTodayLabelWIB()} telah DITERIMA${ket ? " dengan keterangan: " + ket : ""}.`;
+          pesanClass = info.upper === "DINAS"
+            ? "rounded-xl bg-indigo-50/90 border border-indigo-200/80 p-3.5 text-xs text-indigo-900 leading-relaxed flex items-start gap-2.5"
+            : "rounded-xl bg-sky-50/90 border border-sky-200/80 p-3.5 text-xs text-sky-900 leading-relaxed flex items-start gap-2.5";
         } else if (logPendingLeave) {
           const stRaw = String(logPendingLeave.status_kehadiran || "").toUpperCase();
-          const isSakit = stRaw.includes("SAKIT");
+          const info = formatLeaveLabel(stRaw);
           const ket = (logPendingLeave.keterangan || "").trim();
-          statusText = `Status: Menunggu Konfirmasi (${isSakit ? "Sakit" : "Izin"})`;
+          statusText = `Status: Menunggu Konfirmasi (${info.label})`;
           statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70";
-          pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) tercatat mengajukan ${isSakit ? "SAKIT" : "IZIN"} pada ${getTodayLabelWIB()}${ket ? " dengan keterangan: " + ket : ""}.`;
+          pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) tercatat mengajukan ${info.upper} pada ${getTodayLabelWIB()}${ket ? " dengan keterangan: " + ket : ""}.`;
           pesanClass = "rounded-xl bg-amber-50/90 border border-amber-200/80 p-3.5 text-xs text-amber-900 leading-relaxed flex items-start gap-2.5";
         } else if (logIn) {
           const st = (logIn.status_kehadiran || "").toString().toUpperCase();
@@ -486,6 +554,7 @@
     document.getElementById("btnGanti").addEventListener("click", () => {
       localStorage.removeItem(STORAGE_KEY);
       currentUserId = null;
+      currentUserIsGuru = false;
       idUserInput.value = "";
       resPesanBox.classList.add("hidden");
       resultBox.classList.add("hidden");
@@ -494,8 +563,9 @@
       btnPush.className = "w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-semibold text-sm py-3 rounded-xl shadow-sm shadow-emerald-200 transition";
     });
 
-    // Event Modal Izin / Sakit
+    // Event Modal Izin / Sakit / Dinas
     document.getElementById("btnOpenIzin").addEventListener("click", () => {
+      applyRoleFormUI(currentUserIsGuru);
       izinResultMsg.className = "hidden";
       izinModal.classList.remove("hidden");
     });
@@ -512,6 +582,14 @@
       e.preventDefault();
       if (!currentUserId) return;
 
+      const selectedStatus = izinStatusSelect.value;
+      if (selectedStatus === "DINAS" && !currentUserIsGuru) {
+        izinResultMsg.classList.remove("hidden");
+        izinResultMsg.className = "rounded-xl p-3 text-xs bg-red-50 text-red-700 border border-red-200";
+        izinResultMsg.textContent = "⚠️ Jenis DINAS hanya tersedia untuk Guru / Tendik.";
+        return;
+      }
+
       btnSubmitIzin.disabled = true;
       btnSubmitIzin.textContent = "Mengirim...";
       izinResultMsg.className = "hidden";
@@ -526,8 +604,9 @@
           },
           body: JSON.stringify({
             id_user: currentUserId,
-            status: document.getElementById("izinStatus").value,
-            keterangan: document.getElementById("izinKeterangan").value.trim(),
+            status: selectedStatus,
+            jenis: selectedStatus,
+            keterangan: izinKeteranganInput.value.trim(),
             website: document.getElementById("izinWebsite").value.trim(),
           }),
         });
