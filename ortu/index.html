@@ -325,7 +325,7 @@
 
       const { data: logs, error: logErr } = await sb
         .from("scan_logs")
-        .select("mode, created_at, status_kehadiran, keterangan")
+        .select("mode, created_at, status_kehadiran, approval_status, keterangan")
         .eq("id_user", data.id_user)
         .gte("created_at", startWib)
         .lte("created_at", endWib)
@@ -342,22 +342,31 @@
         resKeterangan.className = "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70";
         resPesanBox.classList.add("hidden");
       } else {
-        const logIzinSakit = [...logs].reverse().find(l => {
-          const st = (l.status_kehadiran || "").toString().toUpperCase();
-          if (st.includes("REJECTED") || st.includes("DITOLAK")) return false;
-          return st.includes("IZIN") || st.includes("IJIN") || st.includes("SAKIT") || st.includes("PENDING");
-        });
-        const logPendingIn = [...logs].reverse().find(l => {
-          const isIn = String(l.mode).toUpperCase() === "IN";
+        const isLeaveStatus = (st) =>
+          st.includes("IZIN") || st.includes("IJIN") || st.includes("SAKIT");
+
+        const logApprovedLeave = [...logs].reverse().find(l => {
           const st = String(l.status_kehadiran || "").toUpperCase();
-          return isIn && st.includes("PENDING");
+          const ap = String(l.approval_status || "").toUpperCase();
+          const isRejected = st.includes("REJECTED") || st.includes("DITOLAK") || ap === "REJECTED" || ap === "DITOLAK";
+          return !isRejected && isLeaveStatus(st) && !st.includes("PENDING") && ap !== "PENDING";
         });
+
+        const logPendingLeave = [...logs].reverse().find(l => {
+          const st = String(l.status_kehadiran || "").toUpperCase();
+          const ap = String(l.approval_status || "").toUpperCase();
+          const isRejected = st.includes("REJECTED") || st.includes("DITOLAK") || ap === "REJECTED" || ap === "DITOLAK";
+          return !isRejected && (ap === "PENDING" || st.includes("PENDING"));
+        });
+
         const logIn = logs.find(l => {
-          const isIn = String(l.mode).toUpperCase() === "IN";
+          const mode = String(l.mode || "").toUpperCase();
           const st = String(l.status_kehadiran || "").toUpperCase();
-          return isIn && !st.includes("PENDING");
+          const ap = String(l.approval_status || "").toUpperCase();
+          return mode === "IN" && !isLeaveStatus(st) && !st.includes("PENDING") && ap !== "PENDING";
         });
-        const logOut = [...logs].reverse().find(l => String(l.mode).toUpperCase() === "OUT");
+
+        const logOut = [...logs].reverse().find(l => String(l.mode || "").toUpperCase() === "OUT");
 
         resJamDatang.textContent = logIn ? formatIsoToWibHHMM(logIn.created_at) : "--:--";
         resJamPulang.textContent = logOut ? formatIsoToWibHHMM(logOut.created_at) : "--:--";
@@ -396,9 +405,18 @@
             pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) tercatat PULANG dari SMP Pembangunan pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logOut.created_at)}. Semoga selamat sampai di rumah.`;
             pesanClass = "rounded-xl bg-emerald-50/90 border border-emerald-200/80 p-3.5 text-xs text-emerald-900 leading-relaxed flex items-start gap-2.5";
           }
-        } else if (logPendingIn) {
-          const isSakit = String(logPendingIn.status_kehadiran || "").toUpperCase().includes("SAKIT");
-          const ket = (logPendingIn.keterangan || "").trim();
+        } else if (logApprovedLeave) {
+          const stRaw = String(logApprovedLeave.status_kehadiran || "").toUpperCase();
+          const isSakit = stRaw.includes("SAKIT");
+          const ket = (logApprovedLeave.keterangan || "").trim();
+          statusText = `Status: Diterima (${isSakit ? "Sakit" : "Izin"})`;
+          statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200/70";
+          pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) pengajuan ${isSakit ? "SAKIT" : "IZIN"} pada ${getTodayLabelWIB()} telah DITERIMA${ket ? " dengan keterangan: " + ket : ""}.`;
+          pesanClass = "rounded-xl bg-sky-50/90 border border-sky-200/80 p-3.5 text-xs text-sky-900 leading-relaxed flex items-start gap-2.5";
+        } else if (logPendingLeave) {
+          const stRaw = String(logPendingLeave.status_kehadiran || "").toUpperCase();
+          const isSakit = stRaw.includes("SAKIT");
+          const ket = (logPendingLeave.keterangan || "").trim();
           statusText = `Status: Menunggu Konfirmasi (${isSakit ? "Sakit" : "Izin"})`;
           statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70";
           pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) tercatat mengajukan ${isSakit ? "SAKIT" : "IZIN"} pada ${getTodayLabelWIB()}${ket ? " dengan keterangan: " + ket : ""}.`;
@@ -416,21 +434,6 @@
             pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) tercatat HADIR pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logIn.created_at)}. Terima kasih.`;
             pesanClass = "rounded-xl bg-blue-50/80 border border-blue-100 p-3.5 text-xs text-slate-700 leading-relaxed flex items-start gap-2.5";
           }
-        } else if (logIzinSakit) {
-          const stRaw = String(logIzinSakit.status_kehadiran || "").toUpperCase();
-          const isPending = stRaw.includes("PENDING");
-          const isSakit = stRaw.includes("SAKIT");
-          statusText = isPending
-            ? `Status: Menunggu Konfirmasi (${isSakit ? "Sakit" : "Izin"})`
-            : (isSakit ? "Status: Sakit" : "Status: Izin");
-          statusClass = isPending
-            ? "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70"
-            : "text-xs font-semibold px-3 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200/70";
-          const ket = (logIzinSakit.keterangan || "").trim();
-          pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) tercatat ${isPending ? "mengajukan " : ""}${isSakit ? "SAKIT" : "IZIN"} pada ${getTodayLabelWIB()}${ket ? " dengan keterangan: " + ket : ""}.`;
-          pesanClass = isPending
-            ? "rounded-xl bg-amber-50/90 border border-amber-200/80 p-3.5 text-xs text-amber-900 leading-relaxed flex items-start gap-2.5"
-            : "rounded-xl bg-sky-50/90 border border-sky-200/80 p-3.5 text-xs text-sky-900 leading-relaxed flex items-start gap-2.5";
         }
 
         resKeterangan.textContent = statusText;
@@ -516,7 +519,11 @@
       try {
         const res = await fetch(IZIN_API_URL, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "apikey": SUPABASE_ANON_KEY,
+            "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+          },
           body: JSON.stringify({
             id_user: currentUserId,
             status: document.getElementById("izinStatus").value,
@@ -527,7 +534,7 @@
         const json = await res.json();
 
         izinResultMsg.classList.remove("hidden");
-        if (json.ok) {
+        if (res.ok && json.ok) {
           if (json.leave_id) localStorage.setItem(LEAVE_STORAGE_KEY, String(json.leave_id));
           izinResultMsg.className = "rounded-xl p-3 text-xs bg-emerald-50 text-emerald-700 border border-emerald-200";
           izinResultMsg.textContent = "✅ " + (json.message || "Pengajuan terkirim.") + (json.leave_id ? ` (Ref #${json.leave_id})` : "");
