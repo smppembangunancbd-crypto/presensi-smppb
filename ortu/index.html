@@ -27,7 +27,7 @@
         </svg>
       </div>
       <h1 class="text-lg font-bold tracking-tight">Presensi SMP Pembangunan</h1>
-      <p id="headerSubtitle" class="text-xs text-slate-300 mt-1">Pantau kehadiran &amp; terima notifikasi langsung</p>
+      <p class="text-xs text-slate-300 mt-1">Pantau kehadiran &amp; terima notifikasi langsung</p>
     </div>
 
     <div class="p-6 space-y-5">
@@ -35,8 +35,8 @@
       <!-- Form Input (Hanya muncul sekali) -->
       <div id="inputBox" class="space-y-3.5">
         <div class="space-y-1">
-          <label for="idUserInput" class="block text-sm font-semibold text-slate-800">ID / NIS Siswa atau NIP Guru</label>
-          <p class="text-xs text-slate-500">Masukkan satu kali untuk menyimpan data di HP ini.</p>
+          <label for="idUserInput" class="block text-sm font-semibold text-slate-800">ID / NIS Pengguna</label>
+          <p class="text-xs text-slate-500">Masukkan satu kali untuk menyimpan data di HP ini (Siswa / Guru / Tendik).</p>
         </div>
         <div class="relative flex items-center gap-2">
           <div class="relative flex-1">
@@ -57,18 +57,21 @@
       <!-- Hasil Pencarian -->
       <div id="resultBox" class="hidden space-y-4">
 
-        <!-- Profil Siswa / Guru -->
-        <div class="flex items-center justify-between gap-3 bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80">
-          <div class="flex items-center gap-3 min-w-0">
-            <div id="resAvatar" class="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-sm">
+        <!-- Profil Pengguna (Anti-tumpuk, mendukung Siswa & Guru/Tendik) -->
+        <div class="flex items-start justify-between gap-3 bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80">
+          <div class="flex items-start gap-3 min-w-0 flex-1">
+            <div id="resAvatar" class="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-sm mt-0.5">
               S
             </div>
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5">
-                <p id="resNama" class="font-bold text-slate-800 text-sm truncate">-</p>
-                <span id="resRoleBadge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 shrink-0">GURU</span>
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <p id="resNama" class="font-bold text-slate-800 text-sm leading-snug break-words">-</p>
+                <span id="resRoleBadge" class="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 shrink-0">
+                  Siswa
+                </span>
               </div>
-              <p id="resKelas" class="text-xs text-slate-500 truncate mt-0.5">-</p>
+              <p id="resKelas" class="text-xs text-slate-600 leading-snug break-words">-</p>
+              <p id="resIdMeta" class="text-[11px] font-medium text-slate-400">ID: -</p>
             </div>
           </div>
           <button id="btnGanti"
@@ -79,12 +82,12 @@
 
         <!-- Kartu Kehadiran Hari Ini -->
         <div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm space-y-3.5">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
               <span class="text-xs font-semibold text-slate-700">Kehadiran Hari Ini</span>
             </div>
-            <span id="resTanggal" class="text-[11px] font-medium text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">-</span>
+            <span id="resTanggal" class="text-[11px] font-medium text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full shrink-0">-</span>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
@@ -113,7 +116,7 @@
 
           <!-- Status Badge -->
           <div class="flex justify-center pt-0.5">
-            <p id="resKeterangan" class="text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-600">
+            <p id="resKeterangan" class="text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-center">
               Memuat status...
             </p>
           </div>
@@ -123,11 +126,11 @@
             <svg class="w-4 h-4 shrink-0 mt-0.5 opacity-80" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20 10 10 0 000-20z" />
             </svg>
-            <span id="resPesanText"></span>
+            <span id="resPesanText" class="break-words"></span>
           </div>
         </div>
 
-        <!-- Tombol Aksi: Notifikasi & Ajukan Izin/Sakit(/Dinas) -->
+        <!-- Tombol Aksi: Notifikasi & Ajukan Izin/Sakit/Dinas -->
         <div class="space-y-2.5 pt-1">
           <button id="btnPush"
             class="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-semibold text-sm py-3 rounded-xl shadow-sm shadow-emerald-200 transition">
@@ -156,7 +159,7 @@
     </div>
   </div>
 
-  <!-- Modal Form Pengajuan Izin / Sakit (/ Dinas untuk Guru) -->
+  <!-- Modal Form Pengajuan Izin / Sakit / Dinas -->
   <div id="izinModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -175,21 +178,22 @@
           aria-hidden="true" class="hidden" />
 
         <div class="space-y-1.5">
-          <label for="izinStatus" class="block text-xs font-semibold text-slate-700">Status</label>
+          <label class="block text-xs font-semibold text-slate-700">Status</label>
           <select id="izinStatus" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
             <option value="SAKIT">🤒 Sakit</option>
             <option value="IZIN">📩 Izin</option>
+            <option id="optDinas" value="DINAS" class="hidden">🧳 Dinas Luar (Guru/Tendik)</option>
           </select>
         </div>
 
         <div class="space-y-1.5">
-          <label for="izinKeterangan" class="block text-xs font-semibold text-slate-700">Alasan / Keterangan (Wajib)</label>
+          <label for="izinKeterangan" class="block text-xs font-semibold text-slate-700">Alasan (Wajib)</label>
           <textarea id="izinKeterangan" rows="3" required minlength="3"
             placeholder="Contoh: Demam dan batuk sejak semalam"
             class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
         </div>
 
-        <p id="izinNoteText" class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200/70 rounded-xl px-3 py-2 leading-relaxed">
+        <p id="izinNote" class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200/70 rounded-xl px-3 py-2 leading-relaxed">
           📌 Pengajuan akan masuk antrean konfirmasi operator sekolah. Untuk <b>sakit lebih dari 3 hari</b>, mohon kirimkan foto surat dokter ke wali kelas.
         </p>
 
@@ -209,11 +213,10 @@
     const IZIN_API_URL = `${SUPABASE_URL}/functions/v1/submit-izin-web`;
     const VAPID_PUBLIC_KEY = "BPavmh0nY-Fk_6aI41Q3UmKVtot1j1Yem7l8DSxFoZN-6rYLefDUaCHMQWPbd1oeDmcw0bVr-w419W2pWkQLCsY";
     const STORAGE_KEY = "smppb_id_user";
-    const LEAVE_STORAGE_KEY = "smppb_last_leave_id";
 
     const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     let currentUserId = null;
-    let currentUserIsGuru = false;
+    let currentRole = "SISWA";
 
     const inputBox = document.getElementById("inputBox");
     const resultBox = document.getElementById("resultBox");
@@ -222,19 +225,15 @@
     const pushMsg = document.getElementById("pushMsg");
     const resPesanBox = document.getElementById("resPesanBox");
     const resPesanText = document.getElementById("resPesanText");
-    const resRoleBadge = document.getElementById("resRoleBadge");
     const btnPush = document.getElementById("btnPush");
     const btnPushLabel = document.getElementById("btnPushLabel");
-    const btnOpenIzinLabel = document.getElementById("btnOpenIzinLabel");
 
     const izinModal = document.getElementById("izinModal");
-    const izinModalTitle = document.getElementById("izinModalTitle");
-    const izinStatusSelect = document.getElementById("izinStatus");
-    const izinKeteranganInput = document.getElementById("izinKeterangan");
-    const izinNoteText = document.getElementById("izinNoteText");
     const izinForm = document.getElementById("izinForm");
     const izinResultMsg = document.getElementById("izinResultMsg");
     const btnSubmitIzin = document.getElementById("btnSubmitIzin");
+    const optDinas = document.getElementById("optDinas");
+    const izinStatus = document.getElementById("izinStatus");
 
     function getTodayWIB() {
       return new Intl.DateTimeFormat("en-CA", {
@@ -273,49 +272,13 @@
       return (parts[0][0] + parts[1][0]).toUpperCase();
     }
 
-    function isGuruOrTendikUser(user) {
-      const idU = String(user?.id_user || "").trim().toUpperCase();
-      const kj = String(user?.kelas_jabatan || "").trim().toUpperCase();
-      const peran = String(user?.peran || user?.role || "").trim().toUpperCase();
-
-      if (peran === "SISWA") return false;
-      if (["GURU", "TENDIK", "KEPSEK", "KEPALA_SEKOLAH", "OPERATOR", "PEGAWAI", "ADMIN"].some(k => peran.includes(k))) {
-        return true;
-      }
-      if (/^(GURU|TENDIK|NIP|NIPY|PTK|KEPSEK)/.test(idU)) return true;
-      return /(GURU|TENDIK|KEPSEK|KEPALA SEKOLAH|OPERATOR|TU|TATA USAHA|PEGAWAI|STAF|STAFF|PUSTAKAWAN|LABORAN)/.test(kj);
-    }
-
-    function applyRoleFormUI(isGuru) {
-      currentUserIsGuru = Boolean(isGuru);
-
-      if (currentUserIsGuru) {
-        resRoleBadge.textContent = "GURU / TENDIK";
-        resRoleBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 shrink-0";
-        btnOpenIzinLabel.textContent = "Ajukan Izin / Sakit / Dinas";
-        izinModalTitle.textContent = "Ajukan Izin / Sakit / Dinas";
-        izinKeteranganInput.placeholder = "Contoh: Rapat dinas / Bimtek / Demam";
-        izinNoteText.innerHTML =
-          "📌 Pengajuan akan masuk antrean konfirmasi operator sekolah. Untuk <b>DINAS</b>, sertakan lokasi/nomor surat tugas pada alasan.";
-
-        if (!izinStatusSelect.querySelector('option[value="DINAS"]')) {
-          const optDinas = document.createElement("option");
-          optDinas.value = "DINAS";
-          optDinas.textContent = "🧳 Dinas Luar";
-          izinStatusSelect.appendChild(optDinas);
-        }
-      } else {
-        resRoleBadge.className = "hidden";
-        btnOpenIzinLabel.textContent = "Ajukan Izin / Sakit Hari Ini";
-        izinModalTitle.textContent = "Ajukan Izin / Sakit";
-        izinKeteranganInput.placeholder = "Contoh: Demam dan batuk sejak semalam";
-        izinNoteText.innerHTML =
-          "📌 Pengajuan akan masuk antrean konfirmasi operator sekolah. Untuk <b>sakit lebih dari 3 hari</b>, mohon kirimkan foto surat dokter ke wali kelas.";
-
-        const optDinas = izinStatusSelect.querySelector('option[value="DINAS"]');
-        if (optDinas) optDinas.remove();
-        if (izinStatusSelect.value === "DINAS") izinStatusSelect.value = "SAKIT";
-      }
+    function detectRole(row) {
+      const idU = String(row?.id_user || "").trim().toUpperCase();
+      const kj = String(row?.kelas_jabatan || "").trim().toUpperCase();
+      const isStaff =
+        /^(GURU|TENDIK|NIP|NIPY|PTK|KEPSEK)/.test(idU) ||
+        /(GURU|TENDIK|KEPSEK|KEPALA SEKOLAH|OPERATOR|TU|TATA USAHA|PEGAWAI|STAF|STAFF)/.test(kj);
+      return isStaff ? "GURU" : "SISWA";
     }
 
     function urlBase64ToUint8Array(base64String) {
@@ -330,6 +293,31 @@
     function setPushActiveUI() {
       btnPushLabel.textContent = "Notifikasi Sudah Aktif di HP Ini";
       btnPush.className = "w-full flex items-center justify-center gap-2 bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-sm py-3 rounded-xl transition";
+    }
+
+    function applyRoleUI(role) {
+      currentRole = role;
+      const badge = document.getElementById("resRoleBadge");
+      const btnOpenIzinLabel = document.getElementById("btnOpenIzinLabel");
+      const izinModalTitle = document.getElementById("izinModalTitle");
+      const izinNote = document.getElementById("izinNote");
+
+      if (role === "GURU") {
+        badge.textContent = "Guru / Tendik";
+        badge.className = "inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 shrink-0";
+        optDinas.classList.remove("hidden");
+        btnOpenIzinLabel.textContent = "Ajukan Izin / Sakit / Dinas";
+        izinModalTitle.textContent = "Ajukan Izin / Sakit / Dinas";
+        izinNote.innerHTML = "📌 Pengajuan akan masuk antrean konfirmasi operator sekolah. Untuk <b>Dinas Luar</b>, sertakan nomor surat tugas atau lokasi kegiatan.";
+      } else {
+        badge.textContent = "Siswa";
+        badge.className = "inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 shrink-0";
+        optDinas.classList.add("hidden");
+        if (izinStatus.value === "DINAS") izinStatus.value = "SAKIT";
+        btnOpenIzinLabel.textContent = "Ajukan Izin / Sakit Hari Ini";
+        izinModalTitle.textContent = "Ajukan Izin / Sakit";
+        izinNote.innerHTML = "📌 Pengajuan akan masuk antrean konfirmasi operator sekolah. Untuk <b>sakit lebih dari 3 hari</b>, mohon kirimkan foto surat dokter ke wali kelas.";
+      }
     }
 
     async function loadSiswa(rawId) {
@@ -352,21 +340,21 @@
         localStorage.removeItem(STORAGE_KEY);
         inputBox.classList.remove("hidden");
         resultBox.classList.add("hidden");
-        inputError.textContent = `ID / NIS / NIP "${id}" tidak ditemukan di users_public.`;
+        inputError.textContent = `ID / NIS "${id}" tidak ditemukan di users_public.`;
         inputError.classList.remove("hidden");
         return;
       }
 
       localStorage.setItem(STORAGE_KEY, data.id_user);
       currentUserId = data.id_user;
-
-      const isGuru = isGuruOrTendikUser(data);
-      applyRoleFormUI(isGuru);
+      const role = detectRole(data);
 
       document.getElementById("resAvatar").textContent = getInitials(data.nama);
       document.getElementById("resNama").textContent = data.nama;
-      document.getElementById("resKelas").textContent = (data.kelas_jabatan || "-") + " • ID: " + data.id_user;
+      document.getElementById("resKelas").textContent = data.kelas_jabatan || "-";
+      document.getElementById("resIdMeta").textContent = "ID: " + data.id_user;
       document.getElementById("resTanggal").textContent = getTodayLabelWIB();
+      applyRoleUI(role);
 
       inputBox.classList.add("hidden");
       resultBox.classList.remove("hidden");
@@ -383,7 +371,7 @@
 
       const { data: logs, error: logErr } = await sb
         .from("scan_logs")
-        .select("mode, created_at, status_kehadiran, approval_status, keterangan")
+        .select("mode, created_at, status_kehadiran, keterangan")
         .eq("id_user", data.id_user)
         .gte("created_at", startWib)
         .lte("created_at", endWib)
@@ -391,67 +379,46 @@
 
       if (logErr) {
         resKeterangan.textContent = "Gagal memuat status kehadiran: " + logErr.message;
-        resKeterangan.className = "text-xs font-semibold px-3 py-1 rounded-full bg-red-50 text-red-700 border border-red-100";
+        resKeterangan.className = "text-xs font-semibold px-3 py-1 rounded-full bg-red-50 text-red-700 border border-red-100 text-center";
         resPesanBox.classList.add("hidden");
       } else if (!logs || logs.length === 0) {
         resJamDatang.textContent = "--:--";
         resJamPulang.textContent = "--:--";
         resKeterangan.textContent = "Belum melakukan presensi hari ini";
-        resKeterangan.className = "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70";
+        resKeterangan.className = "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70 text-center";
         resPesanBox.classList.add("hidden");
       } else {
-        const isLeaveStatus = (st) =>
-          st.includes("IZIN") || st.includes("IJIN") || st.includes("SAKIT") || st.includes("DINAS");
-
-        const formatLeaveLabel = (stRaw) => {
-          if (stRaw.includes("SAKIT")) return { label: "Sakit", upper: "SAKIT" };
-          if (stRaw.includes("DINAS")) return { label: "Dinas Luar", upper: "DINAS" };
-          return { label: "Izin", upper: "IZIN" };
-        };
-
-        const logApprovedLeave = [...logs].reverse().find(l => {
-          const st = String(l.status_kehadiran || "").toUpperCase();
-          const ap = String(l.approval_status || "").toUpperCase();
-          const isRejected = st.includes("REJECTED") || st.includes("DITOLAK") || ap === "REJECTED" || ap === "DITOLAK";
-          return !isRejected && isLeaveStatus(st) && !st.includes("PENDING") && ap !== "PENDING";
+        const logLeave = [...logs].reverse().find(l => {
+          const st = (l.status_kehadiran || "").toString().toUpperCase();
+          return st.includes("IZIN") || st.includes("IJIN") || st.includes("SAKIT") || st.includes("DINAS") || st.includes("PENDING");
         });
-
-        const logPendingLeave = [...logs].reverse().find(l => {
-          const st = String(l.status_kehadiran || "").toUpperCase();
-          const ap = String(l.approval_status || "").toUpperCase();
-          const isRejected = st.includes("REJECTED") || st.includes("DITOLAK") || ap === "REJECTED" || ap === "DITOLAK";
-          return !isRejected && (ap === "PENDING" || st.includes("PENDING"));
-        });
-
-        const logIn = logs.find(l => {
-          const mode = String(l.mode || "").toUpperCase();
-          const st = String(l.status_kehadiran || "").toUpperCase();
-          const ap = String(l.approval_status || "").toUpperCase();
-          return mode === "IN" && !isLeaveStatus(st) && !st.includes("PENDING") && ap !== "PENDING";
-        });
-
-        const logOut = [...logs].reverse().find(l => String(l.mode || "").toUpperCase() === "OUT");
+        const logIn = logs.find(l => String(l.mode).toUpperCase() === "IN");
+        const logOut = [...logs].reverse().find(l => String(l.mode).toUpperCase() === "OUT");
 
         resJamDatang.textContent = logIn ? formatIsoToWibHHMM(logIn.created_at) : "--:--";
         resJamPulang.textContent = logOut ? formatIsoToWibHHMM(logOut.created_at) : "--:--";
 
         let statusText = "Belum melakukan presensi hari ini";
-        let statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70";
+        let statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70 text-center";
         let pesanText = "";
         let pesanClass = "rounded-xl bg-blue-50/80 border border-blue-100 p-3.5 text-xs text-slate-700 leading-relaxed flex items-start gap-2.5";
+
+        const subjek = role === "GURU"
+          ? `${data.nama} (${data.kelas_jabatan || "Guru/Tendik"})`
+          : `${data.nama} (${data.kelas_jabatan || "-"})`;
 
         if (logOut) {
           const stOut = (logOut.status_kehadiran || "").toString().toUpperCase();
           if (stOut.includes("PULANG_AWAL") || stOut.includes("AWAL")) {
             statusText = "Status: Pulang Lebih Awal";
-            statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200/70";
+            statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200/70 text-center";
 
             let alasanText = "";
             const { data: jadwalRow } = await sb
               .from("jadwal_harian")
               .select("alasan_pulang_awal")
               .eq("tanggal", today)
-              .eq("target_key", isGuru ? "GURU" : "SISWA")
+              .eq("target_key", role === "GURU" ? "GURU" : "SISWA")
               .maybeSingle();
 
             if (jadwalRow && jadwalRow.alasan_pulang_awal) {
@@ -459,49 +426,47 @@
             }
 
             pesanText = alasanText
-              ? `${data.nama} (${data.kelas_jabatan || "-"}) tercatat PULANG LEBIH AWAL dari SMP Pembangunan pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logOut.created_at)} karena ${alasanText}.`
-              : `${data.nama} (${data.kelas_jabatan || "-"}) tercatat PULANG LEBIH AWAL dari SMP Pembangunan pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logOut.created_at)}.`;
+              ? `${subjek} tercatat PULANG LEBIH AWAL dari SMP Pembangunan pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logOut.created_at)} karena ${alasanText}.`
+              : `${subjek} tercatat PULANG LEBIH AWAL dari SMP Pembangunan pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logOut.created_at)}.`;
 
             pesanClass = "rounded-xl bg-orange-50/90 border border-orange-200/80 p-3.5 text-xs text-orange-900 leading-relaxed flex items-start gap-2.5";
           } else {
             statusText = "Status: Sudah Pulang";
-            statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70";
-            pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) tercatat PULANG dari SMP Pembangunan pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logOut.created_at)}. Semoga selamat sampai di rumah.`;
+            statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-center";
+            pesanText = `${subjek} tercatat PULANG dari SMP Pembangunan pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logOut.created_at)}. Semoga selamat sampai di rumah.`;
             pesanClass = "rounded-xl bg-emerald-50/90 border border-emerald-200/80 p-3.5 text-xs text-emerald-900 leading-relaxed flex items-start gap-2.5";
           }
-        } else if (logApprovedLeave) {
-          const stRaw = String(logApprovedLeave.status_kehadiran || "").toUpperCase();
-          const info = formatLeaveLabel(stRaw);
-          const ket = (logApprovedLeave.keterangan || "").trim();
-          statusText = `Status: Diterima (${info.label})`;
-          statusClass = info.upper === "DINAS"
-            ? "text-xs font-semibold px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/70"
-            : "text-xs font-semibold px-3 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200/70";
-          pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) pengajuan ${info.upper} pada ${getTodayLabelWIB()} telah DITERIMA${ket ? " dengan keterangan: " + ket : ""}.`;
-          pesanClass = info.upper === "DINAS"
-            ? "rounded-xl bg-indigo-50/90 border border-indigo-200/80 p-3.5 text-xs text-indigo-900 leading-relaxed flex items-start gap-2.5"
-            : "rounded-xl bg-sky-50/90 border border-sky-200/80 p-3.5 text-xs text-sky-900 leading-relaxed flex items-start gap-2.5";
-        } else if (logPendingLeave) {
-          const stRaw = String(logPendingLeave.status_kehadiran || "").toUpperCase();
-          const info = formatLeaveLabel(stRaw);
-          const ket = (logPendingLeave.keterangan || "").trim();
-          statusText = `Status: Menunggu Konfirmasi (${info.label})`;
-          statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70";
-          pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) tercatat mengajukan ${info.upper} pada ${getTodayLabelWIB()}${ket ? " dengan keterangan: " + ket : ""}.`;
-          pesanClass = "rounded-xl bg-amber-50/90 border border-amber-200/80 p-3.5 text-xs text-amber-900 leading-relaxed flex items-start gap-2.5";
         } else if (logIn) {
           const st = (logIn.status_kehadiran || "").toString().toUpperCase();
           if (st.includes("TERLAMBAT") || st.includes("LATE")) {
             statusText = "Status: Hadir (Terlambat)";
-            statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70";
-            pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) hadir TERLAMBAT pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logIn.created_at)}. Mohon perhatian untuk hadir lebih awal.`;
+            statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70 text-center";
+            pesanText = `${subjek} hadir TERLAMBAT pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logIn.created_at)}. Mohon perhatian untuk hadir lebih awal.`;
             pesanClass = "rounded-xl bg-amber-50/90 border border-amber-200/80 p-3.5 text-xs text-amber-900 leading-relaxed flex items-start gap-2.5";
           } else {
             statusText = "Status: Hadir di Sekolah";
-            statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70";
-            pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) tercatat HADIR pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logIn.created_at)}. Terima kasih.`;
+            statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-center";
+            pesanText = `${subjek} tercatat HADIR pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logIn.created_at)}. Terima kasih.`;
             pesanClass = "rounded-xl bg-blue-50/80 border border-blue-100 p-3.5 text-xs text-slate-700 leading-relaxed flex items-start gap-2.5";
           }
+        } else if (logLeave) {
+          const stRaw = String(logLeave.status_kehadiran || "").toUpperCase();
+          const isPending = stRaw.includes("PENDING");
+          const isSakit = stRaw.includes("SAKIT");
+          const isDinas = stRaw.includes("DINAS");
+          const labelJenis = isDinas ? "Dinas Luar" : isSakit ? "Sakit" : "Izin";
+
+          statusText = isPending
+            ? `Status: Menunggu Konfirmasi (${labelJenis})`
+            : `Status: ${labelJenis}`;
+          statusClass = isPending
+            ? "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70 text-center"
+            : "text-xs font-semibold px-3 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200/70 text-center";
+          const ket = (logLeave.keterangan || "").trim();
+          pesanText = `${subjek} tercatat ${isPending ? "mengajukan " : ""}${labelJenis.toUpperCase()} pada ${getTodayLabelWIB()}${ket ? " dengan keterangan: " + ket : ""}.`;
+          pesanClass = isPending
+            ? "rounded-xl bg-amber-50/90 border border-amber-200/80 p-3.5 text-xs text-amber-900 leading-relaxed flex items-start gap-2.5"
+            : "rounded-xl bg-sky-50/90 border border-sky-200/80 p-3.5 text-xs text-sky-900 leading-relaxed flex items-start gap-2.5";
         }
 
         resKeterangan.textContent = statusText;
@@ -554,7 +519,7 @@
     document.getElementById("btnGanti").addEventListener("click", () => {
       localStorage.removeItem(STORAGE_KEY);
       currentUserId = null;
-      currentUserIsGuru = false;
+      currentRole = "SISWA";
       idUserInput.value = "";
       resPesanBox.classList.add("hidden");
       resultBox.classList.add("hidden");
@@ -565,7 +530,6 @@
 
     // Event Modal Izin / Sakit / Dinas
     document.getElementById("btnOpenIzin").addEventListener("click", () => {
-      applyRoleFormUI(currentUserIsGuru);
       izinResultMsg.className = "hidden";
       izinModal.classList.remove("hidden");
     });
@@ -582,11 +546,11 @@
       e.preventDefault();
       if (!currentUserId) return;
 
-      const selectedStatus = izinStatusSelect.value;
-      if (selectedStatus === "DINAS" && !currentUserIsGuru) {
-        izinResultMsg.classList.remove("hidden");
+      const selectedJenis = izinStatus.value;
+      if (selectedJenis === "DINAS" && currentRole !== "GURU") {
         izinResultMsg.className = "rounded-xl p-3 text-xs bg-red-50 text-red-700 border border-red-200";
         izinResultMsg.textContent = "⚠️ Jenis DINAS hanya tersedia untuk Guru / Tendik.";
+        izinResultMsg.classList.remove("hidden");
         return;
       }
 
@@ -597,26 +561,21 @@
       try {
         const res = await fetch(IZIN_API_URL, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "apikey": SUPABASE_ANON_KEY,
-            "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             id_user: currentUserId,
-            status: selectedStatus,
-            jenis: selectedStatus,
-            keterangan: izinKeteranganInput.value.trim(),
+            status: selectedJenis,
+            jenis: selectedJenis,
+            keterangan: document.getElementById("izinKeterangan").value.trim(),
             website: document.getElementById("izinWebsite").value.trim(),
           }),
         });
         const json = await res.json();
 
         izinResultMsg.classList.remove("hidden");
-        if (res.ok && json.ok) {
-          if (json.leave_id) localStorage.setItem(LEAVE_STORAGE_KEY, String(json.leave_id));
+        if (json.ok) {
           izinResultMsg.className = "rounded-xl p-3 text-xs bg-emerald-50 text-emerald-700 border border-emerald-200";
-          izinResultMsg.textContent = "✅ " + (json.message || "Pengajuan terkirim.") + (json.leave_id ? ` (Ref #${json.leave_id})` : "");
+          izinResultMsg.textContent = "✅ " + (json.message || "Pengajuan terkirim.");
           izinForm.reset();
           await loadSiswa(currentUserId);
         } else {
