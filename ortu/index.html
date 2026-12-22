@@ -154,7 +154,7 @@
     </div>
   </div>
 
-  <!-- Modal Form Pengajuan Izin / Sakit -->
+  <!-- Modal Form Pengajuan -->
   <div id="izinModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -177,6 +177,7 @@
           <select id="izinStatus" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
             <option value="SAKIT">🤒 Sakit</option>
             <option value="IZIN">📩 Izin</option>
+            <option id="optDinas" value="DINAS" class="hidden">🧳 Dinas</option>
           </select>
         </div>
 
@@ -226,6 +227,7 @@
     const izinForm = document.getElementById("izinForm");
     const izinResultMsg = document.getElementById("izinResultMsg");
     const btnSubmitIzin = document.getElementById("btnSubmitIzin");
+    const optDinas = document.getElementById("optDinas");
     const izinStatus = document.getElementById("izinStatus");
 
     function getTodayWIB() {
@@ -274,6 +276,16 @@
       return isStaff ? "GURU" : "SISWA";
     }
 
+    function applyRoleOptions(role) {
+      currentRole = role;
+      if (role === "GURU") {
+        optDinas.classList.remove("hidden");
+      } else {
+        optDinas.classList.add("hidden");
+        if (izinStatus.value === "DINAS") izinStatus.value = "SAKIT";
+      }
+    }
+
     function urlBase64ToUint8Array(base64String) {
       const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
       const base64 = (base64String + padding).replace(/\-/g, "+").replace(/_/g, "/");
@@ -315,7 +327,7 @@
 
       localStorage.setItem(STORAGE_KEY, data.id_user);
       currentUserId = data.id_user;
-      currentRole = detectRole(data);
+      applyRoleOptions(detectRole(data));
 
       document.getElementById("resAvatar").textContent = getInitials(data.nama);
       document.getElementById("resNama").textContent = data.nama;
@@ -419,7 +431,7 @@
           const isPending = stRaw.includes("PENDING");
           const isSakit = stRaw.includes("SAKIT");
           const isDinas = stRaw.includes("DINAS");
-          const labelJenis = isDinas ? "Dinas Luar" : isSakit ? "Sakit" : "Izin";
+          const labelJenis = isDinas ? "Dinas" : isSakit ? "Sakit" : "Izin";
 
           statusText = isPending
             ? `Status: Menunggu Konfirmasi (${labelJenis})`
@@ -484,7 +496,7 @@
     document.getElementById("btnGanti").addEventListener("click", () => {
       localStorage.removeItem(STORAGE_KEY);
       currentUserId = null;
-      currentRole = "SISWA";
+      applyRoleOptions("SISWA");
       idUserInput.value = "";
       resPesanBox.classList.add("hidden");
       resultBox.classList.add("hidden");
@@ -493,7 +505,7 @@
       btnPush.className = "w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-semibold text-sm py-3 rounded-xl shadow-sm shadow-emerald-200 transition";
     });
 
-    // Event Modal Izin / Sakit
+    // Event Modal Izin / Sakit / Dinas
     document.getElementById("btnOpenIzin").addEventListener("click", () => {
       izinResultMsg.className = "hidden";
       izinModal.classList.remove("hidden");
