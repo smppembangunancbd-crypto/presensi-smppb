@@ -159,7 +159,7 @@
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
         <div>
           <h2 class="text-sm font-bold text-slate-800">Ajukan Izin / Sakit</h2>
-          <p class="text-[11px] text-slate-500">Senin–Jumat, sesuai jam pengajuan sekolah</p>
+          <p class="text-[11px] text-slate-500">Senin–Jumat, diverifikasi operator sekolah</p>
         </div>
         <button id="btnCloseIzin" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-sm font-bold">
           &times;
@@ -167,6 +167,10 @@
       </div>
 
       <form id="izinForm" class="p-5 space-y-4">
+        <!-- Honeypot anti-bot (jangan diisi manusia) -->
+        <input id="izinWebsite" name="website" type="text" tabindex="-1" autocomplete="off"
+          aria-hidden="true" class="hidden" />
+
         <div class="space-y-1.5">
           <label class="block text-xs font-semibold text-slate-700">Status</label>
           <select id="izinStatus" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
@@ -182,14 +186,8 @@
             class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
         </div>
 
-        <div class="space-y-1.5">
-          <label for="izinTglLahir" class="block text-xs font-semibold text-slate-700">Verifikasi Tanggal Lahir Siswa (Wajib)</label>
-          <input id="izinTglLahir" type="date" required
-            class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
-        </div>
-
         <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200/70 rounded-xl px-3 py-2 leading-relaxed">
-          📌 Untuk keterangan <b>sakit lebih dari 3 hari</b>, mohon tetap menyerahkan/mengirimkan foto surat dokter ke wali kelas.
+          📌 Pengajuan akan masuk antrean konfirmasi operator sekolah. Untuk <b>sakit lebih dari 3 hari</b>, mohon kirimkan foto surat dokter ke wali kelas.
         </p>
 
         <button type="submit" id="btnSubmitIzin"
@@ -345,7 +343,7 @@
       } else {
         const logIzinSakit = [...logs].reverse().find(l => {
           const st = (l.status_kehadiran || "").toString().toUpperCase();
-          return st.includes("IZIN") || st.includes("IJIN") || st.includes("SAKIT");
+          return st.includes("IZIN") || st.includes("IJIN") || st.includes("SAKIT") || st.includes("PENDING");
         });
         const logIn = logs.find(l => String(l.mode).toUpperCase() === "IN");
         const logOut = [...logs].reverse().find(l => String(l.mode).toUpperCase() === "OUT");
@@ -503,9 +501,9 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             id_user: currentUserId,
-            tgl_lahir: document.getElementById("izinTglLahir").value,
             status: document.getElementById("izinStatus").value,
             keterangan: document.getElementById("izinKeterangan").value.trim(),
+            website: document.getElementById("izinWebsite").value.trim(),
           }),
         });
         const json = await res.json();
@@ -513,12 +511,12 @@
         izinResultMsg.classList.remove("hidden");
         if (json.ok) {
           izinResultMsg.className = "rounded-xl p-3 text-xs bg-emerald-50 text-emerald-700 border border-emerald-200";
-          izinResultMsg.textContent = "✅ " + json.message;
+          izinResultMsg.textContent = "✅ " + (json.message || "Pengajuan terkirim.");
           izinForm.reset();
           await loadSiswa(currentUserId);
         } else {
           izinResultMsg.className = "rounded-xl p-3 text-xs bg-red-50 text-red-700 border border-red-200";
-          izinResultMsg.textContent = "⚠️ " + (json.error || "Gagal mengirim pengajuan.");
+          izinResultMsg.textContent = "⚠️ " + (json.message || json.error || "Gagal mengirim pengajuan.");
         }
       } catch {
         izinResultMsg.className = "rounded-xl p-3 text-xs bg-red-50 text-red-700 border border-red-200";
