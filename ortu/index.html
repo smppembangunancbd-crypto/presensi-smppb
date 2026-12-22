@@ -344,9 +344,19 @@
       } else {
         const logIzinSakit = [...logs].reverse().find(l => {
           const st = (l.status_kehadiran || "").toString().toUpperCase();
+          if (st.includes("REJECTED") || st.includes("DITOLAK")) return false;
           return st.includes("IZIN") || st.includes("IJIN") || st.includes("SAKIT") || st.includes("PENDING");
         });
-        const logIn = logs.find(l => String(l.mode).toUpperCase() === "IN");
+        const logPendingIn = [...logs].reverse().find(l => {
+          const isIn = String(l.mode).toUpperCase() === "IN";
+          const st = String(l.status_kehadiran || "").toUpperCase();
+          return isIn && st.includes("PENDING");
+        });
+        const logIn = logs.find(l => {
+          const isIn = String(l.mode).toUpperCase() === "IN";
+          const st = String(l.status_kehadiran || "").toUpperCase();
+          return isIn && !st.includes("PENDING");
+        });
         const logOut = [...logs].reverse().find(l => String(l.mode).toUpperCase() === "OUT");
 
         resJamDatang.textContent = logIn ? formatIsoToWibHHMM(logIn.created_at) : "--:--";
@@ -386,6 +396,13 @@
             pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) tercatat PULANG dari SMP Pembangunan pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logOut.created_at)}. Semoga selamat sampai di rumah.`;
             pesanClass = "rounded-xl bg-emerald-50/90 border border-emerald-200/80 p-3.5 text-xs text-emerald-900 leading-relaxed flex items-start gap-2.5";
           }
+        } else if (logPendingIn) {
+          const isSakit = String(logPendingIn.status_kehadiran || "").toUpperCase().includes("SAKIT");
+          const ket = (logPendingIn.keterangan || "").trim();
+          statusText = `Status: Menunggu Konfirmasi (${isSakit ? "Sakit" : "Izin"})`;
+          statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70";
+          pesanText = `${data.nama} (${data.kelas_jabatan || "-"}) tercatat mengajukan ${isSakit ? "SAKIT" : "IZIN"} pada ${getTodayLabelWIB()}${ket ? " dengan keterangan: " + ket : ""}.`;
+          pesanClass = "rounded-xl bg-amber-50/90 border border-amber-200/80 p-3.5 text-xs text-amber-900 leading-relaxed flex items-start gap-2.5";
         } else if (logIn) {
           const st = (logIn.status_kehadiran || "").toString().toUpperCase();
           if (st.includes("TERLAMBAT") || st.includes("LATE")) {
