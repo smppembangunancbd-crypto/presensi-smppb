@@ -1,4 +1,6 @@
 const DEFAULT_ORTU_URL = "https://presensi-smppb.vercel.app/ortu/";
+const BROADCAST_CACHE_NAME = "smppb-broadcast-v1";
+const BROADCAST_CACHE_KEY = "/__smppb_last_broadcast__";
 
 self.addEventListener("install", () => {
   self.skipWaiting();
@@ -18,7 +20,6 @@ function normalizeOrtuTargetUrl(rawUrl, idUser) {
     parsed = new URL(DEFAULT_ORTU_URL);
   }
 
-  // Jika URL belum membawa ?id=, coba ekstrak dari path atau tambahkan dari payload
   if (cleanId && !parsed.searchParams.get("id")) {
     parsed.searchParams.set("id", cleanId);
   }
@@ -26,10 +27,35 @@ function normalizeOrtuTargetUrl(rawUrl, idUser) {
   return parsed.toString();
 }
 
+async function saveLastBroadcast(record) {
+  try {
+    const cache = await caches.open(BROADCAST_CACHE_NAME);
+    await cache.put(
+      BROADCAST_CACHE_KEY,
+      new Response(JSON.stringify(record), {
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+  } catch (_) {}
+}
+
+async function broadcastToOpenClients(messageObj) {
+  const clientList = await self.clients.matchAll({
+    type: "window",
+    includeUncontrolled: true,
+  });
+
+  for (const client of clientList) {
+    try {
+      client.postMessage(messageObj);
+    } catch (_) {}
+  }
+}
+
 self.addEventListener("push", (event) => {
   let payload = {
     title: "Presensi SMP Pembangunan",
-    body: "Terdapat pembaruan presensi terbaru."
+    body: "Terdapat pembaruan presensi terbaru.",
   };
 
   if (event.data) {
@@ -52,17 +78,29 @@ self.addEventListener("push", (event) => {
     payload.idUser ||
     "";
 
-  const rawTargetUrl =
-    payload.url || nested.url || DEFAULT_ORTU_URL;
-
+  const rawTargetUrl = payload.url || nested.url || DEFAULT_ORTU_URL;
   const targetUrl = normalizeOrtuTargetUrl(rawTargetUrl, idUser);
   const tag = nested.tag || payload.tag || "presensi-smppb";
+  const title = payload.title || "Presensi SMP Pembangunan";
+  const body = payload.body || "Terdapat pembaruan presensi terbaru.";
+  const receivedAt = new Date().toISOString();
+
+  const record = {
+    type: "PUSH_BROADCAST",
+    title,
+    body,
+    tag,
+    url: targetUrl,
+    id_user: idUser || nested.id_user || "",
+    received_at: receivedAt,
+  };
 
   event.waitUntil(
-    self.registration.showNotification(
-      payload.title || "Presensi SMP Pembangunan",
-      {
-        body: payload.body || "Terdapat pembaruan presensi terbaru.",
+    Promise.all([
+      saveLastBroadcast(record),
+      broadcastToOpenClients(record),
+      self.registration.showNotification(title, {
+        body,
         icon: "https://smppb.sch.id/favicon.ico",
         badge: "https://smppb.sch.id/favicon.ico",
         vibrate: [200, 100, 200],
@@ -71,10 +109,13 @@ self.addEventListener("push", (event) => {
         data: {
           ...nested,
           url: targetUrl,
-          id_user: idUser || nested.id_user || ""
-        }
-      }
-    )
+          id_user: idUser || nested.id_user || "",
+          title,
+          body,
+          received_at: receivedAt,
+        },
+      }),
+    ])
   );
 });
 
@@ -87,30 +128,61 @@ self.addEventListener("notificationclick", (event) => {
     notifData.id_user
   );
 
+  const record = {
+    type: "PUSH_BROADCAST",
+    title: notifData.title || event.notification?.title || "Presensi SMP Pembangunan",
+    body: notifData.body || event.notification?.body || "",
+    tag: event.notification?.tag || "presensi-smppb",
+    url: targetUrl,
+    id_user: notifData.id_user || "",
+    received_at: notifData.received_at || new Date().toISOString(),
+  };
+
   event.waitUntil(
-    self.clients
-      .matchAll({ type: "window", includeUncontrolled: true })
-      .then((clientList) => {
-        for (const client of clientList) {
-          try {
-            const clientUrl = new URL(client.url);
-            const destUrl = new URL(targetUrl);
+    (async () => {
+      if (record.body) {
+        await saveLastBroadcast(record);
+      }
 
-            if (
-              clientUrl.origin === destUrl.origin &&
-              clientUrl.pathname.startsWith("/ortu")
-            ) {
-              if ("navigate" in client && client.url !== destUrl.toString()) {
-                return client
-                  .navigate(destUrl.toString())
-                  .then((c) => (c ? c.focus() : self.clients.openWindow(destUrl.toString())));
-              }
-              return client.focus();
+      const clientList = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      });
+
+      for (const client of clientList) {
+        try {
+          const clientUrl = new URL(client.url);
+          const destUrl = new URL(targetUrl);
+
+          if (
+            clientUrl.origin === destUrl.origin &&
+            clientUrl.pathname.startsWith("/ortu")
+          ) {
+            const focusedClient =
+              "navigate" in client && client.url !== destUrl.toString()
+                ? await client.navigate(destUrl.toString())
+                : client;
+
+            const activeClient = focusedClient || client;
+            if (activeClient && "focus" in activeClient) {
+              await activeClient.focus();
             }
-          } catch (_) {}
-        }
+            if (activeClient && record.body) {
+              activeClient.postMessage(record);
+            }
+            return;
+          }
+        } catch (_) {}
+      }
 
-        return self.clients.openWindow(targetUrl);
-      })
+      const opened = await self.clients.openWindow(targetUrl);
+      if (opened && record.body) {
+        setTimeout(() => {
+          try {
+            opened.postMessage(record);
+          } catch (_) {}
+        }, 800);
+      }
+    })()
   );
 });
