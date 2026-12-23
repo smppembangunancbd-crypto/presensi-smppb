@@ -125,7 +125,7 @@
           </div>
         </div>
 
-        <!-- Kartu Rekap Kehadiran (Per Tanggal / Per Bulan / Total Keseluruhan) -->
+        <!-- Kartu Rekap Kehadiran (Terhubung langsung ke logika Telegram) -->
         <div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm space-y-3">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
@@ -184,7 +184,12 @@
               <div id="rekapA" class="text-base font-extrabold text-rose-700 mt-0.5">0</div>
             </div>
           </div>
-          <p id="rekapStatusMsg" class="hidden text-[11px] text-center text-slate-500"></p>
+
+          <!-- Keterangan status hari / catatan dari server -->
+          <p id="rekapStatusMsg" class="hidden text-[11px] font-medium text-center text-slate-600 bg-slate-50 border border-slate-200/80 rounded-lg px-2.5 py-1.5"></p>
+          <p class="text-[10px] text-center text-slate-400 leading-snug">
+            *Hadir dihitung jika sudah scan masuk &amp; pulang. Sabtu, Minggu, tanggal merah &amp; hari tidak efektif tidak dihitung alpa.
+          </p>
         </div>
 
         <!-- Tombol Aksi: Notifikasi & Ajukan Izin/Sakit(/Dinas) -->
@@ -268,6 +273,7 @@
     const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
     const IZIN_API_URL = `${SUPABASE_URL}/functions/v1/submit-izin-web`;
+    const REKAP_API_URL = `${SUPABASE_URL}/functions/v1/telegram-webhook`;
     const VAPID_PUBLIC_KEY = "BPavmh0nY-Fk_6aI41Q3UmKVtot1j1Yem7l8DSxFoZN-6rYLefDUaCHMQWPbd1oeDmcw0bVr-w419W2pWkQLCsY";
     const STORAGE_KEY = "smppb_id_user";
 
@@ -319,35 +325,6 @@
         month: "short",
         year: "numeric"
       }).format(new Date());
-    }
-
-    function getWibDateFromIso(isoStr) {
-      return new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Jakarta",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit"
-      }).format(new Date(isoStr));
-    }
-
-    function isWeekdayIso(dateIso) {
-      const [y, m, d] = dateIso.split("-").map(Number);
-      const day = new Date(Date.UTC(y, m - 1, d, 5, 0, 0)).getUTCDay();
-      return day !== 0 && day !== 6;
-    }
-
-    function listWeekdays(startIso, endIso) {
-      const res = [];
-      const [sy, sm, sd] = startIso.split("-").map(Number);
-      const [ey, em, ed] = endIso.split("-").map(Number);
-      const cur = new Date(Date.UTC(sy, sm - 1, sd, 5, 0, 0));
-      const end = new Date(Date.UTC(ey, em - 1, ed, 5, 0, 0));
-      while (cur <= end) {
-        const iso = cur.toISOString().slice(0, 10);
-        if (isWeekdayIso(iso)) res.push(iso);
-        cur.setUTCDate(cur.getUTCDate() + 1);
-      }
-      return res;
     }
 
     function formatIsoToWibHHMM(isoStr) {
@@ -430,94 +407,55 @@
       loadRekapKehadiran();
     }
 
+    // Mengambil rekap langsung dari telegram-webhook agar 100% identik dengan bot Telegram
     async function loadRekapKehadiran() {
       if (!currentUserId) return;
       const today = getTodayWIB();
-      let startIso = today;
-      let endIso = today;
+      let value = "";
       let label = "Hari Ini";
 
       if (rekapMode === "day") {
-        startIso = rekapDateInput.value || today;
-        endIso = startIso;
-        label = startIso === today ? "Hari Ini" : startIso;
+        value = rekapDateInput.value || today;
+        label = value === today ? "Hari Ini" : value;
       } else if (rekapMode === "month") {
-        const ym = rekapMonthInput.value || today.slice(0, 7);
-        const [y, m] = ym.split("-").map(Number);
-        const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
-        startIso = `${ym}-01`;
-        endIso = `${ym}-${String(lastDay).padStart(2, "0")}`;
-        if (endIso > today) endIso = today;
-        label = `Bulan ${ym}`;
+        value = rekapMonthInput.value || today.slice(0, 7);
+        label = `Bulan ${value}`;
       } else {
-        startIso = "2020-01-01";
-        endIso = today;
+        value = "";
         label = "Total Keseluruhan";
       }
 
       rekapLabel.textContent = label;
-      rekapStatusMsg.classList.add("hidden");
+      rekapStatusMsg.textContent = "Memuat rekap...";
+      rekapStatusMsg.classList.remove("hidden");
 
-      const { data: logs, error } = await sb
-        .from("scan_logs")
-        .select("created_at, status_kehadiran, approval_status")
-        .eq("id_user", currentUserId)
-        .gte("created_at", `${startIso}T00:00:00+07:00`)
-        .lte("created_at", `${endIso}T23:59:59.999+07:00`)
-        .order("created_at", { ascending: true });
+      try {
+        const url = `${REKAP_API_URL}?action=rekap_kehadiran&id_user=${encodeURIComponent(currentUserId)}&mode=${encodeURIComponent(rekapMode)}&value=${encodeURIComponent(value)}`;
+        const res = await fetch(url);
+        const stats = await res.json();
 
-      if (error) {
-        rekapStatusMsg.textContent = "Gagal memuat rekap: " + error.message;
+        if (!res.ok || !stats.ok) {
+          rekapStatusMsg.textContent = "Gagal memuat rekap: " + (stats.error || `HTTP ${res.status}`);
+          return;
+        }
+
+        document.getElementById("rekapH").textContent = stats.hadir ?? 0;
+        document.getElementById("rekapS").textContent = stats.sakit ?? 0;
+        document.getElementById("rekapI").textContent = stats.izin ?? 0;
+        document.getElementById("rekapD").textContent = stats.dinas ?? 0;
+        document.getElementById("rekapA").textContent = stats.alpa ?? 0;
+
+        if (rekapMode === "day" && stats.status_hari) {
+          const catatan = stats.catatan_hari ? ` ${stats.catatan_hari}` : "";
+          rekapStatusMsg.textContent = `Status: ${stats.status_hari}${catatan}`;
+          rekapStatusMsg.classList.remove("hidden");
+        } else {
+          rekapStatusMsg.classList.add("hidden");
+        }
+      } catch (err) {
+        rekapStatusMsg.textContent = "Tidak dapat terhubung ke server rekap.";
         rekapStatusMsg.classList.remove("hidden");
-        return;
       }
-
-      const priority = { HADIR: 1, DINAS: 2, IZIN: 3, SAKIT: 4 };
-      const daily = new Map();
-
-      for (const row of logs || []) {
-        const st = String(row.status_kehadiran || "").toUpperCase();
-        const ap = String(row.approval_status || "").toUpperCase();
-        if (st.includes("PENDING") || ap === "PENDING" || ap === "REJECTED") continue;
-
-        const tgl = getWibDateFromIso(row.created_at);
-        let norm = "HADIR";
-        if (st.includes("SAKIT")) norm = "SAKIT";
-        else if (st.includes("DINAS")) norm = "DINAS";
-        else if (st.includes("IZIN") || st.includes("IJIN")) norm = "IZIN";
-
-        if (!daily.has(tgl) || priority[norm] > priority[daily.get(tgl)]) {
-          daily.set(tgl, norm);
-        }
-      }
-
-      let h = 0, s = 0, i = 0, d = 0, a = 0;
-      for (const v of daily.values()) {
-        if (v === "HADIR") h++;
-        else if (v === "SAKIT") s++;
-        else if (v === "IZIN") i++;
-        else if (v === "DINAS") d++;
-      }
-
-      if (rekapMode === "day") {
-        if (isWeekdayIso(startIso) && daily.size === 0) a = 1;
-      } else {
-        const effStart =
-          rekapMode === "total" && daily.size > 0
-            ? [...daily.keys()].sort()[0]
-            : startIso;
-        if (effStart <= endIso) {
-          for (const wd of listWeekdays(effStart, endIso)) {
-            if (!daily.has(wd)) a++;
-          }
-        }
-      }
-
-      document.getElementById("rekapH").textContent = h;
-      document.getElementById("rekapS").textContent = s;
-      document.getElementById("rekapI").textContent = i;
-      document.getElementById("rekapD").textContent = d;
-      document.getElementById("rekapA").textContent = a;
     }
 
     function urlBase64ToUint8Array(base64String) {
