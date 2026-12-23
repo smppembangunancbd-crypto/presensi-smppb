@@ -5037,51 +5037,94 @@
     }
 
     function buildLiveFeedLogsFromSupabase(rows) {
-      const todayDate = getTodayWibDateStr();
-      const mapped = [];
-      let failedGasCounter = 0;
-
-      const sortedRows = (rows || []).slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-
+      if (!Array.isArray(rows) || rows.length === 0) return [];
+    
+      // Urutkan terbaru ke terlama berdasarkan created_at
+      const sortedRows = [...rows].sort((a, b) => {
+        const timeA = new Date(a.waktu_scan || a.created_at || a.timestamp || 0).getTime();
+        const timeB = new Date(b.waktu_scan || b.created_at || b.timestamp || 0).getTime();
+        return timeB - timeA;
+      });
+    
+      const logs = [];
+    
       sortedRows.forEach(r => {
-        const dt = formatIsoToWibParts(r.created_at);
-        if (dt.date !== todayDate) return;
-
-        const code = String(r.id_user || "").trim();
-        const mode = String(r.mode || "IN").toUpperCase();
-        const metodeText = String(r.metode || "Scanner 1 (HID • CR)");
-        const alasanText = String(r.alasan || "").trim();
-        const gsheetStatus = String(r.gsheet_status || "").toUpperCase();
-        const tgPushStatus = String(r.tg_push_status || "").toUpperCase();
+        const rawCode = String(r.id_user || r.nisn || r.user_id || "").trim().toUpperCase();
+        const mode = String(r.mode || r.jenis || "IN").trim().toUpperCase();
+        const alasanText = String(r.alasan || r.keterangan || r.catatan || "").trim();
+        const metodeText = String(r.metode || r.sumber || "Sistem").trim();
+        const metodeUpper = metodeText.toUpperCase();
+        const statusRaw = String(r.status || r.status_kehadiran || "").trim().toUpperCase();
+        const gsheetStatus = String(r.gsheet_status || r.sheet_status || "").trim().toUpperCase();
+        const tgPushStatus = String(r.tg_push_status || r.notif_status || "").trim().toUpperCase();
+    
+        // Profil user dari cache lokal
+        const cachedProf = getCachedUserProfile(rawCode);
+        const titleDisplay = formatUserDisplay(rawCode, cachedProf);
+    
+        // Deteksi slot perangkat (S1 / S2 / Kam / Wajah / Manual)
         const scannerSlot = detectSourceTypeFromMetode(metodeText);
         const slotMeta = getScannerSlotMeta(scannerSlot);
-
-        if (gsheetStatus === "GAS_REJECTED") {
-          failedGasCounter++;
+    
+        // Format waktu WIB (HH:MM)
+        const rawTime = r.waktu_scan || r.created_at || r.timestamp || "";
+        const wibParts = formatIsoToWibParts(rawTime);
+        const timeDisplay = wibParts.time || "--:--";
+    
+        // Evaluasi keterlambatan
+        const lateInfo = checkLateStatus(mode, timeDisplay, cachedProf, rawCode);
+    
+        // 1. Deteksi IZIN / SAKIT / DINAS dari mode, status, maupun metode (APPROVAL_IZIN, dll.)
+        let detectedLeave = "";
+        if (["IZIN", "SAKIT", "DINAS", "DINAS_LUAR", "CUTI"].includes(mode)) {
+          detectedLeave = mode;
+        } else if (["IZIN", "SAKIT", "DINAS", "DINAS LUAR", "CUTI"].includes(statusRaw)) {
+          detectedLeave = statusRaw;
+        } else if (metodeUpper.includes("APPROVAL_IZIN") || metodeUpper.includes("IZIN")) {
+          detectedLeave = "IZIN";
+        } else if (metodeUpper.includes("APPROVAL_SAKIT") || metodeUpper.includes("SAKIT")) {
+          detectedLeave = "SAKIT";
+        } else if (metodeUpper.includes("APPROVAL_DINAS") || metodeUpper.includes("DINAS")) {
+          detectedLeave = "DINAS LUAR";
         }
-
-        if (code && (mode === "IN" || mode === "OUT")) {
-          markAttendedToday(code, mode, dt.time);
-        }
-
-        const cachedProf = getCachedUserProfile(code);
-        const displayName = formatUserDisplay(code, cachedProf);
-        const lateInfo = checkLateStatus(mode, dt.time, cachedProf, code);
-
+    
+        const isIzinSakitDinas = Boolean(detectedLeave);
+    
         const isPulangAwalRow = Boolean(
           alasanText &&
           mode === "OUT" &&
+          !isIzinSakitDinas &&
           !alasanText.toUpperCase().includes("LUPA KARTU") &&
           !alasanText.toUpperCase().includes("KARTU HILANG") &&
           !alasanText.toUpperCase().includes("SCAN WAJAH")
         );
-
-        let badgeLabel = lateInfo.isLate
-          ? "TERLAMBAT"
-          : (mode === "OUT" ? (isPulangAwalRow ? "PULANG AWAL" : "PULANG") : "MASUK");
+    
+        let badgeLabel = "";
+        let labelAktivitas = "";
         let isOk = true;
         let isSyncing = false;
-
+    
+        if (isIzinSakitDinas) {
+          // Cabang 1: IZIN / SAKIT / DINAS / CUTI (Prioritas utama)
+          badgeLabel = detectedLeave.replace("_", " ");
+          labelAktivitas = alasanText
+            ? `${badgeLabel}: ${alasanText}`
+            : `Pengajuan ${badgeLabel}`;
+        } else if (mode === "OUT") {
+          // Cabang 2: PULANG / PULANG AWAL
+          badgeLabel = isPulangAwalRow ? "PULANG AWAL" : "PULANG";
+          labelAktivitas = isPulangAwalRow
+            ? `Pulang Awal: ${alasanText}`
+            : (alasanText || "Presensi Pulang");
+        } else {
+          // Cabang 3: MASUK / TERLAMBAT
+          badgeLabel = lateInfo.isLate ? "TERLAMBAT" : "MASUK";
+          labelAktivitas = lateInfo.isLate
+            ? (lateInfo.text || "Terlambat")
+            : (alasanText || "Presensi Masuk");
+        }
+    
+        // Status sinkronisasi Google Sheet
         if (gsheetStatus === "GAS_REJECTED") {
           badgeLabel = "RETRY GAS";
           isSyncing = true;
@@ -5089,45 +5132,64 @@
           badgeLabel = "GAGAL SHEET";
           isOk = false;
         } else if (gsheetStatus === "PENDING" || !gsheetStatus) {
-          badgeLabel = lateInfo.isLate ? "TERLAMBAT" : `${mode === "OUT" ? "PULANG" : "MASUK"}...`;
+          if (!isIzinSakitDinas) {
+            badgeLabel = `${badgeLabel}...`;
+          }
           isSyncing = true;
         }
-
-        const notifInfo = tgPushStatus.includes("SENT") || tgPushStatus === "OK"
+    
+        // Indikator Notifikasi (Telegram / Web Push) -> OK jika salah satu/keduanya terkirim
+        const isNotifSent =
+          tgPushStatus.includes("SENT") ||
+          tgPushStatus.includes("OK") ||
+          tgPushStatus.includes("SUCCESS") ||
+          tgPushStatus.includes("TERKIRIM") ||
+          tgPushStatus.includes("DONE") ||
+          tgPushStatus === "TRUE" ||
+          tgPushStatus === "1" ||
+          tgPushStatus.includes("TG") ||
+          tgPushStatus.includes("WEBPUSH") ||
+          tgPushStatus.includes("WEB_PUSH") ||
+          tgPushStatus.includes("PUSH");
+    
+        const isNotifFailed =
+          tgPushStatus.includes("FAIL") ||
+          tgPushStatus.includes("ERROR") ||
+          tgPushStatus.includes("GAGAL");
+    
+        const notifInfo = isNotifSent
           ? "Notif OK"
-          : (tgPushStatus === "FAILED" ? "Notif Gagal" : "Notif...");
-        const sheetInfo = gsheetStatus === "SYNCED" || gsheetStatus === "OK" || gsheetStatus === "SUCCESS"
+          : (isNotifFailed ? "Notif Gagal" : "Notif...");
+    
+        const sheetInfo = (gsheetStatus === "SYNCED" || gsheetStatus === "OK" || gsheetStatus === "SUCCESS")
           ? "Sheet OK"
           : (gsheetStatus === "GAS_REJECTED" ? "Menunggu Retry GAS" : (gsheetStatus || "Sheet..."));
-
+    
         const detailParts = [
-          lateInfo.isLate ? (lateInfo.text || "Terlambat") : (isPulangAwalRow ? `Pulang Awal: ${alasanText}` : (alasanText ? alasanText : `Presensi ${mode === "OUT" ? "Pulang" : "Masuk"}`)),
-          slotMeta.defaultLabel,
+          labelAktivitas,
+          isIzinSakitDinas ? metodeText : slotMeta.defaultLabel,
           `${sheetInfo} • ${notifInfo}`
-        ];
-
-        mapped.push({
-          id: "sb_" + String(r.id),
-          time: dt.time,
-          title: displayName,
+        ].filter(Boolean);
+    
+        logs.push({
+          id: r.id || `${rawCode || "row"}-${rawTime}`,
+          time: timeDisplay,
+          title: titleDisplay,
           detail: detailParts.join(" • "),
-          isOk,
+          isOk: isOk,
           badge: badgeLabel,
-          isSyncing,
+          isSyncing: isSyncing,
           isOptimistic: false,
-          rawCode: code,
-          mode,
-          scannerSlot,
+          rawCode: rawCode,
+          mode: isIzinSakitDinas ? detectedLeave : mode,
+          scannerSlot: scannerSlot,
           isNew: false
         });
       });
-
-      failedGasCountToday = failedGasCounter;
-      updateRetryGasButtonUI();
-
-      return mapped;
+    
+      return logs;
     }
-
+    
     async function fetchLiveAttendanceFeed(isManual = false) {
       if (!isAuthenticated || isFetchingLiveFeed) return;
 
@@ -5284,7 +5346,8 @@
         const isPulangAwal = badgeText.includes("PULANG AWAL");
         const isRetryGas = badgeText.includes("RETRY GAS");
         const isSimulasi = badgeText.includes("SIMULASI") || badgeText.includes("LOKAL");
-
+        const isIzinSakitDinas = ["IZIN", "SAKIT", "DINAS", "DINAS_LUAR", "CUTI"].includes(String(item.mode || "").toUpperCase());
+        
         let chipClass = "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
         if (!item.isOk) {
           chipClass = "bg-rose-500/15 text-rose-300 border-rose-500/30";
@@ -5292,6 +5355,8 @@
           chipClass = "bg-amber-500/15 text-amber-300 border-amber-500/30";
         } else if (item.mode === "OUT") {
           chipClass = "bg-blue-500/15 text-blue-300 border-blue-500/30";
+        } else if (isIzinSakitDinas) {
+          chipClass = "bg-violet-500/15 text-violet-300 border-violet-500/30";
         }
 
         const slotChipClass = slot === "HID_TAB"
