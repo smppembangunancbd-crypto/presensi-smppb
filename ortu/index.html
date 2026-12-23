@@ -57,7 +57,7 @@
       <!-- Hasil Pencarian -->
       <div id="resultBox" class="hidden space-y-4">
 
-        <!-- Profil (Anti-tumpuk, tanpa label peran mencolok di UI) -->
+        <!-- Profil -->
         <div class="flex items-start justify-between gap-3 bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80">
           <div class="flex items-start gap-3 min-w-0 flex-1">
             <div id="resAvatar" class="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-sm mt-0.5">
@@ -116,13 +116,75 @@
             </p>
           </div>
 
-          <!-- Kotak Pesan Lengkap -->
+          <!-- Kotak Pesan Lengkap (Selaras dengan Telegram) -->
           <div id="resPesanBox" class="hidden rounded-xl bg-blue-50/80 border border-blue-100 p-3.5 text-xs text-slate-700 leading-relaxed flex items-start gap-2.5">
             <svg class="w-4 h-4 shrink-0 mt-0.5 opacity-80" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20 10 10 0 000-20z" />
             </svg>
             <span id="resPesanText" class="break-words"></span>
           </div>
+        </div>
+
+        <!-- Kartu Rekap Kehadiran (Per Tanggal / Per Bulan / Total Keseluruhan) -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-6m4 6V7m4 10v-3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <span class="text-xs font-semibold text-slate-700">Rekap Kehadiran</span>
+            </div>
+            <span id="rekapLabel" class="text-[11px] font-medium text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full shrink-0">Hari Ini</span>
+          </div>
+
+          <!-- Pilihan Mode -->
+          <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
+            <button type="button" id="btnRekapDay" onclick="setRekapMode('day')"
+              class="py-1.5 px-2 rounded-lg text-[11px] font-semibold bg-blue-600 text-white shadow-sm transition">
+              Tanggal
+            </button>
+            <button type="button" id="btnRekapMonth" onclick="setRekapMode('month')"
+              class="py-1.5 px-2 rounded-lg text-[11px] font-semibold text-slate-600 hover:text-slate-800 transition">
+              Per Bulan
+            </button>
+            <button type="button" id="btnRekapTotal" onclick="setRekapMode('total')"
+              class="py-1.5 px-2 rounded-lg text-[11px] font-semibold text-slate-600 hover:text-slate-800 transition">
+              Total
+            </button>
+          </div>
+
+          <!-- Input Tanggal / Bulan -->
+          <div id="rekapInputWrap">
+            <input type="date" id="rekapDateInput" onchange="loadRekapKehadiran()"
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <input type="month" id="rekapMonthInput" onchange="loadRekapKehadiran()"
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 hidden" />
+          </div>
+
+          <!-- Angka Rekap H / S / I / D / A -->
+          <div id="rekapGrid" class="grid grid-cols-4 gap-2 text-center">
+            <div class="bg-emerald-50 border border-emerald-100 rounded-xl p-2">
+              <div class="text-[10px] font-semibold text-emerald-700">Hadir</div>
+              <div id="rekapH" class="text-base font-extrabold text-emerald-700 mt-0.5">0</div>
+            </div>
+            <div class="bg-amber-50 border border-amber-100 rounded-xl p-2">
+              <div class="text-[10px] font-semibold text-amber-700">Sakit</div>
+              <div id="rekapS" class="text-base font-extrabold text-amber-700 mt-0.5">0</div>
+            </div>
+            <div class="bg-sky-50 border border-sky-100 rounded-xl p-2">
+              <div class="text-[10px] font-semibold text-sky-700">Izin</div>
+              <div id="rekapI" class="text-base font-extrabold text-sky-700 mt-0.5">0</div>
+            </div>
+            <div id="boxRekapD" class="hidden bg-indigo-50 border border-indigo-100 rounded-xl p-2">
+              <div class="text-[10px] font-semibold text-indigo-700">Dinas</div>
+              <div id="rekapD" class="text-base font-extrabold text-indigo-700 mt-0.5">0</div>
+            </div>
+            <div class="bg-rose-50 border border-rose-100 rounded-xl p-2">
+              <div class="text-[10px] font-semibold text-rose-700">Alpa</div>
+              <div id="rekapA" class="text-base font-extrabold text-rose-700 mt-0.5">0</div>
+            </div>
+          </div>
+          <p id="rekapStatusMsg" class="hidden text-[11px] text-center text-slate-500"></p>
         </div>
 
         <!-- Tombol Aksi: Notifikasi & Ajukan Izin/Sakit(/Dinas) -->
@@ -212,6 +274,7 @@
     const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     let currentUserId = null;
     let currentRole = "SISWA";
+    let rekapMode = "day";
 
     const inputBox = document.getElementById("inputBox");
     const resultBox = document.getElementById("resultBox");
@@ -232,6 +295,14 @@
     const btnOpenIzinLabel = document.getElementById("btnOpenIzinLabel");
     const izinModalTitle = document.getElementById("izinModalTitle");
 
+    const rekapGrid = document.getElementById("rekapGrid");
+    const boxRekapD = document.getElementById("boxRekapD");
+    const rekapInputWrap = document.getElementById("rekapInputWrap");
+    const rekapDateInput = document.getElementById("rekapDateInput");
+    const rekapMonthInput = document.getElementById("rekapMonthInput");
+    const rekapLabel = document.getElementById("rekapLabel");
+    const rekapStatusMsg = document.getElementById("rekapStatusMsg");
+
     function getTodayWIB() {
       return new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Jakarta",
@@ -248,6 +319,35 @@
         month: "short",
         year: "numeric"
       }).format(new Date());
+    }
+
+    function getWibDateFromIso(isoStr) {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Jakarta",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).format(new Date(isoStr));
+    }
+
+    function isWeekdayIso(dateIso) {
+      const [y, m, d] = dateIso.split("-").map(Number);
+      const day = new Date(Date.UTC(y, m - 1, d, 5, 0, 0)).getUTCDay();
+      return day !== 0 && day !== 6;
+    }
+
+    function listWeekdays(startIso, endIso) {
+      const res = [];
+      const [sy, sm, sd] = startIso.split("-").map(Number);
+      const [ey, em, ed] = endIso.split("-").map(Number);
+      const cur = new Date(Date.UTC(sy, sm - 1, sd, 5, 0, 0));
+      const end = new Date(Date.UTC(ey, em - 1, ed, 5, 0, 0));
+      while (cur <= end) {
+        const iso = cur.toISOString().slice(0, 10);
+        if (isWeekdayIso(iso)) res.push(iso);
+        cur.setUTCDate(cur.getUTCDate() + 1);
+      }
+      return res;
     }
 
     function formatIsoToWibHHMM(isoStr) {
@@ -284,12 +384,140 @@
         optDinas.classList.remove("hidden");
         btnOpenIzinLabel.textContent = "Ajukan Izin / Sakit / Dinas Hari Ini";
         izinModalTitle.textContent = "Ajukan Izin / Sakit / Dinas Hari Ini";
+        boxRekapD.classList.remove("hidden");
+        rekapGrid.className = "grid grid-cols-5 gap-1.5 text-center";
       } else {
         optDinas.classList.add("hidden");
         if (izinStatus.value === "DINAS") izinStatus.value = "SAKIT";
         btnOpenIzinLabel.textContent = "Ajukan Izin / Sakit Hari Ini";
         izinModalTitle.textContent = "Ajukan Izin / Sakit Hari Ini";
+        boxRekapD.classList.add("hidden");
+        rekapGrid.className = "grid grid-cols-4 gap-2 text-center";
       }
+    }
+
+    function setRekapMode(mode) {
+      rekapMode = mode;
+      const buttons = {
+        day: document.getElementById("btnRekapDay"),
+        month: document.getElementById("btnRekapMonth"),
+        total: document.getElementById("btnRekapTotal"),
+      };
+
+      Object.entries(buttons).forEach(([m, btn]) => {
+        btn.className =
+          m === mode
+            ? "py-1.5 px-2 rounded-lg text-[11px] font-semibold bg-blue-600 text-white shadow-sm transition"
+            : "py-1.5 px-2 rounded-lg text-[11px] font-semibold text-slate-600 hover:text-slate-800 transition";
+      });
+
+      const today = getTodayWIB();
+      if (!rekapDateInput.value) rekapDateInput.value = today;
+      if (!rekapMonthInput.value) rekapMonthInput.value = today.slice(0, 7);
+
+      if (mode === "day") {
+        rekapInputWrap.classList.remove("hidden");
+        rekapDateInput.classList.remove("hidden");
+        rekapMonthInput.classList.add("hidden");
+      } else if (mode === "month") {
+        rekapInputWrap.classList.remove("hidden");
+        rekapDateInput.classList.add("hidden");
+        rekapMonthInput.classList.remove("hidden");
+      } else {
+        rekapInputWrap.classList.add("hidden");
+      }
+
+      loadRekapKehadiran();
+    }
+
+    async function loadRekapKehadiran() {
+      if (!currentUserId) return;
+      const today = getTodayWIB();
+      let startIso = today;
+      let endIso = today;
+      let label = "Hari Ini";
+
+      if (rekapMode === "day") {
+        startIso = rekapDateInput.value || today;
+        endIso = startIso;
+        label = startIso === today ? "Hari Ini" : startIso;
+      } else if (rekapMode === "month") {
+        const ym = rekapMonthInput.value || today.slice(0, 7);
+        const [y, m] = ym.split("-").map(Number);
+        const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+        startIso = `${ym}-01`;
+        endIso = `${ym}-${String(lastDay).padStart(2, "0")}`;
+        if (endIso > today) endIso = today;
+        label = `Bulan ${ym}`;
+      } else {
+        startIso = "2020-01-01";
+        endIso = today;
+        label = "Total Keseluruhan";
+      }
+
+      rekapLabel.textContent = label;
+      rekapStatusMsg.classList.add("hidden");
+
+      const { data: logs, error } = await sb
+        .from("scan_logs")
+        .select("created_at, status_kehadiran, approval_status")
+        .eq("id_user", currentUserId)
+        .gte("created_at", `${startIso}T00:00:00+07:00`)
+        .lte("created_at", `${endIso}T23:59:59.999+07:00`)
+        .order("created_at", { ascending: true });
+
+      if (error) {
+        rekapStatusMsg.textContent = "Gagal memuat rekap: " + error.message;
+        rekapStatusMsg.classList.remove("hidden");
+        return;
+      }
+
+      const priority = { HADIR: 1, DINAS: 2, IZIN: 3, SAKIT: 4 };
+      const daily = new Map();
+
+      for (const row of logs || []) {
+        const st = String(row.status_kehadiran || "").toUpperCase();
+        const ap = String(row.approval_status || "").toUpperCase();
+        if (st.includes("PENDING") || ap === "PENDING" || ap === "REJECTED") continue;
+
+        const tgl = getWibDateFromIso(row.created_at);
+        let norm = "HADIR";
+        if (st.includes("SAKIT")) norm = "SAKIT";
+        else if (st.includes("DINAS")) norm = "DINAS";
+        else if (st.includes("IZIN") || st.includes("IJIN")) norm = "IZIN";
+
+        if (!daily.has(tgl) || priority[norm] > priority[daily.get(tgl)]) {
+          daily.set(tgl, norm);
+        }
+      }
+
+      let h = 0, s = 0, i = 0, d = 0, a = 0;
+      for (const v of daily.values()) {
+        if (v === "HADIR") h++;
+        else if (v === "SAKIT") s++;
+        else if (v === "IZIN") i++;
+        else if (v === "DINAS") d++;
+      }
+
+      if (rekapMode === "day") {
+        if (isWeekdayIso(startIso) && daily.size === 0) a = 1;
+      } else {
+        const effStart =
+          rekapMode === "total" && daily.size > 0
+            ? [...daily.keys()].sort()[0]
+            : startIso;
+        if (effStart <= endIso) {
+          for (const wd of listWeekdays(effStart, endIso)) {
+            if (!daily.has(wd)) a++;
+          }
+        }
+      }
+
+      document.getElementById("rekapH").textContent = h;
+      document.getElementById("rekapS").textContent = s;
+      document.getElementById("rekapI").textContent = i;
+      document.getElementById("rekapD").textContent = d;
+      document.getElementById("rekapA").textContent = a;
     }
 
     function urlBase64ToUint8Array(base64String) {
@@ -419,15 +647,36 @@
           const isSakit = stRaw.includes("SAKIT");
           const isDinas = stRaw.includes("DINAS");
           const labelJenis = isDinas ? "Dinas" : isSakit ? "Sakit" : "Izin";
+          const labelStatusUpper = isDinas ? "DINAS LUAR" : isSakit ? "SAKIT" : "IZIN";
+          const isStaff = currentRole === "GURU";
+          const ket = (logLeave.keterangan || "").trim();
+          const alasanClause = ket ? ` dengan keterangan ${ket}` : "";
 
           statusText = isPending
             ? `Status: Menunggu Konfirmasi (${labelJenis})`
-            : `Status: ${labelJenis}`;
+            : `Status: ${labelJenis} (Disetujui)`;
           statusClass = isPending
             ? "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70 text-center"
             : "text-xs font-semibold px-3 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200/70 text-center";
-          const ket = (logLeave.keterangan || "").trim();
-          pesanText = `${subjek} tercatat ${isPending ? "mengajukan " : ""}${labelJenis.toUpperCase()} pada ${getTodayLabelWIB()}${ket ? " dengan keterangan: " + ket : ""}.`;
+
+          if (isPending) {
+            pesanText = `${subjek}, pengajuan ${labelStatusUpper} pada ${today}${alasanClause} sedang menunggu konfirmasi operator sekolah.`;
+          } else {
+            const penutup = isSakit
+              ? isStaff
+                ? "Semoga lekas sembuh dan dapat kembali bertugas dengan sehat."
+                : "Semoga ananda lekas sembuh dan dapat kembali beraktivitas di sekolah."
+              : isDinas
+              ? "Semoga pelaksanaan tugas dinas berjalan lancar, aman, dan membawa hasil terbaik bagi sekolah."
+              : isStaff
+              ? "Semoga urusan Bapak/Ibu dilancarkan dan dimudahkan."
+              : "Semoga urusan ananda dilancarkan dan dimudahkan.";
+
+            pesanText = isStaff
+              ? `${subjek}, pengajuan ${labelStatusUpper} pada ${today}${alasanClause} telah DISETUJUI. ${penutup} Terima kasih.`
+              : `Assalamualaikum Wr. Wb. Yth. Bapak/Ibu Wali Murid dari ${data.nama} (Kelas ${data.kelas_jabatan || "-"}), kami informasikan bahwa pengajuan ${labelStatusUpper} pada ${today}${alasanClause} telah DISETUJUI oleh SMP Pembangunan. ${penutup} Terima kasih.`;
+          }
+
           pesanClass = isPending
             ? "rounded-xl bg-amber-50/90 border border-amber-200/80 p-3.5 text-xs text-amber-900 leading-relaxed flex items-start gap-2.5"
             : "rounded-xl bg-sky-50/90 border border-sky-200/80 p-3.5 text-xs text-sky-900 leading-relaxed flex items-start gap-2.5";
@@ -486,6 +735,9 @@
           resPesanBox.classList.add("hidden");
         }
       }
+
+      // Muat Rekap Kehadiran (default: Hari Ini)
+      setRekapMode(rekapMode);
 
       if ("serviceWorker" in navigator && Notification.permission === "granted") {
         const reg = await navigator.serviceWorker.getRegistration("./sw.js");
