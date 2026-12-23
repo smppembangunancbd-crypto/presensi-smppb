@@ -325,6 +325,18 @@
     const rekapLabel = document.getElementById("rekapLabel");
     const rekapStatusMsg = document.getElementById("rekapStatusMsg");
 
+    function syncUrlIdParam(idUser) {
+      const cleanId = String(idUser || "").trim();
+      if (!cleanId) return;
+      try {
+        const u = new URL(window.location.href);
+        if (u.pathname.startsWith("/ortu") && u.searchParams.get("id") !== cleanId) {
+          u.searchParams.set("id", cleanId);
+          window.history.replaceState({}, "", u.toString());
+        }
+      } catch (_) {}
+    }
+
     function formatIsoToWibDateTime(isoStr) {
       if (!isoStr) return "";
       const d = new Date(isoStr);
@@ -355,16 +367,21 @@
         localStorage.setItem(BROADCAST_STORAGE_KEY, JSON.stringify(data));
       } catch (_) {}
       renderBroadcastBanner(data);
-      if (currentUserId) {
-        loadSiswa(currentUserId);
+
+      const pushId = String(data.id_user || "").trim();
+      const targetId = pushId || currentUserId || (localStorage.getItem(STORAGE_KEY) || "").trim();
+      if (targetId) {
+        loadSiswa(targetId, { updateUrl: Boolean(pushId) });
       }
     }
 
     async function restoreLastBroadcast() {
+      let cachedRecord = null;
       try {
         const rawLocal = localStorage.getItem(BROADCAST_STORAGE_KEY);
         if (rawLocal) {
-          renderBroadcastBanner(JSON.parse(rawLocal));
+          cachedRecord = JSON.parse(rawLocal);
+          renderBroadcastBanner(cachedRecord);
         }
       } catch (_) {}
 
@@ -375,12 +392,14 @@
           if (resp) {
             const record = await resp.json();
             if (record?.body) {
+              cachedRecord = record;
               localStorage.setItem(BROADCAST_STORAGE_KEY, JSON.stringify(record));
               renderBroadcastBanner(record);
             }
           }
         } catch (_) {}
       }
+      return cachedRecord;
     }
 
     btnDismissBroadcast.addEventListener("click", async () => {
@@ -409,9 +428,11 @@
 
     document.addEventListener("visibilitychange", async () => {
       if (document.visibilityState === "visible") {
-        await restoreLastBroadcast();
-        if (currentUserId) {
-          loadSiswa(currentUserId);
+        const lastBroadcast = await restoreLastBroadcast();
+        const pushId = String(lastBroadcast?.id_user || "").trim();
+        const targetId = currentUserId || pushId || (localStorage.getItem(STORAGE_KEY) || "").trim();
+        if (targetId) {
+          loadSiswa(targetId);
         }
       }
     });
@@ -591,7 +612,7 @@
       );
     }
 
-    async function loadSiswa(rawId) {
+    async function loadSiswa(rawId, options = {}) {
       const id = String(rawId || "").trim().toUpperCase();
       inputError.classList.add("hidden");
 
@@ -618,6 +639,9 @@
 
       localStorage.setItem(STORAGE_KEY, data.id_user);
       currentUserId = data.id_user;
+      if (options.updateUrl) {
+        syncUrlIdParam(data.id_user);
+      }
       applyRoleOptions(detectRole(data));
 
       document.getElementById("resAvatar").textContent = getInitials(data.nama);
@@ -783,7 +807,7 @@
       setRekapMode(rekapMode);
 
       if ("serviceWorker" in navigator && Notification.permission === "granted") {
-        const reg = await navigator.serviceWorker.getRegistration("./sw.js");
+        const reg = await navigator.serviceWorker.getRegistration("./");
         if (reg) {
           const sub = await reg.pushManager.getSubscription();
           if (sub) setPushActiveUI();
@@ -798,15 +822,16 @@
         } catch (_) {}
       }
 
-      await restoreLastBroadcast();
+      const lastBroadcast = await restoreLastBroadcast();
 
       const urlParams = new URLSearchParams(window.location.search);
       const idFromUrl = (urlParams.get("id") || "").trim();
       const savedId = (localStorage.getItem(STORAGE_KEY) || "").trim();
-      const targetId = idFromUrl || savedId;
+      const idFromBroadcast = (lastBroadcast?.id_user || "").trim();
+      const targetId = idFromUrl || savedId || idFromBroadcast;
 
       if (targetId) {
-        loadSiswa(targetId);
+        loadSiswa(targetId, { updateUrl: Boolean(idFromBroadcast && !idFromUrl && !savedId) });
       } else {
         inputBox.classList.remove("hidden");
         resultBox.classList.add("hidden");
@@ -815,13 +840,13 @@
 
     document.getElementById("btnCek").addEventListener("click", () => {
       const id = idUserInput.value.trim();
-      if (id) loadSiswa(id);
+      if (id) loadSiswa(id, { updateUrl: true });
     });
 
     idUserInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         const id = idUserInput.value.trim();
-        if (id) loadSiswa(id);
+        if (id) loadSiswa(id, { updateUrl: true });
       }
     });
 
