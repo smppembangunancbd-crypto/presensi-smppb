@@ -13,12 +13,20 @@ self.addEventListener("activate", (event) => {
 
 function normalizeOrtuTargetUrl(rawUrl, idUser) {
   const cleanId = String(idUser || "").trim();
-  let parsed;
+  const base = new URL(DEFAULT_ORTU_URL);
 
+  let parsed;
   try {
     parsed = new URL(rawUrl || DEFAULT_ORTU_URL, DEFAULT_ORTU_URL);
   } catch (_) {
     parsed = new URL(DEFAULT_ORTU_URL);
+  }
+
+  // Kunci origin & path ke /ortu/ agar tidak lari ke halaman PIN piket/root
+  parsed.protocol = base.protocol;
+  parsed.host = base.host;
+  if (!parsed.pathname.startsWith("/ortu")) {
+    parsed.pathname = base.pathname;
   }
 
   if (cleanId && !parsed.searchParams.get("id")) {
@@ -106,9 +114,7 @@ self.addEventListener("push", (event) => {
 
   event.waitUntil(
     (async () => {
-      await saveLastBroadcast(record);
-      await broadcastToOpenClients(record);
-
+      // Tampilkan notifikasi dulu agar tidak tertunda oleh operasi lain
       await self.registration.showNotification(title, {
         body,
         icon: "https://smppb.sch.id/favicon.ico",
@@ -125,6 +131,9 @@ self.addEventListener("push", (event) => {
           received_at: receivedAt,
         },
       });
+
+      await saveLastBroadcast(record);
+      await broadcastToOpenClients(record);
     })()
   );
 });
@@ -155,39 +164,39 @@ self.addEventListener("notificationclick", (event) => {
         await saveLastBroadcast(record);
       }
 
+      const destUrl = new URL(targetUrl);
       const clientList = await self.clients.matchAll({
         type: "window",
         includeUncontrolled: true,
       });
 
-      for (const client of clientList) {
+      const ortuClient = clientList.find((c) => {
         try {
-          const clientUrl = new URL(client.url);
-          const destUrl = new URL(targetUrl);
+          const u = new URL(c.url);
+          return u.origin === destUrl.origin && u.pathname.startsWith("/ortu");
+        } catch (_) {
+          return false;
+        }
+      });
 
-          if (
-            clientUrl.origin === destUrl.origin &&
-            clientUrl.pathname.startsWith("/ortu")
-          ) {
-            let activeClient = client;
-            if ("navigate" in client && client.url !== destUrl.toString()) {
-              try {
-                const navClient = await client.navigate(destUrl.toString());
-                if (navClient) activeClient = navClient;
-              } catch (_) {}
-            }
-
-            if (activeClient && "focus" in activeClient) {
-              await activeClient.focus();
-            }
-
-            if (activeClient && record.body) {
-              activeClient.postMessage(record);
-            }
-            await broadcastToOpenClients(record);
-            return;
-          }
-        } catch (_) {}
+      if (ortuClient) {
+        if ("focus" in ortuClient) {
+          try {
+            await ortuClient.focus();
+          } catch (_) {}
+        }
+        if (ortuClient.url !== destUrl.toString() && "navigate" in ortuClient) {
+          try {
+            await ortuClient.navigate(destUrl.toString());
+          } catch (_) {}
+        }
+        if (record.body) {
+          try {
+            ortuClient.postMessage(record);
+          } catch (_) {}
+        }
+        await broadcastToOpenClients(record);
+        return;
       }
 
       const opened = await self.clients.openWindow(targetUrl);
