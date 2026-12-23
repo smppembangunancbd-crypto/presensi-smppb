@@ -1,9 +1,10 @@
 const DEFAULT_ORTU_URL = "https://presensi-smppb.vercel.app/ortu/";
 const BROADCAST_CACHE_NAME = "smppb-broadcast-v1";
 const BROADCAST_CACHE_KEY = "/__smppb_last_broadcast__";
+const BROADCAST_CHANNEL_NAME = "smppb-push-channel";
 
-self.addEventListener("install", () => {
-  self.skipWaiting();
+self.addEventListener("install", (event) => {
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", (event) => {
@@ -40,6 +41,14 @@ async function saveLastBroadcast(record) {
 }
 
 async function broadcastToOpenClients(messageObj) {
+  try {
+    if ("BroadcastChannel" in self) {
+      const bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+      bc.postMessage(messageObj);
+      bc.close();
+    }
+  } catch (_) {}
+
   const clientList = await self.clients.matchAll({
     type: "window",
     includeUncontrolled: true,
@@ -80,7 +89,7 @@ self.addEventListener("push", (event) => {
 
   const rawTargetUrl = payload.url || nested.url || DEFAULT_ORTU_URL;
   const targetUrl = normalizeOrtuTargetUrl(rawTargetUrl, idUser);
-  const tag = nested.tag || payload.tag || "presensi-smppb";
+  const tag = nested.tag || payload.tag || `presensi-smppb-${Date.now()}`;
   const title = payload.title || "Presensi SMP Pembangunan";
   const body = payload.body || "Terdapat pembaruan presensi terbaru.";
   const receivedAt = new Date().toISOString();
@@ -96,16 +105,17 @@ self.addEventListener("push", (event) => {
   };
 
   event.waitUntil(
-    Promise.all([
-      saveLastBroadcast(record),
-      broadcastToOpenClients(record),
-      self.registration.showNotification(title, {
+    (async () => {
+      await saveLastBroadcast(record);
+      await broadcastToOpenClients(record);
+
+      await self.registration.showNotification(title, {
         body,
         icon: "https://smppb.sch.id/favicon.ico",
         badge: "https://smppb.sch.id/favicon.ico",
-        vibrate: [200, 100, 200],
         tag,
         renotify: true,
+        silent: false,
         data: {
           ...nested,
           url: targetUrl,
@@ -114,8 +124,8 @@ self.addEventListener("push", (event) => {
           body,
           received_at: receivedAt,
         },
-      }),
-    ])
+      });
+    })()
   );
 });
 
@@ -130,7 +140,8 @@ self.addEventListener("notificationclick", (event) => {
 
   const record = {
     type: "PUSH_BROADCAST",
-    title: notifData.title || event.notification?.title || "Presensi SMP Pembangunan",
+    title:
+      notifData.title || event.notification?.title || "Presensi SMP Pembangunan",
     body: notifData.body || event.notification?.body || "",
     tag: event.notification?.tag || "presensi-smppb",
     url: targetUrl,
@@ -158,18 +169,22 @@ self.addEventListener("notificationclick", (event) => {
             clientUrl.origin === destUrl.origin &&
             clientUrl.pathname.startsWith("/ortu")
           ) {
-            const focusedClient =
-              "navigate" in client && client.url !== destUrl.toString()
-                ? await client.navigate(destUrl.toString())
-                : client;
+            let activeClient = client;
+            if ("navigate" in client && client.url !== destUrl.toString()) {
+              try {
+                const navClient = await client.navigate(destUrl.toString());
+                if (navClient) activeClient = navClient;
+              } catch (_) {}
+            }
 
-            const activeClient = focusedClient || client;
             if (activeClient && "focus" in activeClient) {
               await activeClient.focus();
             }
+
             if (activeClient && record.body) {
               activeClient.postMessage(record);
             }
+            await broadcastToOpenClients(record);
             return;
           }
         } catch (_) {}
