@@ -137,7 +137,7 @@
           </div>
         </div>
 
-        <!-- Kartu Riwayat Izin / Sakit / Dinas (Dari tabel public.izin_sakit) -->
+        <!-- Kartu Riwayat Izin / Sakit / Dinas -->
         <div id="leaveHistoryCard" class="hidden bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm space-y-2.5">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
@@ -163,14 +163,15 @@
             <span id="rekapLabel" class="text-[11px] font-medium text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full shrink-0">Hari Ini</span>
           </div>
 
+          <!-- 3 Tab Filter: Tanggal, Rentang Bulan, Total Berjalan -->
           <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
             <button type="button" id="btnRekapDay" onclick="setRekapMode('day')"
               class="py-1.5 px-2 rounded-lg text-[11px] font-semibold bg-blue-600 text-white shadow-sm transition">
               Tanggal
             </button>
-            <button type="button" id="btnRekapMonth" onclick="setRekapMode('month')"
+            <button type="button" id="btnRekapRange" onclick="setRekapMode('range')"
               class="py-1.5 px-2 rounded-lg text-[11px] font-semibold text-slate-600 hover:text-slate-800 transition">
-              Per Bulan
+              Rentang Bulan
             </button>
             <button type="button" id="btnRekapTotal" onclick="setRekapMode('total')"
               class="py-1.5 px-2 rounded-lg text-[11px] font-semibold text-slate-600 hover:text-slate-800 transition">
@@ -178,11 +179,24 @@
             </button>
           </div>
 
-          <div id="rekapInputWrap">
+          <div id="rekapInputWrap" class="space-y-2">
+            <!-- Mode: Tanggal -->
             <input type="date" id="rekapDateInput" onchange="loadRekapKehadiran()"
               class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
-            <input type="month" id="rekapMonthInput" onchange="loadRekapKehadiran()"
-              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 hidden" />
+
+            <!-- Mode: Rentang Bulan -->
+            <div id="rekapRangeWrap" class="hidden grid grid-cols-2 gap-2">
+              <div>
+                <label for="rekapMonthStart" class="block text-[10px] text-slate-500 mb-0.5">Dari Bulan</label>
+                <input type="month" id="rekapMonthStart" onchange="loadRekapKehadiran()"
+                  class="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              </div>
+              <div>
+                <label for="rekapMonthEnd" class="block text-[10px] text-slate-500 mb-0.5">Sampai Bulan</label>
+                <input type="month" id="rekapMonthEnd" onchange="loadRekapKehadiran()"
+                  class="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              </div>
+            </div>
           </div>
 
           <div id="rekapGrid" class="grid grid-cols-4 gap-2 text-center">
@@ -293,7 +307,7 @@
     const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
     const LEAVE_TABLE = "izin_sakit";
-    const REKAP_TABLE = "rekap_bulanan"; // Sesuaikan jika nama tabel rekap bulanan di Supabase berbeda
+    const REKAP_TABLE = "rekap_bulanan";
     const IZIN_API_URL = `${SUPABASE_URL}/functions/v1/submit-izin-web`;
     const VAPID_PUBLIC_KEY = "BPavmh0nY-Fk_6aI41Q3UmKVtot1j1Yem7l8DSxFoZN-6rYLefDUaCHMQWPbd1oeDmcw0bVr-w419W2pWkQLCsY";
     const STORAGE_KEY = "smppb_id_user";
@@ -302,8 +316,8 @@
     const BROADCAST_CACHE_KEY = "/__smppb_last_broadcast__";
     const BROADCAST_CHANNEL_NAME = "smppb-push-channel";
 
-    const GAS_CACHE_TTL_MS = 15 * 60 * 1000;
     let rekapRequestSeq = 0;
+    let liveChannel = null;
 
     const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     let currentUserId = null;
@@ -344,7 +358,9 @@
     const boxRekapD = document.getElementById("boxRekapD");
     const rekapInputWrap = document.getElementById("rekapInputWrap");
     const rekapDateInput = document.getElementById("rekapDateInput");
-    const rekapMonthInput = document.getElementById("rekapMonthInput");
+    const rekapRangeWrap = document.getElementById("rekapRangeWrap");
+    const rekapMonthStart = document.getElementById("rekapMonthStart");
+    const rekapMonthEnd = document.getElementById("rekapMonthEnd");
     const rekapLabel = document.getElementById("rekapLabel");
     const rekapStatusMsg = document.getElementById("rekapStatusMsg");
 
@@ -375,7 +391,6 @@
       }).format(d).replace(/\./g, ":") + " WIB";
     }
 
-    // Izinkan semua notifikasi penting (Pengumuman, Izin, Sakit, Dinas, Presensi)
     function shouldDisplayPushBanner(record) {
       if (!record || !record.body) return false;
       return true;
@@ -390,7 +405,6 @@
       const titleText = String(record.title || "🔔 Notifikasi - SMP Pembangunan");
       const titleLower = titleText.toLowerCase();
 
-      // Sesuaikan warna kotak otomatis berdasarkan jenis notifikasi
       if (titleLower.includes("ditolak")) {
         broadcastBox.className = "rounded-2xl bg-rose-50/90 border border-rose-200/80 p-3.5 space-y-1.5 shadow-sm";
         broadcastDot.className = "w-2 h-2 rounded-full bg-rose-600 animate-pulse";
@@ -428,22 +442,6 @@
       broadcastBox.classList.remove("hidden");
     }
 
-    function getGasCacheKey(idUser, ym) {
-      return `smppb_gas_v2_${idUser}_${ym}`;
-    }
-
-    function getTotalCacheKey(idUser) {
-      return `smppb_total_v2_${idUser}`;
-    }
-
-    function clearGasCacheForUserMonth(idUser, ym) {
-      try { localStorage.removeItem(getGasCacheKey(idUser, ym)); } catch (_) {}
-    }
-
-    function clearTotalCacheForUser(idUser) {
-      try { localStorage.removeItem(getTotalCacheKey(idUser)); } catch (_) {}
-    }
-
     function handleIncomingPushMessage(data) {
       if (!data || data.type !== "PUSH_BROADCAST" || !data.body) return;
       if (shouldDisplayPushBanner(data)) {
@@ -453,8 +451,6 @@
       const pushId = String(data.id_user || "").trim();
       const targetId = pushId || currentUserId || (localStorage.getItem(STORAGE_KEY) || "").trim();
       if (targetId) {
-        clearGasCacheForUserMonth(targetId, getTodayWIB().slice(0, 7));
-        clearTotalCacheForUser(targetId);
         loadSiswa(targetId, { updateUrl: Boolean(pushId) });
       }
     }
@@ -491,6 +487,28 @@
         } catch (_) {}
       }
       return cachedRecord;
+    }
+
+    function subscribeLiveUpdates(idUser) {
+      if (liveChannel) {
+        sb.removeChannel(liveChannel);
+        liveChannel = null;
+      }
+      if (!idUser) return;
+
+      liveChannel = sb
+        .channel(`ortu-live-${idUser}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: LEAVE_TABLE, filter: `id_user=eq.${idUser}` },
+          () => loadSiswa(idUser)
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: REKAP_TABLE, filter: `id_user=eq.${idUser}` },
+          () => loadRekapKehadiran()
+        )
+        .subscribe();
     }
 
     btnDismissBroadcast.addEventListener("click", async () => {
@@ -621,11 +639,12 @@
       rekapMode = mode;
       const buttons = {
         day: document.getElementById("btnRekapDay"),
-        month: document.getElementById("btnRekapMonth"),
+        range: document.getElementById("btnRekapRange"),
         total: document.getElementById("btnRekapTotal"),
       };
 
       Object.entries(buttons).forEach(([m, btn]) => {
+        if (!btn) return;
         btn.className =
           m === mode
             ? "py-1.5 px-2 rounded-lg text-[11px] font-semibold bg-blue-600 text-white shadow-sm transition"
@@ -633,17 +652,20 @@
       });
 
       const today = getTodayWIB();
+      const ymNow = today.slice(0, 7);
       if (!rekapDateInput.value) rekapDateInput.value = today;
-      if (!rekapMonthInput.value) rekapMonthInput.value = today.slice(0, 7);
+      if (!rekapMonthStart.value) rekapMonthStart.value = ymNow;
+      if (!rekapMonthEnd.value) rekapMonthEnd.value = ymNow;
+
+      rekapDateInput.classList.add("hidden");
+      rekapRangeWrap.classList.add("hidden");
 
       if (mode === "day") {
         rekapInputWrap.classList.remove("hidden");
         rekapDateInput.classList.remove("hidden");
-        rekapMonthInput.classList.add("hidden");
-      } else if (mode === "month") {
+      } else if (mode === "range") {
         rekapInputWrap.classList.remove("hidden");
-        rekapDateInput.classList.add("hidden");
-        rekapMonthInput.classList.remove("hidden");
+        rekapRangeWrap.classList.remove("hidden");
       } else {
         rekapInputWrap.classList.add("hidden");
       }
@@ -651,109 +673,81 @@
       loadRekapKehadiran();
     }
 
-    /**
-     * HITUNG HARIAN / FALLBACK LOKAL REKAP KEHADIRAN:
-     * Dipakai untuk mode "Tanggal" atau jika baris bulan belum tersedia di REKAP_TABLE.
-     */
-    async function computeRekapFallback(idUser, mode, value) {
+    function sumRekapRows(rows) {
+      let hadir = 0, sakit = 0, izin = 0, dinas = 0, alpa = 0, hari_efektif = 0;
+      (rows || []).forEach((r) => {
+        hadir += Number(r.hadir || 0);
+        sakit += Number(r.sakit || 0);
+        izin += Number(r.izin || 0);
+        dinas += Number(r.dinas || 0);
+        alpa += Number(r.alpa || 0);
+        hari_efektif += Number(r.hari_efektif || 0);
+      });
+      const persentase = hari_efektif > 0 ? Math.round((hadir / hari_efektif) * 1000) / 10 : undefined;
+      return { ok: true, hadir, sakit, izin, dinas, alpa, hari_efektif, persentase };
+    }
+
+    async function computeRekapDay(idUser, targetDate) {
       const today = getTodayWIB();
-      let startDate = "2025-01-01";
-      let endDate = today;
+      const dateStr = targetDate || today;
+      const startIso = `${dateStr}T00:00:00+07:00`;
+      const endIso = `${dateStr}T23:59:59.999+07:00`;
 
-      if (mode === "day") {
-        startDate = value || today;
-        endDate = value || today;
-      } else if (mode === "month") {
-        const ym = value || today.slice(0, 7);
-        const [y, m] = ym.split("-").map(Number);
-        const lastDay = new Date(y, m, 0).getDate();
-        startDate = `${ym}-01`;
-        endDate = `${ym}-${String(lastDay).padStart(2, "0")}`;
-      }
+      const [{ data: scans }, { data: leaves }] = await Promise.all([
+        sb
+          .from("scan_logs")
+          .select("mode, created_at")
+          .eq("id_user", idUser)
+          .in("mode", ["IN", "OUT"])
+          .gte("created_at", startIso)
+          .lte("created_at", endIso),
+        sb
+          .from(LEAVE_TABLE)
+          .select("jenis, status, tanggal_mulai, tanggal_selesai, alasan")
+          .eq("id_user", idUser)
+          .lte("tanggal_mulai", dateStr)
+          .gte("tanggal_selesai", dateStr)
+      ]);
 
-      const startIso = `${startDate}T00:00:00+07:00`;
-      const endIso = `${endDate}T23:59:59.999+07:00`;
-
-      const { data: scans } = await sb
-        .from("scan_logs")
-        .select("mode, created_at")
-        .eq("id_user", idUser)
-        .in("mode", ["IN", "OUT"])
-        .gte("created_at", startIso)
-        .lte("created_at", endIso);
-
-      const { data: leaves } = await sb
-        .from(LEAVE_TABLE)
-        .select("jenis, status, tanggal_mulai, tanggal_selesai, alasan")
-        .eq("id_user", idUser)
-        .lte("tanggal_mulai", endDate)
-        .gte("tanggal_selesai", startDate);
-
-      const scanByDate = {};
+      let hasIn = false, hasOut = false;
       (scans || []).forEach(s => {
-        const d = getDateWibFromIso(s.created_at);
-        if (!d) return;
-        if (!scanByDate[d]) scanByDate[d] = { in: false, out: false };
-        if (String(s.mode).toUpperCase() === "IN") scanByDate[d].in = true;
-        if (String(s.mode).toUpperCase() === "OUT") scanByDate[d].out = true;
+        if (String(s.mode).toUpperCase() === "IN") hasIn = true;
+        if (String(s.mode).toUpperCase() === "OUT") hasOut = true;
       });
 
-      const leaveByDate = {};
-      (leaves || []).forEach(lv => {
-        const st = String(lv.status || "PENDING").toUpperCase();
-        if (st === "REJECTED") return;
-        const jns = String(lv.jenis || "IZIN").toUpperCase();
-        const dates = listDatesInRange(lv.tanggal_mulai, lv.tanggal_selesai || lv.tanggal_mulai);
-        dates.forEach(d => {
-          if (d >= startDate && d <= endDate) {
-            leaveByDate[d] = { jenis: jns, status: st, alasan: lv.alasan || "" };
-          }
-        });
-      });
+      const activeLeave = (leaves || []).find(lv => String(lv.status || "PENDING").toUpperCase() !== "REJECTED");
+      const [y, m, day] = dateStr.split("-").map(Number);
+      const dow = new Date(Date.UTC(y, m - 1, day)).getUTCDay();
+      const isWeekend = (dow === 0 || dow === 6);
 
       let hadir = 0, sakit = 0, izin = 0, dinas = 0, alpa = 0;
       let statusHari = "";
       let catatanHari = "";
 
-      const dateList = mode === "total"
-        ? [...new Set([...Object.keys(scanByDate), ...Object.keys(leaveByDate)])].sort()
-        : listDatesInRange(startDate, endDate > today ? today : endDate);
-
-      dateList.forEach(d => {
-        const [y, m, day] = d.split("-").map(Number);
-        const dow = new Date(Date.UTC(y, m - 1, day)).getUTCDay();
-        const isWeekend = (dow === 0 || dow === 6);
-
-        const lv = leaveByDate[d];
-        const sc = scanByDate[d];
-
-        if (lv && lv.status === "APPROVED") {
-          if (lv.jenis.includes("SAKIT")) sakit++;
-          else if (lv.jenis.includes("DINAS")) dinas++;
-          else izin++;
-          if (mode === "day") {
-            statusHari = lv.jenis;
-            catatanHari = lv.alasan ? `(${lv.alasan})` : "(Disetujui)";
-          }
-        } else if (sc && sc.in && sc.out) {
-          hadir++;
-          if (mode === "day") statusHari = "Hadir";
-        } else if (lv && lv.status === "PENDING") {
-          if (mode === "day") {
-            statusHari = `Menunggu Konfirmasi (${lv.jenis})`;
-            catatanHari = lv.alasan ? `(${lv.alasan})` : "";
-          }
-        } else if (!isWeekend && d <= today) {
-          if (sc && sc.in && !sc.out) {
-            if (mode === "day") statusHari = "Sudah Masuk (Belum Pulang)";
-          } else {
-            alpa++;
-            if (mode === "day") statusHari = "Belum Presensi / Alpa";
-          }
-        } else if (mode === "day" && isWeekend) {
-          statusHari = "Akhir Pekan (Libur)";
+      if (activeLeave && String(activeLeave.status || "").toUpperCase() === "APPROVED") {
+        const jns = String(activeLeave.jenis || "IZIN").toUpperCase();
+        if (jns.includes("SAKIT")) sakit = 1;
+        else if (jns.includes("DINAS")) dinas = 1;
+        else izin = 1;
+        statusHari = jns;
+        catatanHari = activeLeave.alasan ? `(${activeLeave.alasan})` : "(Disetujui)";
+      } else if (hasIn && hasOut) {
+        hadir = 1;
+        statusHari = "Hadir";
+      } else if (activeLeave && String(activeLeave.status || "").toUpperCase() === "PENDING") {
+        const jns = String(activeLeave.jenis || "IZIN").toUpperCase();
+        statusHari = `Menunggu Konfirmasi (${jns})`;
+        catatanHari = activeLeave.alasan ? `(${activeLeave.alasan})` : "";
+      } else if (!isWeekend && dateStr <= today) {
+        if (hasIn && !hasOut) {
+          statusHari = "Sudah Masuk (Belum Pulang)";
+        } else {
+          alpa = 1;
+          statusHari = "Belum Presensi / Alpa";
         }
-      });
+      } else if (isWeekend) {
+        statusHari = "Akhir Pekan (Libur)";
+      }
 
       return { ok: true, hadir, sakit, izin, dinas, alpa, status_hari: statusHari, catatan_hari: catatanHari };
     }
@@ -774,7 +768,8 @@
         rekapStatusMsg.textContent = `Hari efektif: ${stats.hari_efektif} hari${pct}${suffixMsg}`;
         rekapStatusMsg.classList.remove("hidden");
       } else if (mode === "total" && stats.rentang_awal) {
-        rekapStatusMsg.textContent = `Dari ${stats.rentang_awal} s.d. ${stats.rentang_akhir || getTodayWIB()}${suffixMsg}`;
+        const pct = stats.persentase !== undefined ? ` • Kehadiran: ${stats.persentase}%` : "";
+        rekapStatusMsg.textContent = `Dari ${stats.rentang_awal} s.d. ${stats.rentang_akhir || getTodayWIB()}${pct}${suffixMsg}`;
         rekapStatusMsg.classList.remove("hidden");
       } else if (suffixMsg) {
         rekapStatusMsg.textContent = suffixMsg.trim();
@@ -790,93 +785,63 @@
       const mode = rekapMode;
       const idUser = currentUserId;
       const today = getTodayWIB();
-      let value = "";
-      let label = "Hari Ini";
 
-      if (mode === "day") {
-        value = rekapDateInput.value || today;
-        label = value === today ? "Hari Ini" : value;
-      } else if (mode === "month") {
-        value = rekapMonthInput.value || today.slice(0, 7);
-        label = `Bulan ${value}`;
-      } else {
-        value = "";
-        label = "Total Keseluruhan";
-      }
-
-      rekapLabel.textContent = label;
       rekapStatusMsg.textContent = "Memuat rekap...";
       rekapStatusMsg.classList.remove("hidden");
 
       try {
-        if (mode === "month") {
-          // Ambil langsung dari tabel rekap kehadiran bulanan di Supabase
-          const { data: row, error } = await sb
-            .from(REKAP_TABLE)
-            .select("*")
-            .eq("id_user", idUser)
-            .eq("bulan", value)
-            .maybeSingle();
-
+        if (mode === "day") {
+          const value = rekapDateInput.value || today;
+          rekapLabel.textContent = value === today ? "Hari Ini" : value;
+          const dayStats = await computeRekapDay(idUser, value);
           if (mySeq !== rekapRequestSeq) return;
-
-          if (!error && row) {
-            applyRekapStatsToUI(
-              {
-                ok: true,
-                hadir: row.hadir ?? 0,
-                sakit: row.sakit ?? 0,
-                izin: row.izin ?? 0,
-                dinas: row.dinas ?? 0,
-                alpa: row.alpa ?? 0,
-                hari_efektif: row.hari_efektif,
-                persentase: row.persentase,
-              },
-              mode
-            );
-            return;
-          }
-        } else if (mode === "total") {
-          // Jumlahkan seluruh bulan dari tabel rekap bulanan di Supabase
-          const { data: rows, error } = await sb
-            .from(REKAP_TABLE)
-            .select("*")
-            .eq("id_user", idUser)
-            .order("bulan", { ascending: true });
-
-          if (mySeq !== rekapRequestSeq) return;
-
-          if (!error && rows && rows.length > 0) {
-            let hadir = 0, sakit = 0, izin = 0, dinas = 0, alpa = 0;
-            rows.forEach((r) => {
-              hadir += Number(r.hadir || 0);
-              sakit += Number(r.sakit || 0);
-              izin += Number(r.izin || 0);
-              dinas += Number(r.dinas || 0);
-              alpa += Number(r.alpa || 0);
-            });
-
-            applyRekapStatsToUI(
-              {
-                ok: true,
-                hadir,
-                sakit,
-                izin,
-                dinas,
-                alpa,
-                rentang_awal: rows[0].bulan,
-                rentang_akhir: rows[rows.length - 1].bulan,
-              },
-              mode
-            );
-            return;
-          }
+          applyRekapStatsToUI(dayStats, "day");
+          return;
         }
 
-        // Untuk mode "Tanggal" atau jika baris bulan belum tersedia di REKAP_TABLE
-        const fallbackStats = await computeRekapFallback(idUser, mode, value);
+        let startYm = "";
+        let endYm = "";
+        let label = "Total Berjalan";
+
+        if (mode === "range") {
+          startYm = rekapMonthStart.value || today.slice(0, 7);
+          endYm = rekapMonthEnd.value || startYm;
+          if (startYm > endYm) {
+            const tmp = startYm;
+            startYm = endYm;
+            endYm = tmp;
+          }
+          label = startYm === endYm ? `Bulan ${startYm}` : `${startYm} s/d ${endYm}`;
+        }
+
+        rekapLabel.textContent = label;
+
+        let query = sb
+          .from(REKAP_TABLE)
+          .select("*")
+          .eq("id_user", idUser)
+          .order("bulan", { ascending: true });
+
+        if (startYm && endYm) {
+          query = query.gte("bulan", startYm).lte("bulan", endYm);
+        }
+
+        const { data: rows, error } = await query;
         if (mySeq !== rekapRequestSeq) return;
-        applyRekapStatsToUI(fallbackStats, mode);
+
+        if (!error && rows && rows.length > 0) {
+          const agg = sumRekapRows(rows);
+          agg.rentang_awal = rows[0].bulan;
+          agg.rentang_akhir = rows[rows.length - 1].bulan;
+          applyRekapStatsToUI(agg, mode === "range" && startYm === endYm ? "month" : "total");
+          return;
+        }
+
+        applyRekapStatsToUI(
+          { ok: true, hadir: 0, sakit: 0, izin: 0, dinas: 0, alpa: 0 },
+          "total",
+          "Belum ada data pada rentang ini."
+        );
       } catch (_) {
         if (mySeq !== rekapRequestSeq) return;
         rekapStatusMsg.textContent = "Tidak dapat terhubung ke tabel rekap Supabase.";
@@ -972,6 +937,7 @@
       if (options.updateUrl) syncUrlIdParam(data.id_user);
       applyRoleOptions(detectRole(data));
       currentKelas = String(data.kelas_jabatan || "").trim();
+      subscribeLiveUpdates(data.id_user);
 
       document.getElementById("resAvatar").textContent = getInitials(data.nama);
       document.getElementById("resNama").textContent = data.nama;
@@ -1180,6 +1146,10 @@
     });
 
     document.getElementById("btnGanti").addEventListener("click", () => {
+      if (liveChannel) {
+        sb.removeChannel(liveChannel);
+        liveChannel = null;
+      }
       localStorage.removeItem(STORAGE_KEY);
       currentUserId = null;
       currentKelas = "";
@@ -1234,8 +1204,6 @@
           izinResultMsg.className = "rounded-xl p-3 text-xs bg-emerald-50 text-emerald-700 border border-emerald-200";
           izinResultMsg.textContent = "✅ " + (json.message || "Pengajuan terkirim.");
           izinForm.reset();
-          clearGasCacheForUserMonth(currentUserId, getTodayWIB().slice(0, 7));
-          clearTotalCacheForUser(currentUserId);
           await loadSiswa(currentUserId);
         } else {
           izinResultMsg.className = "rounded-xl p-3 text-xs bg-red-50 text-red-700 border border-red-200";
