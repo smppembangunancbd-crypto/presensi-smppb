@@ -1022,24 +1022,6 @@
         return tglMulai <= today && today <= tglSelesai;
       });
 
-      // Jika hari ini tidak ada izin aktif di database, bersihkan banner izin lama dari cache
-      if (!todayLeave) {
-        try {
-          const rawBc = localStorage.getItem(BROADCAST_STORAGE_KEY);
-          if (rawBc) {
-            const bcObj = JSON.parse(rawBc);
-            const t = String(bcObj?.title || "").toLowerCase();
-            if (t.includes("izin") || t.includes("sakit") || t.includes("dinas")) {
-              localStorage.removeItem(BROADCAST_STORAGE_KEY);
-              broadcastBox.classList.add("hidden");
-              if ("caches" in window) {
-                caches.open(BROADCAST_CACHE_NAME).then((c) => c.delete(BROADCAST_CACHE_KEY));
-              }
-            }
-          }
-        } catch (_) {}
-      }
-
       if (logErr) {
         resKeterangan.textContent = "Gagal memuat status kehadiran: " + logErr.message;
         resKeterangan.className = "text-xs font-semibold px-3 py-1 rounded-full bg-red-50 text-red-700 border border-red-100 text-center";
