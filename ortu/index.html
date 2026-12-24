@@ -303,6 +303,11 @@
     const BROADCAST_CACHE_KEY = "/__smppb_last_broadcast__";
     const BROADCAST_CHANNEL_NAME = "smppb-push-channel";
 
+    // Cache GAS per user + bulan selama 3 menit agar buka ulang & pindah tab instan
+    const GAS_CACHE_TTL_MS = 3 * 60 * 1000;
+    const GAS_TIMEOUT_MS = 6000;
+    let rekapRequestSeq = 0;
+
     const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     let currentUserId = null;
     let currentRole = "SISWA";
@@ -601,9 +606,92 @@
       loadRekapKehadiran();
     }
 
+    function getGasCache(cacheKey) {
+      try {
+        const raw = sessionStorage.getItem(cacheKey);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (Date.now() - parsed.ts < GAS_CACHE_TTL_MS && parsed.data) {
+          return parsed.data;
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    function setGasCache(cacheKey, data) {
+      try {
+        sessionStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data }));
+      } catch (_) {}
+    }
+
+    function mapGasDataToStats(data, mode, value) {
+      if (mode === "month") {
+        return {
+          ok: true,
+          hadir: (data.hadir || 0) + (data.terlambat || 0),
+          sakit: data.sakit || 0,
+          izin: data.izin || 0,
+          dinas: data.dinas || 0,
+          alpa: data.alpa || 0,
+          persentase: data.persentase,
+          hari_efektif: data.hari_efektif
+        };
+      }
+
+      const dd = value.slice(8, 10);
+      const dayInfo = (data.days && data.days[dd]) || null;
+      const kode = String(
+        typeof dayInfo === "object" && dayInfo ? (dayInfo.status || dayInfo.code || "") : (dayInfo || "")
+      ).toUpperCase();
+
+      let h = 0, s = 0, i = 0, d = 0, a = 0, statusHari = "Belum ada data";
+      if (kode === "H" || kode === "HADIR" || kode === "T" || kode === "TERLAMBAT") {
+        h = 1; statusHari = kode.startsWith("T") ? "Hadir (Terlambat)" : "Hadir";
+      } else if (kode === "S" || kode === "SAKIT") {
+        s = 1; statusHari = "Sakit";
+      } else if (kode === "I" || kode === "IZIN") {
+        i = 1; statusHari = "Izin";
+      } else if (kode === "DL" || kode === "DINAS") {
+        d = 1; statusHari = "Dinas Luar";
+      } else if (kode === "A" || kode === "ALPA") {
+        a = 1; statusHari = "Alpa";
+      } else if (kode === "TM") {
+        statusHari = "Tanggal Merah (Libur)";
+      } else if (kode === "HTE") {
+        statusHari = "Hari Tidak Efektif";
+      } else if (kode === "L") {
+        statusHari = "Libur";
+      }
+
+      return { ok: true, hadir: h, sakit: s, izin: i, dinas: d, alpa: a, status_hari: statusHari };
+    }
+
+    function applyRekapStatsToUI(stats, mode, suffixMsg = "") {
+      document.getElementById("rekapH").textContent = stats.hadir ?? 0;
+      document.getElementById("rekapS").textContent = stats.sakit ?? 0;
+      document.getElementById("rekapI").textContent = stats.izin ?? 0;
+      document.getElementById("rekapD").textContent = stats.dinas ?? 0;
+      document.getElementById("rekapA").textContent = stats.alpa ?? 0;
+
+      if (mode === "day" && stats.status_hari) {
+        const catatan = stats.catatan_hari ? ` ${stats.catatan_hari}` : "";
+        rekapStatusMsg.textContent = `Status: ${stats.status_hari}${catatan}${suffixMsg}`;
+        rekapStatusMsg.classList.remove("hidden");
+      } else if (mode === "month" && stats.hari_efektif !== undefined) {
+        const pct = stats.persentase !== undefined ? ` • Kehadiran: ${stats.persentase}%` : "";
+        rekapStatusMsg.textContent = `Hari efektif: ${stats.hari_efektif} hari${pct}${suffixMsg}`;
+        rekapStatusMsg.classList.remove("hidden");
+      } else if (suffixMsg) {
+        rekapStatusMsg.textContent = suffixMsg.trim();
+        rekapStatusMsg.classList.remove("hidden");
+      } else {
+        rekapStatusMsg.classList.add("hidden");
+      }
+    }
+
     /**
      * FALLBACK LOKAL REKAP KEHADIRAN:
-     * Dipakai otomatis jika mode "Total" atau jika GAS tidak dapat dihubungi.
+     * Dipakai untuk tampilan cepat awal, mode "Total", atau jika GAS gagal/timeout.
      */
     async function computeRekapFallback(idUser, mode, value) {
       const today = getTodayWIB();
@@ -710,14 +798,16 @@
 
     async function loadRekapKehadiran() {
       if (!currentUserId) return;
+      const mySeq = ++rekapRequestSeq;
+      const mode = rekapMode;
       const today = getTodayWIB();
       let value = "";
       let label = "Hari Ini";
 
-      if (rekapMode === "day") {
+      if (mode === "day") {
         value = rekapDateInput.value || today;
         label = value === today ? "Hari Ini" : value;
-      } else if (rekapMode === "month") {
+      } else if (mode === "month") {
         value = rekapMonthInput.value || today.slice(0, 7);
         label = `Bulan ${value}`;
       } else {
@@ -726,18 +816,37 @@
       }
 
       rekapLabel.textContent = label;
-      rekapStatusMsg.textContent = "Memuat rekap...";
-      rekapStatusMsg.classList.remove("hidden");
-
       const peranGas = currentRole === "GURU" ? "Guru" : "Siswa";
       const kelasGas = currentRole === "GURU" ? "" : currentKelas;
 
-      try {
-        let stats = null;
+      // 1. Mode "Per Bulan" & "Tanggal": cek cache GAS dulu (INSTAN 0 detik!)
+      if (mode === "month" || mode === "day") {
+        const bulanGas = value.slice(0, 7);
+        const cacheKey = `smppb_gas_${currentUserId}_${bulanGas}`;
+        const cachedGas = getGasCache(cacheKey);
 
-        // 1. Mode "Per Bulan" & "Tanggal" ambil langsung dari GAS (sama persis dengan Rekap Bulanan Detail)
-        if (rekapMode === "month" || rekapMode === "day") {
-          const bulanGas = value.slice(0, 7);
+        if (cachedGas) {
+          const stats = mapGasDataToStats(cachedGas, mode, value);
+          applyRekapStatsToUI(stats, mode);
+          return;
+        }
+
+        // Tampilkan data cepat dari Supabase sementara GAS loading di latar belakang
+        rekapStatusMsg.textContent = "Memuat rekap...";
+        rekapStatusMsg.classList.remove("hidden");
+
+        computeRekapFallback(currentUserId, mode, value)
+          .then((quickStats) => {
+            if (mySeq !== rekapRequestSeq) return;
+            applyRekapStatsToUI(quickStats, mode, " • menyinkronkan...");
+          })
+          .catch(() => {});
+
+        // Ambil data resmi dari GAS dengan batas timeout 6 detik
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), GAS_TIMEOUT_MS);
+
+        try {
           const gasUrl =
             `${GAS_REKAP_URL}?action=rekap_kehadiran` +
             `&id_user=${encodeURIComponent(currentUserId)}` +
@@ -745,89 +854,41 @@
             `&kelas=${encodeURIComponent(kelasGas)}` +
             `&value=${encodeURIComponent(bulanGas)}`;
 
-          const res = await fetch(gasUrl);
+          const res = await fetch(gasUrl, { signal: controller.signal });
+          clearTimeout(timer);
           const data = await res.json();
 
+          if (mySeq !== rekapRequestSeq) return;
+
           if (res.ok && data.ok) {
-            if (rekapMode === "month") {
-              stats = {
-                ok: true,
-                hadir: (data.hadir || 0) + (data.terlambat || 0),
-                sakit: data.sakit || 0,
-                izin: data.izin || 0,
-                dinas: data.dinas || 0,
-                alpa: data.alpa || 0,
-                persentase: data.persentase,
-                hari_efektif: data.hari_efektif
-              };
-            } else {
-              const dd = value.slice(8, 10);
-              const dayInfo = (data.days && data.days[dd]) || null;
-              const kode = String(
-                typeof dayInfo === "object" && dayInfo ? (dayInfo.status || dayInfo.code || "") : (dayInfo || "")
-              ).toUpperCase();
-
-              let h = 0, s = 0, i = 0, d = 0, a = 0, statusHari = "Belum ada data";
-              if (kode === "H" || kode === "HADIR" || kode === "T" || kode === "TERLAMBAT") {
-                h = 1; statusHari = kode.startsWith("T") ? "Hadir (Terlambat)" : "Hadir";
-              } else if (kode === "S" || kode === "SAKIT") {
-                s = 1; statusHari = "Sakit";
-              } else if (kode === "I" || kode === "IZIN") {
-                i = 1; statusHari = "Izin";
-              } else if (kode === "DL" || kode === "DINAS") {
-                d = 1; statusHari = "Dinas Luar";
-              } else if (kode === "A" || kode === "ALPA") {
-                a = 1; statusHari = "Alpa";
-              } else if (kode === "TM") {
-                statusHari = "Tanggal Merah (Libur)";
-              } else if (kode === "HTE") {
-                statusHari = "Hari Tidak Efektif";
-              } else if (kode === "L") {
-                statusHari = "Libur";
-              }
-
-              stats = { ok: true, hadir: h, sakit: s, izin: i, dinas: d, alpa: a, status_hari: statusHari };
-            }
+            setGasCache(cacheKey, data);
+            const stats = mapGasDataToStats(data, mode, value);
+            applyRekapStatsToUI(stats, mode);
+            return;
           }
-        }
-
-        // 2. Fallback ke Supabase jika mode "Total" atau GAS gagal dihubungi
-        if (!stats) {
-          const url = `${REKAP_API_URL}?action=rekap_kehadiran&id_user=${encodeURIComponent(currentUserId)}&mode=${encodeURIComponent(rekapMode)}&value=${encodeURIComponent(value)}`;
-          const res = await fetch(url);
-          stats = await res.json();
-          if (!res.ok || !stats.ok) {
-            stats = await computeRekapFallback(currentUserId, rekapMode, value);
-          }
-        }
-
-        document.getElementById("rekapH").textContent = stats.hadir ?? 0;
-        document.getElementById("rekapS").textContent = stats.sakit ?? 0;
-        document.getElementById("rekapI").textContent = stats.izin ?? 0;
-        document.getElementById("rekapD").textContent = stats.dinas ?? 0;
-        document.getElementById("rekapA").textContent = stats.alpa ?? 0;
-
-        if (rekapMode === "day" && stats.status_hari) {
-          const catatan = stats.catatan_hari ? ` ${stats.catatan_hari}` : "";
-          rekapStatusMsg.textContent = `Status: ${stats.status_hari}${catatan}`;
-          rekapStatusMsg.classList.remove("hidden");
-        } else if (rekapMode === "month" && stats.hari_efektif !== undefined) {
-          const pct = stats.persentase !== undefined ? ` • Kehadiran: ${stats.persentase}%` : "";
-          rekapStatusMsg.textContent = `Hari efektif: ${stats.hari_efektif} hari${pct}`;
-          rekapStatusMsg.classList.remove("hidden");
-        } else {
-          rekapStatusMsg.classList.add("hidden");
-        }
-      } catch (err) {
-        try {
-          const stats = await computeRekapFallback(currentUserId, rekapMode, value);
-          document.getElementById("rekapH").textContent = stats.hadir ?? 0;
-          document.getElementById("rekapS").textContent = stats.sakit ?? 0;
-          document.getElementById("rekapI").textContent = stats.izin ?? 0;
-          document.getElementById("rekapD").textContent = stats.dinas ?? 0;
-          document.getElementById("rekapA").textContent = stats.alpa ?? 0;
-          rekapStatusMsg.classList.add("hidden");
         } catch (_) {
+          clearTimeout(timer);
+          if (mySeq !== rekapRequestSeq) return;
+        }
+      }
+
+      // 2. Mode "Total" atau fallback jika GAS timeout/error
+      try {
+        const url = `${REKAP_API_URL}?action=rekap_kehadiran&id_user=${encodeURIComponent(currentUserId)}&mode=${encodeURIComponent(mode)}&value=${encodeURIComponent(value)}`;
+        const res = await fetch(url);
+        let stats = await res.json();
+        if (!res.ok || !stats.ok) {
+          stats = await computeRekapFallback(currentUserId, mode, value);
+        }
+        if (mySeq !== rekapRequestSeq) return;
+        applyRekapStatsToUI(stats, mode);
+      } catch (_) {
+        try {
+          const stats = await computeRekapFallback(currentUserId, mode, value);
+          if (mySeq !== rekapRequestSeq) return;
+          applyRekapStatsToUI(stats, mode);
+        } catch (_) {
+          if (mySeq !== rekapRequestSeq) return;
           rekapStatusMsg.textContent = "Tidak dapat terhubung ke server rekap.";
           rekapStatusMsg.classList.remove("hidden");
         }
@@ -1183,6 +1244,8 @@
           izinResultMsg.className = "rounded-xl p-3 text-xs bg-emerald-50 text-emerald-700 border border-emerald-200";
           izinResultMsg.textContent = "✅ " + (json.message || "Pengajuan terkirim.");
           izinForm.reset();
+          // Bersihkan cache bulan berjalan agar rekap ikut ter-update setelah pengajuan izin
+          try { sessionStorage.removeItem(`smppb_gas_${currentUserId}_${getTodayWIB().slice(0, 7)}`); } catch (_) {}
           await loadSiswa(currentUserId);
         } else {
           izinResultMsg.className = "rounded-xl p-3 text-xs bg-red-50 text-red-700 border border-red-200";
