@@ -11,6 +11,19 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+function isAnnouncementPush(record) {
+  if (!record || !record.body) return false;
+  const source = String(record.source || "").toLowerCase();
+  const tag = String(record.tag || "").toLowerCase();
+  const title = String(record.title || "").toLowerCase();
+
+  return (
+    source === "test_broadcast" ||
+    tag.startsWith("pengumuman") ||
+    title.includes("pengumuman")
+  );
+}
+
 function normalizeOrtuTargetUrl(rawUrl, idUser) {
   const cleanId = String(idUser || "").trim();
   const base = new URL(DEFAULT_ORTU_URL);
@@ -37,6 +50,7 @@ function normalizeOrtuTargetUrl(rawUrl, idUser) {
 }
 
 async function saveLastBroadcast(record) {
+  if (!isAnnouncementPush(record)) return;
   try {
     const cache = await caches.open(BROADCAST_CACHE_NAME);
     await cache.put(
@@ -95,6 +109,7 @@ self.addEventListener("push", (event) => {
     payload.idUser ||
     "";
 
+  const source = nested.source || payload.source || "";
   const rawTargetUrl = payload.url || nested.url || DEFAULT_ORTU_URL;
   const targetUrl = normalizeOrtuTargetUrl(rawTargetUrl, idUser);
   const tag = nested.tag || payload.tag || `presensi-smppb-${Date.now()}`;
@@ -104,6 +119,7 @@ self.addEventListener("push", (event) => {
 
   const record = {
     type: "PUSH_BROADCAST",
+    source,
     title,
     body,
     tag,
@@ -114,7 +130,7 @@ self.addEventListener("push", (event) => {
 
   event.waitUntil(
     (async () => {
-      // Tampilkan notifikasi dulu agar tidak tertunda oleh operasi lain
+      // Pop-up notifikasi HP tetap muncul untuk semua push
       await self.registration.showNotification(title, {
         body,
         icon: "https://smppb.sch.id/favicon.ico",
@@ -124,6 +140,7 @@ self.addEventListener("push", (event) => {
         silent: false,
         data: {
           ...nested,
+          source,
           url: targetUrl,
           id_user: idUser || nested.id_user || "",
           title,
@@ -132,7 +149,12 @@ self.addEventListener("push", (event) => {
         },
       });
 
-      await saveLastBroadcast(record);
+      // Simpan ke cache kotak atas HANYA jika pengumuman dari /notif
+      if (isAnnouncementPush(record)) {
+        await saveLastBroadcast(record);
+      }
+
+      // Tetap kirim sinyal ke halaman Ortu agar data kehadiran di-refresh otomatis
       await broadcastToOpenClients(record);
     })()
   );
@@ -149,6 +171,7 @@ self.addEventListener("notificationclick", (event) => {
 
   const record = {
     type: "PUSH_BROADCAST",
+    source: notifData.source || "",
     title:
       notifData.title || event.notification?.title || "Presensi SMP Pembangunan",
     body: notifData.body || event.notification?.body || "",
@@ -160,7 +183,7 @@ self.addEventListener("notificationclick", (event) => {
 
   event.waitUntil(
     (async () => {
-      if (record.body) {
+      if (record.body && isAnnouncementPush(record)) {
         await saveLastBroadcast(record);
       }
 
