@@ -32,11 +32,11 @@
 
     <div class="p-6 space-y-5">
 
-      <!-- Kotak Pengumuman -->
+      <!-- Kotak Pengumuman / Notifikasi Terakhir -->
       <div id="broadcastBox" class="hidden rounded-2xl bg-indigo-50/90 border border-indigo-200/80 p-3.5 space-y-1.5 shadow-sm">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-indigo-600 animate-pulse"></span>
+            <span id="broadcastDot" class="w-2 h-2 rounded-full bg-indigo-600 animate-pulse"></span>
             <p id="broadcastTitle" class="text-xs font-bold text-indigo-950">📢 Pengumuman - SMP Pembangunan</p>
           </div>
           <button type="button" id="btnDismissBroadcast"
@@ -323,6 +323,7 @@
     const btnPushLabel = document.getElementById("btnPushLabel");
 
     const broadcastBox = document.getElementById("broadcastBox");
+    const broadcastDot = document.getElementById("broadcastDot");
     const broadcastTitle = document.getElementById("broadcastTitle");
     const broadcastBody = document.getElementById("broadcastBody");
     const broadcastTime = document.getElementById("broadcastTime");
@@ -375,25 +376,53 @@
       }).format(d).replace(/\./g, ":") + " WIB";
     }
 
-    function isSchoolAnnouncement(record) {
+    // Izinkan semua notifikasi penting (Pengumuman, Izin, Sakit, Dinas, Presensi)
+    function shouldDisplayPushBanner(record) {
       if (!record || !record.body) return false;
-      const source = String(record.source || "").toLowerCase();
-      const tag = String(record.tag || "").toLowerCase();
-      const title = String(record.title || "").toLowerCase();
-
-      return (
-        source === "test_broadcast" ||
-        tag.startsWith("pengumuman") ||
-        title.includes("pengumuman")
-      );
+      return true;
     }
 
     function renderBroadcastBanner(record) {
-      if (!isSchoolAnnouncement(record)) {
+      if (!shouldDisplayPushBanner(record)) {
         broadcastBox.classList.add("hidden");
         return;
       }
-      broadcastTitle.textContent = record.title || "📢 Pengumuman - SMP Pembangunan";
+
+      const titleText = String(record.title || "🔔 Notifikasi - SMP Pembangunan");
+      const titleLower = titleText.toLowerCase();
+
+      // Sesuaikan warna kotak otomatis berdasarkan jenis notifikasi
+      if (titleLower.includes("ditolak")) {
+        broadcastBox.className = "rounded-2xl bg-rose-50/90 border border-rose-200/80 p-3.5 space-y-1.5 shadow-sm";
+        broadcastDot.className = "w-2 h-2 rounded-full bg-rose-600 animate-pulse";
+        broadcastTitle.className = "text-xs font-bold text-rose-950";
+        broadcastBody.className = "text-xs text-rose-900 whitespace-pre-line leading-relaxed break-words";
+        broadcastTime.className = "text-[10px] text-rose-600/80";
+        btnDismissBroadcast.className = "text-[10px] font-semibold text-rose-700 hover:text-rose-900 bg-white/80 hover:bg-white px-2 py-0.5 rounded-md border border-rose-200/70 transition";
+      } else if (titleLower.includes("menunggu") || titleLower.includes("terkirim")) {
+        broadcastBox.className = "rounded-2xl bg-amber-50/90 border border-amber-200/80 p-3.5 space-y-1.5 shadow-sm";
+        broadcastDot.className = "w-2 h-2 rounded-full bg-amber-600 animate-pulse";
+        broadcastTitle.className = "text-xs font-bold text-amber-950";
+        broadcastBody.className = "text-xs text-amber-900 whitespace-pre-line leading-relaxed break-words";
+        broadcastTime.className = "text-[10px] text-amber-600/80";
+        btnDismissBroadcast.className = "text-[10px] font-semibold text-amber-700 hover:text-amber-900 bg-white/80 hover:bg-white px-2 py-0.5 rounded-md border border-amber-200/70 transition";
+      } else if (titleLower.includes("disetujui") || titleLower.includes("hadir")) {
+        broadcastBox.className = "rounded-2xl bg-emerald-50/90 border border-emerald-200/80 p-3.5 space-y-1.5 shadow-sm";
+        broadcastDot.className = "w-2 h-2 rounded-full bg-emerald-600 animate-pulse";
+        broadcastTitle.className = "text-xs font-bold text-emerald-950";
+        broadcastBody.className = "text-xs text-emerald-900 whitespace-pre-line leading-relaxed break-words";
+        broadcastTime.className = "text-[10px] text-emerald-600/80";
+        btnDismissBroadcast.className = "text-[10px] font-semibold text-emerald-700 hover:text-emerald-900 bg-white/80 hover:bg-white px-2 py-0.5 rounded-md border border-emerald-200/70 transition";
+      } else {
+        broadcastBox.className = "rounded-2xl bg-indigo-50/90 border border-indigo-200/80 p-3.5 space-y-1.5 shadow-sm";
+        broadcastDot.className = "w-2 h-2 rounded-full bg-indigo-600 animate-pulse";
+        broadcastTitle.className = "text-xs font-bold text-indigo-950";
+        broadcastBody.className = "text-xs text-indigo-900 whitespace-pre-line leading-relaxed break-words";
+        broadcastTime.className = "text-[10px] text-indigo-600/80";
+        btnDismissBroadcast.className = "text-[10px] font-semibold text-indigo-700 hover:text-indigo-900 bg-white/80 hover:bg-white px-2 py-0.5 rounded-md border border-indigo-200/70 transition";
+      }
+
+      broadcastTitle.textContent = titleText;
       broadcastBody.textContent = record.body;
       const formattedTime = formatIsoToWibDateTime(record.received_at);
       broadcastTime.textContent = formattedTime ? `Diterima: ${formattedTime}` : "";
@@ -447,7 +476,7 @@
 
     function handleIncomingPushMessage(data) {
       if (!data || data.type !== "PUSH_BROADCAST" || !data.body) return;
-      if (isSchoolAnnouncement(data)) {
+      if (shouldDisplayPushBanner(data)) {
         try { localStorage.setItem(BROADCAST_STORAGE_KEY, JSON.stringify(data)); } catch (_) {}
         renderBroadcastBanner(data);
       }
@@ -466,7 +495,7 @@
         const rawLocal = localStorage.getItem(BROADCAST_STORAGE_KEY);
         if (rawLocal) {
           cachedRecord = JSON.parse(rawLocal);
-          if (isSchoolAnnouncement(cachedRecord)) {
+          if (shouldDisplayPushBanner(cachedRecord)) {
             renderBroadcastBanner(cachedRecord);
           } else {
             localStorage.removeItem(BROADCAST_STORAGE_KEY);
@@ -481,7 +510,7 @@
           const resp = await cache.match(BROADCAST_CACHE_KEY);
           if (resp) {
             const record = await resp.json();
-            if (isSchoolAnnouncement(record)) {
+            if (shouldDisplayPushBanner(record)) {
               cachedRecord = record;
               localStorage.setItem(BROADCAST_STORAGE_KEY, JSON.stringify(record));
               renderBroadcastBanner(record);
@@ -654,7 +683,7 @@
 
     /**
      * FALLBACK LOKAL REKAP KEHADIRAN:
-     * Dipakai jika semua request GAS gagal dihubungi.
+     * Dipakai jika semua request Edge Function gagal dihubungi.
      */
     async function computeRekapFallback(idUser, mode, value) {
       const today = getTodayWIB();
