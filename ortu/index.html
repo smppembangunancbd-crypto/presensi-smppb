@@ -292,9 +292,10 @@
   <script>
     const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
-    const LEAVE_TABLE = "izin_sakit"; // Sudah disesuaikan ke tabel public.izin_sakit
+    const LEAVE_TABLE = "izin_sakit";
     const IZIN_API_URL = `${SUPABASE_URL}/functions/v1/submit-izin-web`;
     const REKAP_API_URL = `${SUPABASE_URL}/functions/v1/telegram-webhook`;
+    const GAS_REKAP_URL = "https://script.google.com/macros/s/AKfycbxoHDxpP-2ozkzJWzfujR8SA2iqJc-ToHCo5cLsNFTFD3r5EyIWtqItsxrvxPbBGnM/exec";
     const VAPID_PUBLIC_KEY = "BPavmh0nY-Fk_6aI41Q3UmKVtot1j1Yem7l8DSxFoZN-6rYLefDUaCHMQWPbd1oeDmcw0bVr-w419W2pWkQLCsY";
     const STORAGE_KEY = "smppb_id_user";
     const BROADCAST_STORAGE_KEY = "smppb_last_broadcast";
@@ -305,6 +306,7 @@
     const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     let currentUserId = null;
     let currentRole = "SISWA";
+    let currentKelas = "";
     let rekapMode = "day";
 
     const inputBox = document.getElementById("inputBox");
@@ -619,8 +621,7 @@
 
     /**
      * FALLBACK LOKAL REKAP KEHADIRAN:
-     * Dipakai otomatis jika Edge Function rekap_kehadiran masih error "column scan_logs.approval_status does not exist".
-     * Menghitung murni dari tabel scan_logs (IN/OUT) + tabel izin_sakit (kolom status).
+     * Dipakai otomatis jika mode "Total" atau jika GAS tidak dapat dihubungi.
      */
     async function computeRekapFallback(idUser, mode, value) {
       const today = getTodayWIB();
@@ -688,7 +689,7 @@
 
       dateList.forEach(d => {
         const [y, m, day] = d.split("-").map(Number);
-        const dow = new Date(Date.UTC(y, m - 1, day)).getUTCDay(); // 0=Min, 6=Sab
+        const dow = new Date(Date.UTC(y, m - 1, day)).getUTCDay();
         const isWeekend = (dow === 0 || dow === 6);
 
         const lv = leaveByDate[d];
@@ -746,14 +747,76 @@
       rekapStatusMsg.textContent = "Memuat rekap...";
       rekapStatusMsg.classList.remove("hidden");
 
-      try {
-        const url = `${REKAP_API_URL}?action=rekap_kehadiran&id_user=${encodeURIComponent(currentUserId)}&mode=${encodeURIComponent(rekapMode)}&value=${encodeURIComponent(value)}`;
-        const res = await fetch(url);
-        let stats = await res.json();
+      const peranGas = currentRole === "GURU" ? "Guru" : "Siswa";
+      const kelasGas = currentRole === "GURU" ? "" : currentKelas;
 
-        // Jika Edge Function masih error kolom approval_status, otomatis pakai perhitungan lokal yang sudah benar
-        if (!res.ok || !stats.ok) {
-          stats = await computeRekapFallback(currentUserId, rekapMode, value);
+      try {
+        let stats = null;
+
+        // 1. Mode "Per Bulan" & "Tanggal" ambil langsung dari GAS (sama persis dengan Rekap Bulanan Detail)
+        if (rekapMode === "month" || rekapMode === "day") {
+          const bulanGas = value.slice(0, 7);
+          const gasUrl =
+            `${GAS_REKAP_URL}?action=rekap_kehadiran` +
+            `&id_user=${encodeURIComponent(currentUserId)}` +
+            `&peran=${encodeURIComponent(peranGas)}` +
+            `&kelas=${encodeURIComponent(kelasGas)}` +
+            `&value=${encodeURIComponent(bulanGas)}`;
+
+          const res = await fetch(gasUrl);
+          const data = await res.json();
+
+          if (res.ok && data.ok) {
+            if (rekapMode === "month") {
+              stats = {
+                ok: true,
+                hadir: (data.hadir || 0) + (data.terlambat || 0),
+                sakit: data.sakit || 0,
+                izin: data.izin || 0,
+                dinas: data.dinas || 0,
+                alpa: data.alpa || 0,
+                persentase: data.persentase,
+                hari_efektif: data.hari_efektif
+              };
+            } else {
+              const dd = value.slice(8, 10);
+              const dayInfo = (data.days && data.days[dd]) || null;
+              const kode = String(
+                typeof dayInfo === "object" && dayInfo ? (dayInfo.status || dayInfo.code || "") : (dayInfo || "")
+              ).toUpperCase();
+
+              let h = 0, s = 0, i = 0, d = 0, a = 0, statusHari = "Belum ada data";
+              if (kode === "H" || kode === "HADIR" || kode === "T" || kode === "TERLAMBAT") {
+                h = 1; statusHari = kode.startsWith("T") ? "Hadir (Terlambat)" : "Hadir";
+              } else if (kode === "S" || kode === "SAKIT") {
+                s = 1; statusHari = "Sakit";
+              } else if (kode === "I" || kode === "IZIN") {
+                i = 1; statusHari = "Izin";
+              } else if (kode === "DL" || kode === "DINAS") {
+                d = 1; statusHari = "Dinas Luar";
+              } else if (kode === "A" || kode === "ALPA") {
+                a = 1; statusHari = "Alpa";
+              } else if (kode === "TM") {
+                statusHari = "Tanggal Merah (Libur)";
+              } else if (kode === "HTE") {
+                statusHari = "Hari Tidak Efektif";
+              } else if (kode === "L") {
+                statusHari = "Libur";
+              }
+
+              stats = { ok: true, hadir: h, sakit: s, izin: i, dinas: d, alpa: a, status_hari: statusHari };
+            }
+          }
+        }
+
+        // 2. Fallback ke Supabase jika mode "Total" atau GAS gagal dihubungi
+        if (!stats) {
+          const url = `${REKAP_API_URL}?action=rekap_kehadiran&id_user=${encodeURIComponent(currentUserId)}&mode=${encodeURIComponent(rekapMode)}&value=${encodeURIComponent(value)}`;
+          const res = await fetch(url);
+          stats = await res.json();
+          if (!res.ok || !stats.ok) {
+            stats = await computeRekapFallback(currentUserId, rekapMode, value);
+          }
         }
 
         document.getElementById("rekapH").textContent = stats.hadir ?? 0;
@@ -766,6 +829,10 @@
           const catatan = stats.catatan_hari ? ` ${stats.catatan_hari}` : "";
           rekapStatusMsg.textContent = `Status: ${stats.status_hari}${catatan}`;
           rekapStatusMsg.classList.remove("hidden");
+        } else if (rekapMode === "month" && stats.hari_efektif !== undefined) {
+          const pct = stats.persentase !== undefined ? ` • Kehadiran: ${stats.persentase}%` : "";
+          rekapStatusMsg.textContent = `Hari efektif: ${stats.hari_efektif} hari${pct}`;
+          rekapStatusMsg.classList.remove("hidden");
         } else {
           rekapStatusMsg.classList.add("hidden");
         }
@@ -777,11 +844,7 @@
           document.getElementById("rekapI").textContent = stats.izin ?? 0;
           document.getElementById("rekapD").textContent = stats.dinas ?? 0;
           document.getElementById("rekapA").textContent = stats.alpa ?? 0;
-          if (rekapMode === "day" && stats.status_hari) {
-            rekapStatusMsg.textContent = `Status: ${stats.status_hari} ${stats.catatan_hari || ""}`.trim();
-          } else {
-            rekapStatusMsg.classList.add("hidden");
-          }
+          rekapStatusMsg.classList.add("hidden");
         } catch (_) {
           rekapStatusMsg.textContent = "Tidak dapat terhubung ke server rekap.";
           rekapStatusMsg.classList.remove("hidden");
@@ -876,6 +939,7 @@
       currentUserId = data.id_user;
       if (options.updateUrl) syncUrlIdParam(data.id_user);
       applyRoleOptions(detectRole(data));
+      currentKelas = String(data.kelas_jabatan || "").trim();
 
       document.getElementById("resAvatar").textContent = getInitials(data.nama);
       document.getElementById("resNama").textContent = data.nama;
@@ -1085,6 +1149,7 @@
     document.getElementById("btnGanti").addEventListener("click", () => {
       localStorage.removeItem(STORAGE_KEY);
       currentUserId = null;
+      currentKelas = "";
       applyRoleOptions("SISWA");
       idUserInput.value = "";
       resPesanBox.classList.add("hidden");
