@@ -405,7 +405,7 @@
     }
 
     function getTotalCacheKey(idUser) {
-      return `smppb_total_v1_${idUser}`;
+      return `smppb_total_v2_${idUser}`;
     }
 
     function getCacheEntry(key) {
@@ -759,31 +759,6 @@
       return { ok: true, hadir, sakit, izin, dinas, alpa, status_hari: statusHari, catatan_hari: catatanHari };
     }
 
-    async function getActiveMonthsWIB(idUser) {
-      const today = getTodayWIB();
-      const currentYm = today.slice(0, 7);
-
-      const [{ data: firstScan }, { data: firstLeave }] = await Promise.all([
-        sb.from("scan_logs").select("created_at").eq("id_user", idUser).order("created_at", { ascending: true }).limit(1),
-        sb.from(LEAVE_TABLE).select("tanggal_mulai").eq("id_user", idUser).order("tanggal_mulai", { ascending: true }).limit(1)
-      ]);
-
-      const scanYm = firstScan?.[0]?.created_at ? getDateWibFromIso(firstScan[0].created_at).slice(0, 7) : "";
-      const leaveYm = firstLeave?.[0]?.tanggal_mulai ? String(firstLeave[0].tanggal_mulai).slice(0, 7) : "";
-      const minYm = [scanYm, leaveYm].filter(Boolean).sort()[0] || currentYm;
-
-      const [sy, sm] = minYm.split("-").map(Number);
-      const [ey, em] = currentYm.split("-").map(Number);
-      const months = [];
-      let y = sy, m = sm;
-      while (y < ey || (y === ey && m <= em)) {
-        months.push(`${y}-${String(m).padStart(2, "0")}`);
-        m++;
-        if (m > 12) { m = 1; y++; }
-      }
-      return months.length ? months : [currentYm];
-    }
-
     function applyRekapStatsToUI(stats, mode, suffixMsg = "") {
       document.getElementById("rekapH").textContent = stats.hadir ?? 0;
       document.getElementById("rekapS").textContent = stats.sakit ?? 0;
@@ -923,7 +898,7 @@
         return;
       }
 
-      // 2. Mode "Total": agregasi lintas bulan dari GAS_REKAP_URL + cache localStorage SWR
+      // 2. Mode "Total": 1x request rekap_total ke GAS + cache localStorage SWR
       const totalKey = getTotalCacheKey(idUser);
       const totalCache = getCacheEntry(totalKey);
       if (totalCache?.data?.ok) {
@@ -935,47 +910,27 @@
       }
 
       try {
-        const months = await getActiveMonthsWIB(idUser);
-        const results = await Promise.all(months.map(async (ym) => {
-          const cached = getGasCacheEntry(idUser, ym);
-          if (cached?.data?.ok) return { ym, data: cached.data };
-          const url =
-            `${GAS_REKAP_URL}?action=rekap_kehadiran` +
-            `&id_user=${encodeURIComponent(idUser)}` +
-            `&peran=${encodeURIComponent(peranGas)}` +
-            `&kelas=${encodeURIComponent(kelasGas)}` +
-            `&value=${encodeURIComponent(ym)}`;
-          const res = await fetch(url);
-          const data = await res.json();
-          if (res.ok && data?.ok) {
-            setGasCacheEntry(idUser, ym, data);
-            return { ym, data };
-          }
-          return null;
-        }));
+        const gasUrl =
+          `${GAS_REKAP_URL}?action=rekap_total` +
+          `&id_user=${encodeURIComponent(idUser)}` +
+          `&peran=${encodeURIComponent(peranGas)}` +
+          `&kelas=${encodeURIComponent(kelasGas)}`;
 
-        const valid = results.filter(Boolean);
+        const res = await fetch(gasUrl);
+        const data = await res.json();
         if (mySeq !== rekapRequestSeq) return;
 
-        if (valid.length > 0) {
-          const agg = valid.reduce((acc, { data }) => {
-            acc.hadir += (data.hadir || 0) + (data.terlambat || 0);
-            acc.sakit += data.sakit || 0;
-            acc.izin += data.izin || 0;
-            acc.dinas += data.dinas || 0;
-            acc.alpa += data.alpa || 0;
-            return acc;
-          }, {
+        if (res.ok && data?.ok) {
+          const agg = {
             ok: true,
-            hadir: 0,
-            sakit: 0,
-            izin: 0,
-            dinas: 0,
-            alpa: 0,
-            rentang_awal: `${months[0]}-01`,
+            hadir: (data.hadir || 0) + (data.terlambat || 0),
+            sakit: data.sakit || 0,
+            izin: data.izin || 0,
+            dinas: data.dinas || 0,
+            alpa: data.alpa || 0,
+            rentang_awal: Array.isArray(data.months) && data.months.length ? `${data.months[0]}-01` : "",
             rentang_akhir: today
-          });
-
+          };
           setCacheEntry(totalKey, agg);
           applyRekapStatsToUI(agg, mode);
           return;
