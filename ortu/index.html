@@ -293,9 +293,8 @@
     const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
     const LEAVE_TABLE = "izin_sakit";
+    const REKAP_TABLE = "rekap_bulanan"; // Sesuaikan jika nama tabel rekap bulanan di Supabase berbeda
     const IZIN_API_URL = `${SUPABASE_URL}/functions/v1/submit-izin-web`;
-    const REKAP_API_URL = `${SUPABASE_URL}/functions/v1/telegram-webhook`;
-    const GAS_REKAP_URL = "https://script.google.com/macros/s/AKfycbxoHDxpP-2ozkzJWzfujR8SA2iqJc-ToHCo5cLsNFTFD3r5EyIWtqItsxrvxPbBGnM/exec";
     const VAPID_PUBLIC_KEY = "BPavmh0nY-Fk_6aI41Q3UmKVtot1j1Yem7l8DSxFoZN-6rYLefDUaCHMQWPbd1oeDmcw0bVr-w419W2pWkQLCsY";
     const STORAGE_KEY = "smppb_id_user";
     const BROADCAST_STORAGE_KEY = "smppb_last_broadcast";
@@ -435,35 +434,6 @@
 
     function getTotalCacheKey(idUser) {
       return `smppb_total_v2_${idUser}`;
-    }
-
-    function getCacheEntry(key) {
-      try {
-        const raw = localStorage.getItem(key);
-        if (!raw) return null;
-        const parsed = JSON.parse(raw);
-        if (!parsed || !parsed.data || typeof parsed.ts !== "number") return null;
-        return {
-          data: parsed.data,
-          isFresh: (Date.now() - parsed.ts) < GAS_CACHE_TTL_MS
-        };
-      } catch (_) {
-        return null;
-      }
-    }
-
-    function setCacheEntry(key, data) {
-      try {
-        localStorage.setItem(key, JSON.stringify({ ts: Date.now(), data }));
-      } catch (_) {}
-    }
-
-    function getGasCacheEntry(idUser, ym) {
-      return getCacheEntry(getGasCacheKey(idUser, ym));
-    }
-
-    function setGasCacheEntry(idUser, ym, data) {
-      setCacheEntry(getGasCacheKey(idUser, ym), data);
     }
 
     function clearGasCacheForUserMonth(idUser, ym) {
@@ -682,8 +652,8 @@
     }
 
     /**
-     * FALLBACK LOKAL REKAP KEHADIRAN:
-     * Dipakai jika semua request Edge Function gagal dihubungi.
+     * HITUNG HARIAN / FALLBACK LOKAL REKAP KEHADIRAN:
+     * Dipakai untuk mode "Tanggal" atau jika baris bulan belum tersedia di REKAP_TABLE.
      */
     async function computeRekapFallback(idUser, mode, value) {
       const today = getTodayWIB();
@@ -835,71 +805,82 @@
       }
 
       rekapLabel.textContent = label;
+      rekapStatusMsg.textContent = "Memuat rekap...";
+      rekapStatusMsg.classList.remove("hidden");
 
-      const cacheKey =
-        mode === "total"
-          ? getTotalCacheKey(idUser)
-          : getGasCacheKey(idUser, `${mode}_${value}`);
-      const cacheEntry = getCacheEntry(cacheKey);
-
-      if (cacheEntry?.data?.ok) {
-        applyRekapStatsToUI(
-          cacheEntry.data,
-          mode,
-          cacheEntry.isFresh ? "" : " • memperbarui..."
-        );
-        if (cacheEntry.isFresh) return;
-      } else {
-        rekapStatusMsg.textContent = "Memuat rekap...";
-        rekapStatusMsg.classList.remove("hidden");
-      }
-
-      // Ambil dari Edge Function telegram-webhook (cache Supabase ~50ms)
       try {
-        const apiUrl =
-          `${REKAP_API_URL}?action=rekap_kehadiran` +
-          `&id_user=${encodeURIComponent(idUser)}` +
-          `&mode=${encodeURIComponent(mode)}` +
-          (value ? `&value=${encodeURIComponent(value)}` : "");
+        if (mode === "month") {
+          // Ambil langsung dari tabel rekap kehadiran bulanan di Supabase
+          const { data: row, error } = await sb
+            .from(REKAP_TABLE)
+            .select("*")
+            .eq("id_user", idUser)
+            .eq("bulan", value)
+            .maybeSingle();
 
-        const res = await fetch(apiUrl);
-        const data = await res.json();
-        if (mySeq !== rekapRequestSeq) return;
+          if (mySeq !== rekapRequestSeq) return;
 
-        if (res.ok && data?.ok) {
-          const stats = {
-            ok: true,
-            hadir: data.hadir ?? 0,
-            sakit: data.sakit ?? 0,
-            izin: data.izin ?? 0,
-            dinas: data.dinas ?? 0,
-            alpa: data.alpa ?? 0,
-            hari_efektif: data.hari_efektif,
-            persentase: data.persentase,
-            status_hari: data.status_hari,
-            catatan_hari: data.catatan_hari,
-            rentang_awal: mode === "total" ? data.range_start : undefined,
-            rentang_akhir: mode === "total" ? data.range_end : undefined,
-          };
-          setCacheEntry(cacheKey, stats);
-          applyRekapStatsToUI(stats, mode);
-          return;
+          if (!error && row) {
+            applyRekapStatsToUI(
+              {
+                ok: true,
+                hadir: row.hadir ?? 0,
+                sakit: row.sakit ?? 0,
+                izin: row.izin ?? 0,
+                dinas: row.dinas ?? 0,
+                alpa: row.alpa ?? 0,
+                hari_efektif: row.hari_efektif,
+                persentase: row.persentase,
+              },
+              mode
+            );
+            return;
+          }
+        } else if (mode === "total") {
+          // Jumlahkan seluruh bulan dari tabel rekap bulanan di Supabase
+          const { data: rows, error } = await sb
+            .from(REKAP_TABLE)
+            .select("*")
+            .eq("id_user", idUser)
+            .order("bulan", { ascending: true });
+
+          if (mySeq !== rekapRequestSeq) return;
+
+          if (!error && rows && rows.length > 0) {
+            let hadir = 0, sakit = 0, izin = 0, dinas = 0, alpa = 0;
+            rows.forEach((r) => {
+              hadir += Number(r.hadir || 0);
+              sakit += Number(r.sakit || 0);
+              izin += Number(r.izin || 0);
+              dinas += Number(r.dinas || 0);
+              alpa += Number(r.alpa || 0);
+            });
+
+            applyRekapStatsToUI(
+              {
+                ok: true,
+                hadir,
+                sakit,
+                izin,
+                dinas,
+                alpa,
+                rentang_awal: rows[0].bulan,
+                rentang_akhir: rows[rows.length - 1].bulan,
+              },
+              mode
+            );
+            return;
+          }
         }
+
+        // Untuk mode "Tanggal" atau jika baris bulan belum tersedia di REKAP_TABLE
+        const fallbackStats = await computeRekapFallback(idUser, mode, value);
+        if (mySeq !== rekapRequestSeq) return;
+        applyRekapStatsToUI(fallbackStats, mode);
       } catch (_) {
         if (mySeq !== rekapRequestSeq) return;
-      }
-
-      // Fallback lokal jika Edge Function gagal dihubungi
-      if (!cacheEntry?.data?.ok) {
-        try {
-          const fallbackStats = await computeRekapFallback(idUser, mode, value);
-          if (mySeq !== rekapRequestSeq) return;
-          applyRekapStatsToUI(fallbackStats, mode);
-        } catch (__) {
-          if (mySeq !== rekapRequestSeq) return;
-          rekapStatusMsg.textContent = "Tidak dapat terhubung ke server rekap.";
-          rekapStatusMsg.classList.remove("hidden");
-        }
+        rekapStatusMsg.textContent = "Tidak dapat terhubung ke tabel rekap Supabase.";
+        rekapStatusMsg.classList.remove("hidden");
       }
     }
 
@@ -1040,6 +1021,24 @@
         const tglSelesai = String(r.tanggal_selesai || tglMulai).slice(0, 10);
         return tglMulai <= today && today <= tglSelesai;
       });
+
+      // Jika hari ini tidak ada izin aktif di database, bersihkan banner izin lama dari cache
+      if (!todayLeave) {
+        try {
+          const rawBc = localStorage.getItem(BROADCAST_STORAGE_KEY);
+          if (rawBc) {
+            const bcObj = JSON.parse(rawBc);
+            const t = String(bcObj?.title || "").toLowerCase();
+            if (t.includes("izin") || t.includes("sakit") || t.includes("dinas")) {
+              localStorage.removeItem(BROADCAST_STORAGE_KEY);
+              broadcastBox.classList.add("hidden");
+              if ("caches" in window) {
+                caches.open(BROADCAST_CACHE_NAME).then((c) => c.delete(BROADCAST_CACHE_KEY));
+              }
+            }
+          }
+        } catch (_) {}
+      }
 
       if (logErr) {
         resKeterangan.textContent = "Gagal memuat status kehadiran: " + logErr.message;
