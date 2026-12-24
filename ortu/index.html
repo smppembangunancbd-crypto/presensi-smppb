@@ -32,7 +32,7 @@
 
     <div class="p-6 space-y-5">
 
-      <!-- Kotak Pengumuman (Khusus Pengumuman Sekolah / Admin Telegram) -->
+      <!-- Kotak Pengumuman -->
       <div id="broadcastBox" class="hidden rounded-2xl bg-indigo-50/90 border border-indigo-200/80 p-3.5 space-y-1.5 shadow-sm">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-1.5">
@@ -48,7 +48,7 @@
         <p id="broadcastTime" class="text-[10px] text-indigo-600/80"></p>
       </div>
 
-      <!-- Form Input (Hanya muncul sekali) -->
+      <!-- Form Input -->
       <div id="inputBox" class="space-y-3.5">
         <div class="space-y-1">
           <label for="idUserInput" class="block text-sm font-semibold text-slate-800">ID / NIS</label>
@@ -91,7 +91,7 @@
           </button>
         </div>
 
-        <!-- Kartu Kehadiran Hari Ini (Scan IN/OUT + Status Izin/Sakit/Dinas dari leave_requests) -->
+        <!-- Kartu Kehadiran Hari Ini -->
         <div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm space-y-3.5">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
@@ -137,7 +137,7 @@
           </div>
         </div>
 
-        <!-- Kartu Riwayat Izin / Sakit / Dinas (Khusus dari tabel leave_requests) -->
+        <!-- Kartu Riwayat Izin / Sakit / Dinas (Dari tabel public.izin_sakit) -->
         <div id="leaveHistoryCard" class="hidden bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm space-y-2.5">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
@@ -292,7 +292,7 @@
   <script>
     const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
-    const LEAVE_TABLE = "leave_requests"; // Ganti jika nama tabel izin/sakit/dinas Anda berbeda
+    const LEAVE_TABLE = "izin_sakit"; // Sudah disesuaikan ke tabel public.izin_sakit
     const IZIN_API_URL = `${SUPABASE_URL}/functions/v1/submit-izin-web`;
     const REKAP_API_URL = `${SUPABASE_URL}/functions/v1/telegram-webhook`;
     const VAPID_PUBLIC_KEY = "BPavmh0nY-Fk_6aI41Q3UmKVtot1j1Yem7l8DSxFoZN-6rYLefDUaCHMQWPbd1oeDmcw0bVr-w419W2pWkQLCsY";
@@ -370,11 +370,6 @@
       }).format(d).replace(/\./g, ":") + " WIB";
     }
 
-    /**
-     * FILTER PENGUMUMAN:
-     * Hanya izinkan pengumuman sekolah / broadcast admin masuk ke kotak Pengumuman.
-     * Semua notif pribadi (Izin, Sakit, Dinas, Hadir, Pulang, Terlambat) DITOLAK agar tidak dobel atas & bawah.
-     */
     function isSchoolAnnouncement(record) {
       if (!record || !record.body) return false;
       const cat = String(record.category || record.kind || "").toUpperCase();
@@ -382,19 +377,12 @@
       const body = String(record.body || "").toUpperCase();
       const combined = title + " " + body;
 
-      // Khusus GURU: izinkan notifikasi Izin / Sakit / Dinas tetap tampil sesuai notif Telegram
       const isLeaveForGuru =
         (currentRole === "GURU" || combined.includes("DINAS") || combined.includes("GURU") || combined.includes("BAPAK/IBU")) &&
         (combined.includes("IZIN") || combined.includes("SAKIT") || combined.includes("DINAS") || cat === "LEAVE");
 
-      if (isLeaveForGuru) {
-        return true;
-      }
-
-      // Selain itu, blokir notif scan/presensi pribadi (Hadir/Pulang/Terlambat) & izin siswa
-      if (cat && ["ATTENDANCE", "PRESENSI", "LEAVE", "IZIN", "SAKIT", "DINAS", "SCAN"].includes(cat)) {
-        return false;
-      }
+      if (isLeaveForGuru) return true;
+      if (cat && ["ATTENDANCE", "PRESENSI", "LEAVE", "IZIN", "SAKIT", "DINAS", "SCAN"].includes(cat)) return false;
 
       const blockedKeywords = [
         "PENGAJUAN IZIN",
@@ -409,13 +397,8 @@
         "DITOLAK",
         "MENUNGGU KONFIRMASI"
       ];
-      if (blockedKeywords.some(kw => combined.includes(kw))) {
-        return false;
-      }
-
-      if (record.id_user && !title.includes("PENGUMUMAN") && !title.includes("INFO SEKOLAH") && !title.includes("TES NOTIF")) {
-        return false;
-      }
+      if (blockedKeywords.some(kw => combined.includes(kw))) return false;
+      if (record.id_user && !title.includes("PENGUMUMAN") && !title.includes("INFO SEKOLAH") && !title.includes("TES NOTIF")) return false;
       return true;
     }
 
@@ -433,21 +416,13 @@
 
     function handleIncomingPushMessage(data) {
       if (!data || data.type !== "PUSH_BROADCAST" || !data.body) return;
-
-      // Hanya simpan & tampilkan di kotak Pengumuman jika benar-benar pengumuman sekolah
       if (isSchoolAnnouncement(data)) {
-        try {
-          localStorage.setItem(BROADCAST_STORAGE_KEY, JSON.stringify(data));
-        } catch (_) {}
+        try { localStorage.setItem(BROADCAST_STORAGE_KEY, JSON.stringify(data)); } catch (_) {}
         renderBroadcastBanner(data);
       }
-
-      // Tetap refresh data kehadiran & riwayat izin secara realtime
       const pushId = String(data.id_user || "").trim();
       const targetId = pushId || currentUserId || (localStorage.getItem(STORAGE_KEY) || "").trim();
-      if (targetId) {
-        loadSiswa(targetId, { updateUrl: Boolean(pushId) });
-      }
+      if (targetId) loadSiswa(targetId, { updateUrl: Boolean(pushId) });
     }
 
     async function restoreLastBroadcast() {
@@ -513,9 +488,7 @@
         const lastBroadcast = await restoreLastBroadcast();
         const pushId = String(lastBroadcast?.id_user || "").trim();
         const targetId = currentUserId || pushId || (localStorage.getItem(STORAGE_KEY) || "").trim();
-        if (targetId) {
-          loadSiswa(targetId);
-        }
+        if (targetId) loadSiswa(targetId);
       }
     });
 
@@ -547,6 +520,33 @@
         minute: "2-digit",
         hour12: false
       }).format(d).replace(/\./g, ":") + " WIB";
+    }
+
+    function getDateWibFromIso(isoStr) {
+      if (!isoStr) return "";
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return "";
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Jakarta",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).format(d);
+    }
+
+    function listDatesInRange(startIso, endIso) {
+      const result = [];
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(startIso)) return result;
+      const safeEnd = /^\d{4}-\d{2}-\d{2}$/.test(endIso) ? endIso : startIso;
+      const [sy, sm, sd] = startIso.split("-").map(Number);
+      const [ey, em, ed] = safeEnd.split("-").map(Number);
+      const cur = new Date(Date.UTC(sy, sm - 1, sd, 5, 0, 0));
+      const end = new Date(Date.UTC(ey, em - 1, ed, 5, 0, 0));
+      while (cur <= end) {
+        result.push(cur.toISOString().slice(0, 10));
+        cur.setUTCDate(cur.getUTCDate() + 1);
+      }
+      return result;
     }
 
     function getInitials(name) {
@@ -617,6 +617,114 @@
       loadRekapKehadiran();
     }
 
+    /**
+     * FALLBACK LOKAL REKAP KEHADIRAN:
+     * Dipakai otomatis jika Edge Function rekap_kehadiran masih error "column scan_logs.approval_status does not exist".
+     * Menghitung murni dari tabel scan_logs (IN/OUT) + tabel izin_sakit (kolom status).
+     */
+    async function computeRekapFallback(idUser, mode, value) {
+      const today = getTodayWIB();
+      let startDate = "2025-01-01";
+      let endDate = today;
+
+      if (mode === "day") {
+        startDate = value || today;
+        endDate = value || today;
+      } else if (mode === "month") {
+        const ym = value || today.slice(0, 7);
+        const [y, m] = ym.split("-").map(Number);
+        const lastDay = new Date(y, m, 0).getDate();
+        startDate = `${ym}-01`;
+        endDate = `${ym}-${String(lastDay).padStart(2, "0")}`;
+      }
+
+      const startIso = `${startDate}T00:00:00+07:00`;
+      const endIso = `${endDate}T23:59:59.999+07:00`;
+
+      const { data: scans } = await sb
+        .from("scan_logs")
+        .select("mode, created_at")
+        .eq("id_user", idUser)
+        .in("mode", ["IN", "OUT"])
+        .gte("created_at", startIso)
+        .lte("created_at", endIso);
+
+      const { data: leaves } = await sb
+        .from(LEAVE_TABLE)
+        .select("jenis, status, tanggal_mulai, tanggal_selesai, alasan")
+        .eq("id_user", idUser)
+        .lte("tanggal_mulai", endDate)
+        .gte("tanggal_selesai", startDate);
+
+      const scanByDate = {};
+      (scans || []).forEach(s => {
+        const d = getDateWibFromIso(s.created_at);
+        if (!d) return;
+        if (!scanByDate[d]) scanByDate[d] = { in: false, out: false };
+        if (String(s.mode).toUpperCase() === "IN") scanByDate[d].in = true;
+        if (String(s.mode).toUpperCase() === "OUT") scanByDate[d].out = true;
+      });
+
+      const leaveByDate = {};
+      (leaves || []).forEach(lv => {
+        const st = String(lv.status || "PENDING").toUpperCase();
+        if (st === "REJECTED") return;
+        const jns = String(lv.jenis || "IZIN").toUpperCase();
+        const dates = listDatesInRange(lv.tanggal_mulai, lv.tanggal_selesai || lv.tanggal_mulai);
+        dates.forEach(d => {
+          if (d >= startDate && d <= endDate) {
+            leaveByDate[d] = { jenis: jns, status: st, alasan: lv.alasan || "" };
+          }
+        });
+      });
+
+      let hadir = 0, sakit = 0, izin = 0, dinas = 0, alpa = 0;
+      let statusHari = "";
+      let catatanHari = "";
+
+      const dateList = mode === "total"
+        ? [...new Set([...Object.keys(scanByDate), ...Object.keys(leaveByDate)])].sort()
+        : listDatesInRange(startDate, endDate > today ? today : endDate);
+
+      dateList.forEach(d => {
+        const [y, m, day] = d.split("-").map(Number);
+        const dow = new Date(Date.UTC(y, m - 1, day)).getUTCDay(); // 0=Min, 6=Sab
+        const isWeekend = (dow === 0 || dow === 6);
+
+        const lv = leaveByDate[d];
+        const sc = scanByDate[d];
+
+        if (lv && lv.status === "APPROVED") {
+          if (lv.jenis.includes("SAKIT")) sakit++;
+          else if (lv.jenis.includes("DINAS")) dinas++;
+          else izin++;
+          if (mode === "day") {
+            statusHari = lv.jenis;
+            catatanHari = lv.alasan ? `(${lv.alasan})` : "(Disetujui)";
+          }
+        } else if (sc && sc.in && sc.out) {
+          hadir++;
+          if (mode === "day") statusHari = "Hadir";
+        } else if (lv && lv.status === "PENDING") {
+          if (mode === "day") {
+            statusHari = `Menunggu Konfirmasi (${lv.jenis})`;
+            catatanHari = lv.alasan ? `(${lv.alasan})` : "";
+          }
+        } else if (!isWeekend && d <= today) {
+          if (sc && sc.in && !sc.out) {
+            if (mode === "day") statusHari = "Sudah Masuk (Belum Pulang)";
+          } else {
+            alpa++;
+            if (mode === "day") statusHari = "Belum Presensi / Alpa";
+          }
+        } else if (mode === "day" && isWeekend) {
+          statusHari = "Akhir Pekan (Libur)";
+        }
+      });
+
+      return { ok: true, hadir, sakit, izin, dinas, alpa, status_hari: statusHari, catatan_hari: catatanHari };
+    }
+
     async function loadRekapKehadiran() {
       if (!currentUserId) return;
       const today = getTodayWIB();
@@ -641,11 +749,11 @@
       try {
         const url = `${REKAP_API_URL}?action=rekap_kehadiran&id_user=${encodeURIComponent(currentUserId)}&mode=${encodeURIComponent(rekapMode)}&value=${encodeURIComponent(value)}`;
         const res = await fetch(url);
-        const stats = await res.json();
+        let stats = await res.json();
 
+        // Jika Edge Function masih error kolom approval_status, otomatis pakai perhitungan lokal yang sudah benar
         if (!res.ok || !stats.ok) {
-          rekapStatusMsg.textContent = "Gagal memuat rekap: " + (stats.error || `HTTP ${res.status}`);
-          return;
+          stats = await computeRekapFallback(currentUserId, rekapMode, value);
         }
 
         document.getElementById("rekapH").textContent = stats.hadir ?? 0;
@@ -662,8 +770,22 @@
           rekapStatusMsg.classList.add("hidden");
         }
       } catch (err) {
-        rekapStatusMsg.textContent = "Tidak dapat terhubung ke server rekap.";
-        rekapStatusMsg.classList.remove("hidden");
+        try {
+          const stats = await computeRekapFallback(currentUserId, rekapMode, value);
+          document.getElementById("rekapH").textContent = stats.hadir ?? 0;
+          document.getElementById("rekapS").textContent = stats.sakit ?? 0;
+          document.getElementById("rekapI").textContent = stats.izin ?? 0;
+          document.getElementById("rekapD").textContent = stats.dinas ?? 0;
+          document.getElementById("rekapA").textContent = stats.alpa ?? 0;
+          if (rekapMode === "day" && stats.status_hari) {
+            rekapStatusMsg.textContent = `Status: ${stats.status_hari} ${stats.catatan_hari || ""}`.trim();
+          } else {
+            rekapStatusMsg.classList.add("hidden");
+          }
+        } catch (_) {
+          rekapStatusMsg.textContent = "Tidak dapat terhubung ke server rekap.";
+          rekapStatusMsg.classList.remove("hidden");
+        }
       }
     }
 
@@ -697,9 +819,9 @@
       }
 
       leaveHistoryList.innerHTML = leaveRows.slice(0, 5).map(row => {
-        const jenisRaw = String(row.jenis || row.status || "IZIN").toUpperCase();
+        const jenisRaw = String(row.jenis || "IZIN").toUpperCase();
         const labelJenis = jenisRaw.includes("DINAS") ? "Dinas Luar" : jenisRaw.includes("SAKIT") ? "Sakit" : "Izin";
-        const appRaw = String(row.approval_status || "PENDING").toUpperCase();
+        const appRaw = String(row.status || "PENDING").toUpperCase();
         const badgeClass =
           appRaw === "APPROVED"
             ? "bg-emerald-50 text-emerald-700 border-emerald-200"
@@ -708,8 +830,8 @@
             : "bg-amber-50 text-amber-700 border-amber-200";
         const badgeText =
           appRaw === "APPROVED" ? "Disetujui" : appRaw === "REJECTED" ? "Ditolak" : "Menunggu";
-        const tgl = row.tanggal_mulai || row.tanggal || (row.created_at ? String(row.created_at).slice(0, 10) : "-");
-        const alasan = row.alasan || row.keterangan || "-";
+        const tgl = row.tanggal_mulai || (row.created_at ? String(row.created_at).slice(0, 10) : "-");
+        const alasan = row.alasan || "-";
 
         return `
           <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5 space-y-1">
@@ -752,9 +874,7 @@
 
       localStorage.setItem(STORAGE_KEY, data.id_user);
       currentUserId = data.id_user;
-      if (options.updateUrl) {
-        syncUrlIdParam(data.id_user);
-      }
+      if (options.updateUrl) syncUrlIdParam(data.id_user);
       applyRoleOptions(detectRole(data));
 
       document.getElementById("resAvatar").textContent = getInitials(data.nama);
@@ -776,17 +896,17 @@
       const startWib = `${today}T00:00:00+07:00`;
       const endWib = `${today}T23:59:59.999+07:00`;
 
-      // 1) Riwayat Scan murni IN / OUT dari tabel scan_logs
+      // 1) Riwayat Scan murni IN / OUT dari scan_logs
       const { data: logs, error: logErr } = await sb
         .from("scan_logs")
-        .select("mode, created_at, status_kehadiran, keterangan")
+        .select("mode, created_at, status_kehadiran, alasan")
         .eq("id_user", data.id_user)
         .in("mode", ["IN", "OUT"])
         .gte("created_at", startWib)
         .lte("created_at", endWib)
         .order("created_at", { ascending: true });
 
-      // 2) Riwayat Izin / Sakit / Dinas terpisah dari tabel leave_requests
+      // 2) Riwayat Izin / Sakit / Dinas murni dari tabel public.izin_sakit
       const { data: leaveRows } = await sb
         .from(LEAVE_TABLE)
         .select("*")
@@ -798,9 +918,9 @@
 
       // Cek apakah ada pengajuan izin/sakit/dinas aktif untuk hari ini (bukan REJECTED)
       const todayLeave = (leaveRows || []).find(r => {
-        const appRaw = String(r.approval_status || "PENDING").toUpperCase();
+        const appRaw = String(r.status || "PENDING").toUpperCase();
         if (appRaw === "REJECTED") return false;
-        const tglMulai = String(r.tanggal_mulai || r.tanggal || (r.created_at ? String(r.created_at).slice(0, 10) : "")).slice(0, 10);
+        const tglMulai = String(r.tanggal_mulai || (r.created_at ? String(r.created_at).slice(0, 10) : "")).slice(0, 10);
         const tglSelesai = String(r.tanggal_selesai || tglMulai).slice(0, 10);
         return tglMulai <= today && today <= tglSelesai;
       });
@@ -824,15 +944,15 @@
         const subjek = `${data.nama} (${data.kelas_jabatan || "-"})`;
 
         if (todayLeave) {
-          const stRaw = String(todayLeave.jenis || todayLeave.status || "IZIN").toUpperCase();
-          const appRaw = String(todayLeave.approval_status || "PENDING").toUpperCase();
+          const stRaw = String(todayLeave.jenis || "IZIN").toUpperCase();
+          const appRaw = String(todayLeave.status || "PENDING").toUpperCase();
           const isPending = appRaw === "PENDING";
           const isSakit = stRaw.includes("SAKIT");
           const isDinas = stRaw.includes("DINAS");
           const labelJenis = isDinas ? "Dinas" : isSakit ? "Sakit" : "Izin";
           const labelStatusUpper = isDinas ? "DINAS LUAR" : isSakit ? "SAKIT" : "IZIN";
           const isStaff = currentRole === "GURU";
-          const ket = (todayLeave.alasan || todayLeave.keterangan || "").trim();
+          const ket = (todayLeave.alasan || "").trim();
           const alasanClause = ket ? ` dengan keterangan ${ket}` : "";
 
           statusText = isPending
@@ -932,13 +1052,10 @@
 
     window.addEventListener("DOMContentLoaded", async () => {
       if ("serviceWorker" in navigator) {
-        try {
-          await navigator.serviceWorker.register("./sw.js", { scope: "./" });
-        } catch (_) {}
+        try { await navigator.serviceWorker.register("./sw.js", { scope: "./" }); } catch (_) {}
       }
 
       const lastBroadcast = await restoreLastBroadcast();
-
       const urlParams = new URLSearchParams(window.location.search);
       const idFromUrl = (urlParams.get("id") || "").trim();
       const savedId = (localStorage.getItem(STORAGE_KEY) || "").trim();
@@ -996,7 +1113,6 @@
       if (!currentUserId) return;
 
       const selectedJenis = izinStatus.value;
-
       btnSubmitIzin.disabled = true;
       btnSubmitIzin.textContent = "Mengirim...";
       izinResultMsg.className = "hidden";
