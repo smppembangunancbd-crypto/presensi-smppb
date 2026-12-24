@@ -807,139 +807,61 @@
 
       rekapLabel.textContent = label;
 
-      const peranGas = currentRole === "GURU" ? "Guru" : "Siswa";
-      const kelasGas = currentRole === "GURU" ? "" : currentKelas;
+      const cacheKey =
+        mode === "total"
+          ? getTotalCacheKey(idUser)
+          : getGasCacheKey(idUser, `${mode}_${value}`);
+      const cacheEntry = getCacheEntry(cacheKey);
 
-      // 1. Mode "Per Bulan" & "Tanggal": murni dari GAS + cache localStorage SWR
-      if (mode === "month" || mode === "day") {
-        const bulanGas = value.slice(0, 7);
-        const cacheEntry = getGasCacheEntry(idUser, bulanGas);
-
-        const buildStatsFromGas = (data) => {
-          if (mode === "month") {
-            return {
-              ok: true,
-              hadir: (data.hadir || 0) + (data.terlambat || 0),
-              sakit: data.sakit || 0,
-              izin: data.izin || 0,
-              dinas: data.dinas || 0,
-              alpa: data.alpa || 0,
-              persentase: data.persentase,
-              hari_efektif: data.hari_efektif
-            };
-          }
-          const dd = value.slice(8, 10);
-          const dayInfo = (data.days && data.days[dd]) || null;
-          const kode = String(
-            typeof dayInfo === "object" && dayInfo ? (dayInfo.status || dayInfo.code || "") : (dayInfo || "")
-          ).toUpperCase();
-
-          let h = 0, s = 0, i = 0, d = 0, a = 0, statusHari = "Belum ada data";
-          if (kode === "H" || kode === "HADIR" || kode === "T" || kode === "TERLAMBAT") {
-            h = 1; statusHari = kode.startsWith("T") ? "Hadir (Terlambat)" : "Hadir";
-          } else if (kode === "S" || kode === "SAKIT") {
-            s = 1; statusHari = "Sakit";
-          } else if (kode === "I" || kode === "IZIN") {
-            i = 1; statusHari = "Izin";
-          } else if (kode === "DL" || kode === "DINAS") {
-            d = 1; statusHari = "Dinas Luar";
-          } else if (kode === "A" || kode === "ALPA") {
-            a = 1; statusHari = "Alpa";
-          } else if (kode === "TM") {
-            statusHari = "Tanggal Merah (Libur)";
-          } else if (kode === "HTE") {
-            statusHari = "Hari Tidak Efektif";
-          } else if (kode === "L") {
-            statusHari = "Libur";
-          }
-          return { ok: true, hadir: h, sakit: s, izin: i, dinas: d, alpa: a, status_hari: statusHari };
-        };
-
-        if (cacheEntry?.data?.ok) {
-          applyRekapStatsToUI(buildStatsFromGas(cacheEntry.data), mode, cacheEntry.isFresh ? "" : " • memperbarui...");
-          if (cacheEntry.isFresh) return;
-        } else {
-          rekapStatusMsg.textContent = "Memuat rekap...";
-          rekapStatusMsg.classList.remove("hidden");
-        }
-
-        try {
-          const gasUrl =
-            `${GAS_REKAP_URL}?action=rekap_kehadiran` +
-            `&id_user=${encodeURIComponent(idUser)}` +
-            `&peran=${encodeURIComponent(peranGas)}` +
-            `&kelas=${encodeURIComponent(kelasGas)}` +
-            `&value=${encodeURIComponent(bulanGas)}`;
-
-          const res = await fetch(gasUrl);
-          const data = await res.json();
-          if (mySeq !== rekapRequestSeq) return;
-
-          if (res.ok && data?.ok) {
-            setGasCacheEntry(idUser, bulanGas, data);
-            applyRekapStatsToUI(buildStatsFromGas(data), mode);
-            return;
-          }
-        } catch (_) {
-          if (mySeq !== rekapRequestSeq) return;
-        }
-
-        if (!cacheEntry?.data?.ok) {
-          try {
-            const fallbackStats = await computeRekapFallback(idUser, mode, value);
-            if (mySeq !== rekapRequestSeq) return;
-            applyRekapStatsToUI(fallbackStats, mode);
-          } catch (__) {
-            if (mySeq !== rekapRequestSeq) return;
-            rekapStatusMsg.textContent = "Tidak dapat terhubung ke server rekap.";
-            rekapStatusMsg.classList.remove("hidden");
-          }
-        }
-        return;
-      }
-
-      // 2. Mode "Total": 1x request rekap_total ke GAS + cache localStorage SWR
-      const totalKey = getTotalCacheKey(idUser);
-      const totalCache = getCacheEntry(totalKey);
-      if (totalCache?.data?.ok) {
-        applyRekapStatsToUI(totalCache.data, mode, totalCache.isFresh ? "" : " • memperbarui...");
-        if (totalCache.isFresh) return;
+      if (cacheEntry?.data?.ok) {
+        applyRekapStatsToUI(
+          cacheEntry.data,
+          mode,
+          cacheEntry.isFresh ? "" : " • memperbarui..."
+        );
+        if (cacheEntry.isFresh) return;
       } else {
         rekapStatusMsg.textContent = "Memuat rekap...";
         rekapStatusMsg.classList.remove("hidden");
       }
 
+      // Ambil dari Edge Function telegram-webhook (cache Supabase ~50ms)
       try {
-        const gasUrl =
-          `${GAS_REKAP_URL}?action=rekap_total` +
+        const apiUrl =
+          `${REKAP_API_URL}?action=rekap_kehadiran` +
           `&id_user=${encodeURIComponent(idUser)}` +
-          `&peran=${encodeURIComponent(peranGas)}` +
-          `&kelas=${encodeURIComponent(kelasGas)}`;
+          `&mode=${encodeURIComponent(mode)}` +
+          (value ? `&value=${encodeURIComponent(value)}` : "");
 
-        const res = await fetch(gasUrl);
+        const res = await fetch(apiUrl);
         const data = await res.json();
         if (mySeq !== rekapRequestSeq) return;
 
         if (res.ok && data?.ok) {
-          const agg = {
+          const stats = {
             ok: true,
-            hadir: (data.hadir || 0) + (data.terlambat || 0),
-            sakit: data.sakit || 0,
-            izin: data.izin || 0,
-            dinas: data.dinas || 0,
-            alpa: data.alpa || 0,
-            rentang_awal: Array.isArray(data.months) && data.months.length ? `${data.months[0]}-01` : "",
-            rentang_akhir: today
+            hadir: data.hadir ?? 0,
+            sakit: data.sakit ?? 0,
+            izin: data.izin ?? 0,
+            dinas: data.dinas ?? 0,
+            alpa: data.alpa ?? 0,
+            hari_efektif: data.hari_efektif,
+            persentase: data.persentase,
+            status_hari: data.status_hari,
+            catatan_hari: data.catatan_hari,
+            rentang_awal: mode === "total" ? data.range_start : undefined,
+            rentang_akhir: mode === "total" ? data.range_end : undefined,
           };
-          setCacheEntry(totalKey, agg);
-          applyRekapStatsToUI(agg, mode);
+          setCacheEntry(cacheKey, stats);
+          applyRekapStatsToUI(stats, mode);
           return;
         }
-
-        const fallbackStats = await computeRekapFallback(idUser, mode, value);
-        if (mySeq !== rekapRequestSeq) return;
-        applyRekapStatsToUI(fallbackStats, mode);
       } catch (_) {
+        if (mySeq !== rekapRequestSeq) return;
+      }
+
+      // Fallback lokal jika Edge Function gagal dihubungi
+      if (!cacheEntry?.data?.ok) {
         try {
           const fallbackStats = await computeRekapFallback(idUser, mode, value);
           if (mySeq !== rekapRequestSeq) return;
