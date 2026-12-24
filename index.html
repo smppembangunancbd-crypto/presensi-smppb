@@ -375,7 +375,7 @@
               </div>
 
               <!-- Filter Live Feed: Semua | Scanner 1 | Scanner 2 | Kamera HD -->
-              <div class="flex items-center justify-between gap-2 pt-0.5">
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                 <div class="inline-flex items-center gap-1 bg-slate-950/90 p-1 rounded-xl border border-slate-800 text-[10px] font-extrabold overflow-x-auto no-scrollbar max-w-full">
                   <button type="button" id="filterSlotAll" onclick="setHistorySlotFilter('ALL')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white shrink-0 transition">
                     Semua
@@ -5214,6 +5214,8 @@
           .from("scan_logs")
           .select("id, id_user, mode, metode, alasan, status_kehadiran, gsheet_status, tg_push_status, created_at")
           .in("mode", ["IN", "OUT"])
+          .gte("created_at", startWib)
+          .lte("created_at", endWib)
           .order("created_at", { ascending: false })
           .limit(100);
 
