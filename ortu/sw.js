@@ -11,17 +11,9 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
-function isAnnouncementPush(record) {
-  if (!record || !record.body) return false;
-  const source = String(record.source || "").toLowerCase();
-  const tag = String(record.tag || "").toLowerCase();
-  const title = String(record.title || "").toLowerCase();
-
-  return (
-    source === "test_broadcast" ||
-    tag.startsWith("pengumuman") ||
-    title.includes("pengumuman")
-  );
+// Izinkan semua push notification (Pengumuman, Izin, Sakit, Dinas, Presensi)
+function shouldSavePushRecord(record) {
+  return Boolean(record && record.body);
 }
 
 function normalizeOrtuTargetUrl(rawUrl, idUser) {
@@ -50,7 +42,7 @@ function normalizeOrtuTargetUrl(rawUrl, idUser) {
 }
 
 async function saveLastBroadcast(record) {
-  if (!isAnnouncementPush(record)) return;
+  if (!shouldSavePushRecord(record)) return;
   try {
     const cache = await caches.open(BROADCAST_CACHE_NAME);
     await cache.put(
@@ -149,12 +141,10 @@ self.addEventListener("push", (event) => {
         },
       });
 
-      // Simpan ke cache kotak atas HANYA jika pengumuman dari /notif
-      if (isAnnouncementPush(record)) {
-        await saveLastBroadcast(record);
-      }
+      // Simpan SEMUA push notification ke cache agar tampil di kotak atas halaman /ortu/
+      await saveLastBroadcast(record);
 
-      // Tetap kirim sinyal ke halaman Ortu agar data kehadiran di-refresh otomatis
+      // Kirim sinyal ke halaman Ortu yang sedang terbuka agar langsung refresh
       await broadcastToOpenClients(record);
     })()
   );
@@ -183,7 +173,8 @@ self.addEventListener("notificationclick", (event) => {
 
   event.waitUntil(
     (async () => {
-      if (record.body && isAnnouncementPush(record)) {
+      // Pastikan record tersimpan di cache sebelum membuka/memfokuskan halaman
+      if (record.body) {
         await saveLastBroadcast(record);
       }
 
@@ -222,14 +213,8 @@ self.addEventListener("notificationclick", (event) => {
         return;
       }
 
-      const opened = await self.clients.openWindow(targetUrl);
-      if (opened && record.body) {
-        setTimeout(() => {
-          try {
-            opened.postMessage(record);
-          } catch (_) {}
-        }, 800);
-      }
+      // Saat tab baru dibuka, /ortu/ otomatis membaca cache yang sudah disimpan di atas
+      await self.clients.openWindow(targetUrl);
     })()
   );
 });
