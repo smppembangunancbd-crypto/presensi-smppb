@@ -378,12 +378,23 @@
     function isSchoolAnnouncement(record) {
       if (!record || !record.body) return false;
       const cat = String(record.category || record.kind || "").toUpperCase();
-      if (cat && ["ATTENDANCE", "PRESENSI", "LEAVE", "IZIN", "SAKIT", "DINAS", "SCAN"].includes(cat)) {
-        return false;
-      }
       const title = String(record.title || "").toUpperCase();
       const body = String(record.body || "").toUpperCase();
       const combined = title + " " + body;
+
+      // Khusus GURU: izinkan notifikasi Izin / Sakit / Dinas tetap tampil sesuai notif Telegram
+      const isLeaveForGuru =
+        (currentRole === "GURU" || combined.includes("DINAS") || combined.includes("GURU") || combined.includes("BAPAK/IBU")) &&
+        (combined.includes("IZIN") || combined.includes("SAKIT") || combined.includes("DINAS") || cat === "LEAVE");
+
+      if (isLeaveForGuru) {
+        return true;
+      }
+
+      // Selain itu, blokir notif scan/presensi pribadi (Hadir/Pulang/Terlambat) & izin siswa
+      if (cat && ["ATTENDANCE", "PRESENSI", "LEAVE", "IZIN", "SAKIT", "DINAS", "SCAN"].includes(cat)) {
+        return false;
+      }
 
       const blockedKeywords = [
         "PENGAJUAN IZIN",
@@ -401,7 +412,7 @@
       if (blockedKeywords.some(kw => combined.includes(kw))) {
         return false;
       }
-      // Jika push ditujukan untuk 1 user spesifik tanpa flag broadcast/pengumuman, anggap notif pribadi
+
       if (record.id_user && !title.includes("PENGUMUMAN") && !title.includes("INFO SEKOLAH") && !title.includes("TES NOTIF")) {
         return false;
       }
