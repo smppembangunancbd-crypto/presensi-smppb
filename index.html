@@ -5076,16 +5076,18 @@
     
         // 1. Deteksi IZIN / SAKIT / DINAS dari mode, status, maupun metode (APPROVAL_IZIN, dll.)
         let detectedLeave = "";
-        if (["IZIN", "SAKIT", "DINAS", "DINAS_LUAR", "CUTI"].includes(mode)) {
-          detectedLeave = mode;
-        } else if (["IZIN", "SAKIT", "DINAS", "DINAS LUAR", "CUTI"].includes(statusRaw)) {
-          detectedLeave = statusRaw;
+        if (["IZIN", "SAKIT", "DINAS", "DINAS_LUAR", "DINAS LUAR", "CUTI"].includes(statusRaw)) {
+          detectedLeave = statusRaw.replace("_", " ");
+        } else if (["IZIN", "SAKIT", "DINAS", "DINAS_LUAR", "CUTI"].includes(mode)) {
+          detectedLeave = mode.replace("_", " ");
         } else if (metodeUpper.includes("APPROVAL_IZIN") || metodeUpper.includes("IZIN")) {
           detectedLeave = "IZIN";
         } else if (metodeUpper.includes("APPROVAL_SAKIT") || metodeUpper.includes("SAKIT")) {
           detectedLeave = "SAKIT";
         } else if (metodeUpper.includes("APPROVAL_DINAS") || metodeUpper.includes("DINAS")) {
           detectedLeave = "DINAS LUAR";
+        } else if (mode === "LEAVE") {
+          detectedLeave = "IZIN";
         }
     
         const isIzinSakitDinas = Boolean(detectedLeave);
@@ -5210,7 +5212,7 @@
 
         const { data, error } = await sb
           .from("scan_logs")
-          .select("id, id_user, mode, metode, alasan, gsheet_status, tg_push_status, created_at")
+          .select("id, id_user, mode, metode, alasan, status_kehadiran, approval_status, gsheet_status, tg_push_status, created_at")
           .gte("created_at", startWib)
           .lte("created_at", endWib)
           .order("created_at", { ascending: false })
@@ -5346,7 +5348,7 @@
         const isPulangAwal = badgeText.includes("PULANG AWAL");
         const isRetryGas = badgeText.includes("RETRY GAS");
         const isSimulasi = badgeText.includes("SIMULASI") || badgeText.includes("LOKAL");
-        const isIzinSakitDinas = ["IZIN", "SAKIT", "DINAS", "DINAS_LUAR", "CUTI"].includes(String(item.mode || "").toUpperCase());
+        const isIzinSakitDinas = ["IZIN", "SAKIT", "DINAS", "DINAS_LUAR", "DINAS LUAR", "CUTI", "LEAVE"].includes(String(item.mode || "").toUpperCase());
         
         let chipClass = "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
         if (!item.isOk) {
