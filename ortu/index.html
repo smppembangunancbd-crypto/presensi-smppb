@@ -374,34 +374,16 @@
 
     function isSchoolAnnouncement(record) {
       if (!record || !record.body) return false;
-      const cat = String(record.category || record.kind || "").toUpperCase();
-      const title = String(record.title || "").toUpperCase();
-      const body = String(record.body || "").toUpperCase();
-      const combined = title + " " + body;
+      const source = String(record.source || "").toLowerCase();
+      const tag = String(record.tag || "").toLowerCase();
+      const title = String(record.title || "").toLowerCase();
 
-      const isLeaveForGuru =
-        (currentRole === "GURU" || combined.includes("DINAS") || combined.includes("GURU") || combined.includes("BAPAK/IBU")) &&
-        (combined.includes("IZIN") || combined.includes("SAKIT") || combined.includes("DINAS") || cat === "LEAVE");
-
-      if (isLeaveForGuru) return true;
-      if (cat && ["ATTENDANCE", "PRESENSI", "LEAVE", "IZIN", "SAKIT", "DINAS", "SCAN"].includes(cat)) return false;
-
-      const blockedKeywords = [
-        "PENGAJUAN IZIN",
-        "PENGAJUAN SAKIT",
-        "PENGAJUAN DINAS",
-        "IZIN/SAKIT",
-        "TERCATAT HADIR",
-        "TERCATAT PULANG",
-        "TERCATAT TERLAMBAT",
-        "PULANG LEBIH AWAL",
-        "DISETUJUI",
-        "DITOLAK",
-        "MENUNGGU KONFIRMASI"
-      ];
-      if (blockedKeywords.some(kw => combined.includes(kw))) return false;
-      if (record.id_user && !title.includes("PENGUMUMAN") && !title.includes("INFO SEKOLAH") && !title.includes("TES NOTIF")) return false;
-      return true;
+      // Kotak atas KHUSUS pengumuman dari admin Telegram /notif
+      return (
+        source === "test_broadcast" ||
+        tag.startsWith("pengumuman") ||
+        title.includes("pengumuman")
+      );
     }
 
     function renderBroadcastBanner(record) {
