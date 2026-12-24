@@ -5212,9 +5212,8 @@
 
         const { data, error } = await sb
           .from("scan_logs")
-          .select("id, id_user, mode, metode, alasan, status_kehadiran, approval_status, gsheet_status, tg_push_status, created_at")
-          .gte("created_at", startWib)
-          .lte("created_at", endWib)
+          .select("id, id_user, mode, metode, alasan, status_kehadiran, gsheet_status, tg_push_status, created_at")
+          .in("mode", ["IN", "OUT"])
           .order("created_at", { ascending: false })
           .limit(100);
 
