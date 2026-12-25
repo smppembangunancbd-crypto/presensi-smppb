@@ -674,26 +674,32 @@
     }
 
     function sumRekapRows(rows) {
-      let hadir = 0, sakit = 0, izin = 0, dinas = 0, alpa = 0, hari_efektif = 0;
+      let hadir = 0, terlambat = 0, sakit = 0, izin = 0, dinas = 0, alpa = 0, hari_efektif = 0;
       (rows || []).forEach((r) => {
         hadir += Number(r.hadir || 0);
+        terlambat += Number(r.terlambat || 0);
         sakit += Number(r.sakit || 0);
         izin += Number(r.izin || 0);
         dinas += Number(r.dinas || 0);
         alpa += Number(r.alpa || 0);
         hari_efektif += Number(r.hari_efektif || 0);
       });
-      const persentase = hari_efektif > 0 ? Math.round((hadir / hari_efektif) * 1000) / 10 : undefined;
-      return { ok: true, hadir, sakit, izin, dinas, alpa, hari_efektif, persentase };
+      const totalHadirSetara = hadir + terlambat + dinas;
+      const persentase = hari_efektif > 0
+        ? Math.round((totalHadirSetara / hari_efektif) * 1000) / 10
+        : undefined;
+      return { ok: true, hadir, terlambat, sakit, izin, dinas, alpa, hari_efektif, persentase };
     }
 
     async function computeRekapDay(idUser, targetDate) {
       const today = getTodayWIB();
       const dateStr = targetDate || today;
+      const ym = dateStr.slice(0, 7);
+      const dd = dateStr.slice(8, 10);
       const startIso = `${dateStr}T00:00:00+07:00`;
       const endIso = `${dateStr}T23:59:59.999+07:00`;
-
-      const [{ data: scans }, { data: leaves }] = await Promise.all([
+    
+      const [{ data: scans }, { data: leaves }, { data: rekapRow }] = await Promise.all([
         sb
           .from("scan_logs")
           .select("mode, created_at")
@@ -706,24 +712,33 @@
           .select("jenis, status, tanggal_mulai, tanggal_selesai, alasan")
           .eq("id_user", idUser)
           .lte("tanggal_mulai", dateStr)
-          .gte("tanggal_selesai", dateStr)
+          .gte("tanggal_selesai", dateStr),
+        sb
+          .from(REKAP_TABLE)
+          .select("rincian_harian")
+          .eq("id_user", idUser)
+          .eq("bulan", ym)
+          .maybeSingle()
       ]);
-
+    
       let hasIn = false, hasOut = false;
       (scans || []).forEach(s => {
         if (String(s.mode).toUpperCase() === "IN") hasIn = true;
         if (String(s.mode).toUpperCase() === "OUT") hasOut = true;
       });
-
+    
       const activeLeave = (leaves || []).find(lv => String(lv.status || "PENDING").toUpperCase() !== "REJECTED");
+      const rincianHari = rekapRow?.rincian_harian?.[dd] || null;
+      const statusRekap = String(rincianHari?.status || "").toUpperCase();
+    
       const [y, m, day] = dateStr.split("-").map(Number);
       const dow = new Date(Date.UTC(y, m - 1, day)).getUTCDay();
       const isWeekend = (dow === 0 || dow === 6);
-
+    
       let hadir = 0, sakit = 0, izin = 0, dinas = 0, alpa = 0;
       let statusHari = "";
       let catatanHari = "";
-
+    
       if (activeLeave && String(activeLeave.status || "").toUpperCase() === "APPROVED") {
         const jns = String(activeLeave.jenis || "IZIN").toUpperCase();
         if (jns.includes("SAKIT")) sakit = 1;
@@ -738,6 +753,8 @@
         const jns = String(activeLeave.jenis || "IZIN").toUpperCase();
         statusHari = `Menunggu Konfirmasi (${jns})`;
         catatanHari = activeLeave.alasan ? `(${activeLeave.alasan})` : "";
+      } else if (statusRekap === "TANGGAL_MERAH" || statusRekap === "TIDAK_EFEKTIF" || statusRekap === "LIBUR_MINGGUAN") {
+        statusHari = rincianHari?.info || (statusRekap === "TANGGAL_MERAH" ? "Tanggal Merah" : "Hari Tidak Efektif / Libur");
       } else if (!isWeekend && dateStr <= today) {
         if (hasIn && !hasOut) {
           statusHari = "Sudah Masuk (Belum Pulang)";
@@ -748,7 +765,7 @@
       } else if (isWeekend) {
         statusHari = "Akhir Pekan (Libur)";
       }
-
+    
       return { ok: true, hadir, sakit, izin, dinas, alpa, status_hari: statusHari, catatan_hari: catatanHari };
     }
 
