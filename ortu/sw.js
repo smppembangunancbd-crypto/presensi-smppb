@@ -1,4 +1,4 @@
-const DEFAULT_ORTU_URL = "https://presensi-smppb.vercel.app/ortu/";
+const DEFAULT_ORTU_URL = new URL("/ortu/", self.location.origin).toString();
 const BROADCAST_CACHE_NAME = "smppb-broadcast-v1";
 const BROADCAST_CACHE_KEY = "/__smppb_last_broadcast__";
 const BROADCAST_CHANNEL_NAME = "smppb-push-channel";
