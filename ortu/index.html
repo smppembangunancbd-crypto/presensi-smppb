@@ -32,7 +32,7 @@
 
     <div class="p-6 space-y-5">
 
-      <!-- Kotak Pengumuman / Notifikasi Terakhir -->
+      <!-- Kotak Pengumuman / Notifikasi Terakhir (Hanya di Atas) -->
       <div id="broadcastBox" class="hidden rounded-2xl bg-indigo-50/90 border border-indigo-200/80 p-3.5 space-y-1.5 shadow-sm">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-1.5">
@@ -127,13 +127,6 @@
             <p id="resKeterangan" class="text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-center">
               Memuat status...
             </p>
-          </div>
-
-          <div id="resPesanBox" class="hidden rounded-xl bg-blue-50/80 border border-blue-100 p-3.5 text-xs text-slate-700 leading-relaxed flex items-start gap-2.5">
-            <svg class="w-4 h-4 shrink-0 mt-0.5 opacity-80" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20 10 10 0 000-20z" />
-            </svg>
-            <span id="resPesanText" class="break-words"></span>
           </div>
         </div>
 
@@ -330,8 +323,6 @@
     const inputError = document.getElementById("inputError");
     const idUserInput = document.getElementById("idUserInput");
     const pushMsg = document.getElementById("pushMsg");
-    const resPesanBox = document.getElementById("resPesanBox");
-    const resPesanText = document.getElementById("resPesanText");
     const btnPush = document.getElementById("btnPush");
     const btnPushLabel = document.getElementById("btnPushLabel");
 
@@ -965,7 +956,6 @@
       inputBox.classList.add("hidden");
       resultBox.classList.remove("hidden");
       pushMsg.textContent = "";
-      resPesanBox.classList.add("hidden");
 
       const resJamDatang = document.getElementById("resJamDatang");
       const resJamPulang = document.getElementById("resJamPulang");
@@ -1008,7 +998,6 @@
       if (logErr) {
         resKeterangan.textContent = "Gagal memuat status kehadiran: " + logErr.message;
         resKeterangan.className = "text-xs font-semibold px-3 py-1 rounded-full bg-red-50 text-red-700 border border-red-100 text-center";
-        resPesanBox.classList.add("hidden");
       } else {
         const logIn = (logs || []).find(l => String(l.mode || "").toUpperCase() === "IN");
         const logOut = [...(logs || [])].reverse().find(l => String(l.mode || "").toUpperCase() === "OUT");
@@ -1018,10 +1007,6 @@
 
         let statusText = "Belum melakukan presensi hari ini";
         let statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70 text-center";
-        let pesanText = "";
-        let pesanClass = "rounded-xl bg-blue-50/80 border border-blue-100 p-3.5 text-xs text-slate-700 leading-relaxed flex items-start gap-2.5";
-
-        const subjek = `${data.nama} (${data.kelas_jabatan || "-"})`;
 
         if (todayLeave) {
           const stRaw = String(todayLeave.jenis || "IZIN").toUpperCase();
@@ -1030,10 +1015,6 @@
           const isSakit = stRaw.includes("SAKIT");
           const isDinas = stRaw.includes("DINAS");
           const labelJenis = isDinas ? "Dinas" : isSakit ? "Sakit" : "Izin";
-          const labelStatusUpper = isDinas ? "DINAS LUAR" : isSakit ? "SAKIT" : "IZIN";
-          const isStaff = currentRole === "GURU";
-          const ket = (todayLeave.alasan || "").trim();
-          const alasanClause = ket ? ` dengan keterangan ${ket}` : "";
 
           statusText = isPending
             ? `Status: Menunggu Konfirmasi (${labelJenis})`
@@ -1041,82 +1022,28 @@
           statusClass = isPending
             ? "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70 text-center"
             : "text-xs font-semibold px-3 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200/70 text-center";
-
-          if (isPending) {
-            pesanText = `${subjek}, pengajuan ${labelStatusUpper} pada ${today}${alasanClause} sedang menunggu konfirmasi operator sekolah.`;
-          } else {
-            const penutup = isSakit
-              ? isStaff
-                ? "Semoga lekas sembuh dan dapat kembali bertugas dengan sehat."
-                : "Semoga ananda lekas sembuh dan dapat kembali beraktivitas di sekolah."
-              : isDinas
-              ? "Semoga pelaksanaan tugas dinas berjalan lancar, aman, dan membawa hasil terbaik bagi sekolah."
-              : isStaff
-              ? "Semoga urusan Bapak/Ibu dilancarkan dan dimudahkan."
-              : "Semoga urusan ananda dilancarkan dan dimudahkan.";
-
-            pesanText = isStaff
-              ? `${subjek}, pengajuan ${labelStatusUpper} pada ${today}${alasanClause} telah DISETUJUI. ${penutup} Terima kasih.`
-              : `Assalamualaikum Wr. Wb. Yth. Bapak/Ibu Wali Murid dari ${data.nama} (Kelas ${data.kelas_jabatan || "-"}), kami informasikan bahwa pengajuan ${labelStatusUpper} pada ${today}${alasanClause} telah DISETUJUI oleh SMP Pembangunan. ${penutup} Terima kasih.`;
-          }
-
-          pesanClass = isPending
-            ? "rounded-xl bg-amber-50/90 border border-amber-200/80 p-3.5 text-xs text-amber-900 leading-relaxed flex items-start gap-2.5"
-            : "rounded-xl bg-sky-50/90 border border-sky-200/80 p-3.5 text-xs text-sky-900 leading-relaxed flex items-start gap-2.5";
         } else if (logOut) {
           const stOut = (logOut.status_kehadiran || "").toString().toUpperCase();
           if (stOut.includes("PULANG_AWAL") || stOut.includes("AWAL")) {
             statusText = "Status: Pulang Lebih Awal";
             statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200/70 text-center";
-
-            let alasanText = "";
-            const { data: jadwalRow } = await sb
-              .from("jadwal_harian")
-              .select("alasan_pulang_awal")
-              .eq("tanggal", today)
-              .eq("target_key", currentRole === "GURU" ? "GURU" : "SISWA")
-              .maybeSingle();
-
-            if (jadwalRow && jadwalRow.alasan_pulang_awal) {
-              alasanText = jadwalRow.alasan_pulang_awal.trim();
-            }
-
-            pesanText = alasanText
-              ? `${subjek} tercatat PULANG LEBIH AWAL dari SMP Pembangunan pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logOut.created_at)} karena ${alasanText}.`
-              : `${subjek} tercatat PULANG LEBIH AWAL dari SMP Pembangunan pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logOut.created_at)}.`;
-
-            pesanClass = "rounded-xl bg-orange-50/90 border border-orange-200/80 p-3.5 text-xs text-orange-900 leading-relaxed flex items-start gap-2.5";
           } else {
             statusText = "Status: Sudah Pulang";
             statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-center";
-            pesanText = `${subjek} tercatat PULANG dari SMP Pembangunan pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logOut.created_at)}. Semoga selamat sampai di rumah.`;
-            pesanClass = "rounded-xl bg-emerald-50/90 border border-emerald-200/80 p-3.5 text-xs text-emerald-900 leading-relaxed flex items-start gap-2.5";
           }
         } else if (logIn) {
           const st = (logIn.status_kehadiran || "").toString().toUpperCase();
           if (st.includes("TERLAMBAT") || st.includes("LATE")) {
             statusText = "Status: Hadir (Terlambat)";
             statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70 text-center";
-            pesanText = `${subjek} hadir TERLAMBAT pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logIn.created_at)}. Mohon perhatian untuk hadir lebih awal.`;
-            pesanClass = "rounded-xl bg-amber-50/90 border border-amber-200/80 p-3.5 text-xs text-amber-900 leading-relaxed flex items-start gap-2.5";
           } else {
             statusText = "Status: Hadir di Sekolah";
             statusClass = "text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-center";
-            pesanText = `${subjek} tercatat HADIR pada ${getTodayLabelWIB()} pukul ${formatIsoToWibHHMM(logIn.created_at)}. Terima kasih.`;
-            pesanClass = "rounded-xl bg-blue-50/80 border border-blue-100 p-3.5 text-xs text-slate-700 leading-relaxed flex items-start gap-2.5";
           }
         }
 
         resKeterangan.textContent = statusText;
         resKeterangan.className = statusClass;
-
-        if (pesanText) {
-          resPesanText.textContent = pesanText;
-          resPesanBox.className = pesanClass;
-          resPesanBox.classList.remove("hidden");
-        } else {
-          resPesanBox.classList.add("hidden");
-        }
       }
 
       setRekapMode(rekapMode);
@@ -1172,7 +1099,6 @@
       currentKelas = "";
       applyRoleOptions("SISWA");
       idUserInput.value = "";
-      resPesanBox.classList.add("hidden");
       leaveHistoryCard.classList.add("hidden");
       resultBox.classList.add("hidden");
       inputBox.classList.remove("hidden");
