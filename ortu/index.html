@@ -356,7 +356,7 @@
     const rekapStatusMsg = document.getElementById("rekapStatusMsg");
 
     function syncUrlIdParam(idUser) {
-      const cleanId = String(idUser || "").trim();
+      const cleanId = String(idUser || "").trim().toUpperCase();
       if (!cleanId) return;
       try {
         const u = new URL(window.location.href);
@@ -439,8 +439,8 @@
         try { localStorage.setItem(BROADCAST_STORAGE_KEY, JSON.stringify(data)); } catch (_) {}
         renderBroadcastBanner(data);
       }
-      const pushId = String(data.id_user || "").trim();
-      const targetId = pushId || currentUserId || (localStorage.getItem(STORAGE_KEY) || "").trim();
+      const pushId = String(data.id_user || "").trim().toUpperCase();
+      const targetId = pushId || currentUserId || (localStorage.getItem(STORAGE_KEY) || "").trim().toUpperCase();
       if (targetId) {
         loadSiswa(targetId, { updateUrl: Boolean(pushId) });
       }
@@ -529,8 +529,8 @@
     document.addEventListener("visibilitychange", async () => {
       if (document.visibilityState === "visible") {
         const lastBroadcast = await restoreLastBroadcast();
-        const pushId = String(lastBroadcast?.id_user || "").trim();
-        const targetId = currentUserId || pushId || (localStorage.getItem(STORAGE_KEY) || "").trim();
+        const pushId = String(lastBroadcast?.id_user || "").trim().toUpperCase();
+        const targetId = currentUserId || pushId || (localStorage.getItem(STORAGE_KEY) || "").trim().toUpperCase();
         if (targetId) loadSiswa(targetId);
       }
     });
@@ -1082,9 +1082,9 @@
 
       const lastBroadcast = await restoreLastBroadcast();
       const urlParams = new URLSearchParams(window.location.search);
-      const idFromUrl = (urlParams.get("id") || "").trim();
-      const savedId = (localStorage.getItem(STORAGE_KEY) || "").trim();
-      const idFromBroadcast = (lastBroadcast?.id_user || "").trim();
+      const idFromUrl = (urlParams.get("id") || "").trim().toUpperCase();
+      const savedId = (localStorage.getItem(STORAGE_KEY) || "").trim().toUpperCase();
+      const idFromBroadcast = (lastBroadcast?.id_user || "").trim().toUpperCase();
       const targetId = idFromUrl || savedId || idFromBroadcast;
 
       if (targetId) {
@@ -1096,13 +1096,13 @@
     });
 
     document.getElementById("btnCek").addEventListener("click", () => {
-      const id = idUserInput.value.trim();
+      const id = idUserInput.value.trim().toUpperCase();
       if (id) loadSiswa(id, { updateUrl: true });
     });
 
     idUserInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
-        const id = idUserInput.value.trim();
+        const id = idUserInput.value.trim().toUpperCase();
         if (id) loadSiswa(id, { updateUrl: true });
       }
     });
