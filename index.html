@@ -2020,7 +2020,7 @@
         let messageResult = "";
 
         try {
-          const res = await fetch(EDGE_PROCESS_SCAN_URL, {
+          const res = await fetch(EDGE_PRESENSI_ENGINE_URL, {
             method: "POST",
             headers: {
               "Authorization": `Bearer ${SUPABASE_API_KEY}`,
@@ -2461,7 +2461,7 @@
 
     const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
     const SUPABASE_API_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
-    const EDGE_PROCESS_SCAN_URL = `${SUPABASE_URL}/functions/v1/process-scan`;
+    const EDGE_PRESENSI_ENGINE_URL = `${SUPABASE_URL}/functions/v1/presensi-engine`;
     const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbxoHDxpP-2ozkzJWzfujR8SA2iqJc-ToHCo5cLsNFTFD3r5EyIWtqItsxrvxPbBGnM/exec";
 
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_API_KEY);
@@ -3158,7 +3158,7 @@
 
       while (true) {
         if (label) label.textContent = `Sync B${batch}...`;
-        const res = await fetch(EDGE_PROCESS_SCAN_URL, {
+        const res = await fetch(EDGE_PRESENSI_ENGINE_URL, {
           method: "POST",
           headers: {
             "Authorization": `Bearer ${SUPABASE_API_KEY}`,
