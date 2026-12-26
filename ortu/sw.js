@@ -27,9 +27,13 @@ function normalizeOrtuTargetUrl(rawUrl, idUser) {
     parsed = new URL(DEFAULT_ORTU_URL);
   }
 
-  // Kunci origin & path ke /ortu/ agar tidak lari ke halaman PIN piket/root
-  parsed.protocol = base.protocol;
-  parsed.host = base.host;
+  // Izinkan pindah ke domain resmi sekolah, selain itu kunci ke origin saat ini
+  const allowedHosts = ["presensi.smppb.sch.id", base.host];
+  if (!allowedHosts.includes(parsed.host)) {
+    parsed.protocol = base.protocol;
+    parsed.host = base.host;
+  }
+
   if (!parsed.pathname.startsWith("/ortu")) {
     parsed.pathname = base.pathname;
   }
@@ -130,6 +134,9 @@ self.addEventListener("push", (event) => {
         tag,
         renotify: true,
         silent: false,
+        actions: [
+          { action: "open", title: "🔗 Buka Portal Presensi" },
+        ],
         data: {
           ...nested,
           source,
