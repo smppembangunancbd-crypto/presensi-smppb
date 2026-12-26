@@ -690,7 +690,7 @@
       const startIso = `${dateStr}T00:00:00+07:00`;
       const endIso = `${dateStr}T23:59:59.999+07:00`;
     
-      const [{ data: scans }, { data: leaves }, { data: rekapRow }] = await Promise.all([
+      const [{ data: scans }, { data: leaves }, { data: rekapRow }, { data: jadwalRows }] = await Promise.all([
         sb
           .from("scan_logs")
           .select("mode, created_at")
@@ -709,7 +709,12 @@
           .select("rincian_harian")
           .eq("id_user", idUser)
           .eq("bulan", ym)
-          .maybeSingle()
+          .maybeSingle(),
+        sb
+          .from("jadwal_harian")
+          .select("target_key, status_hari")
+          .eq("tanggal", dateStr)
+          .in("target_key", [idUser, currentRole, "SISWA", "GURU"])
       ]);
     
       let hasIn = false, hasOut = false;
@@ -721,6 +726,12 @@
       const activeLeave = (leaves || []).find(lv => String(lv.status || "PENDING").toUpperCase() !== "REJECTED");
       const rincianHari = rekapRow?.rincian_harian?.[dd] || null;
       const statusRekap = String(rincianHari?.status || "").toUpperCase();
+
+      // Cek status_hari dari jadwal_harian (prioritas: id_user > role)
+      const jadwalUser = (jadwalRows || []).find(j => String(j.target_key).toUpperCase() === String(idUser).toUpperCase());
+      const jadwalRole = (jadwalRows || []).find(j => String(j.target_key).toUpperCase() === String(currentRole).toUpperCase());
+      const jadwalStatus = String(jadwalUser?.status_hari || jadwalRole?.status_hari || "").trim().toLowerCase();
+      const isJadwalLibur = jadwalStatus === "libur";
     
       const [y, m, day] = dateStr.split("-").map(Number);
       const dow = new Date(Date.UTC(y, m - 1, day)).getUTCDay();
@@ -730,7 +741,16 @@
       let statusHari = "";
       let catatanHari = "";
     
-      if (activeLeave && String(activeLeave.status || "").toUpperCase() === "APPROVED") {
+      // 1. Cek Libur terlebih dahulu agar sinkron dengan rekap_bulanan
+      if (
+        isJadwalLibur ||
+        statusRekap === "TANGGAL_MERAH" ||
+        statusRekap === "TIDAK_EFEKTIF" ||
+        statusRekap === "LIBUR_MINGGUAN" ||
+        statusRekap === "LIBUR"
+      ) {
+        statusHari = rincianHari?.info || (statusRekap === "TANGGAL_MERAH" ? "Tanggal Merah" : "Hari Libur");
+      } else if (activeLeave && String(activeLeave.status || "").toUpperCase() === "APPROVED") {
         const jns = String(activeLeave.jenis || "IZIN").toUpperCase();
         if (jns.includes("SAKIT")) sakit = 1;
         else if (jns.includes("DINAS")) dinas = 1;
@@ -744,8 +764,6 @@
         const jns = String(activeLeave.jenis || "IZIN").toUpperCase();
         statusHari = `Menunggu Konfirmasi (${jns})`;
         catatanHari = activeLeave.alasan ? `(${activeLeave.alasan})` : "";
-      } else if (statusRekap === "TANGGAL_MERAH" || statusRekap === "TIDAK_EFEKTIF" || statusRekap === "LIBUR_MINGGUAN") {
-        statusHari = rincianHari?.info || (statusRekap === "TANGGAL_MERAH" ? "Tanggal Merah" : "Hari Tidak Efektif / Libur");
       } else if (!isWeekend && dateStr <= today) {
         if (hasIn && !hasOut) {
           statusHari = "Sudah Masuk (Belum Pulang)";
