@@ -45,6 +45,7 @@
           </button>
         </div>
         <p id="broadcastBody" class="text-xs text-indigo-900 whitespace-pre-line leading-relaxed break-words"></p>
+        <div id="broadcastLink" class="pt-0.5"></div>
         <p id="broadcastTime" class="text-[10px] text-indigo-600/80"></p>
       </div>
 
@@ -330,6 +331,7 @@
     const broadcastDot = document.getElementById("broadcastDot");
     const broadcastTitle = document.getElementById("broadcastTitle");
     const broadcastBody = document.getElementById("broadcastBody");
+    const broadcastLink = document.getElementById("broadcastLink");
     const broadcastTime = document.getElementById("broadcastTime");
     const btnDismissBroadcast = document.getElementById("btnDismissBroadcast");
 
@@ -428,6 +430,16 @@
 
       broadcastTitle.textContent = titleText;
       broadcastBody.textContent = record.body;
+
+      broadcastLink.innerHTML = "";
+      if (record.url) {
+        const a = document.createElement("a");
+        a.href = record.url;
+        a.textContent = "🔗 Buka Tautan Resmi";
+        a.className = "inline-block text-xs font-semibold text-blue-700 hover:text-blue-900 underline break-all";
+        broadcastLink.appendChild(a);
+      }
+      
       const formattedTime = formatIsoToWibDateTime(record.received_at);
       broadcastTime.textContent = formattedTime ? `Diterima: ${formattedTime}` : "";
       broadcastBox.classList.remove("hidden");
