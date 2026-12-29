@@ -5414,20 +5414,27 @@
     }
 
     function formatCompactSyncTags(gsheetStatus, tgStatus) {
-      const gs = String(gsheetStatus || "").toUpperCase();
-      const tg = String(tgStatus || "").toUpperCase();
+      const gs = String(gsheetStatus ?? "").trim().toUpperCase();
+      const tg = String(tgStatus ?? "").trim().toUpperCase();
+    
+      const SUCCESS_STATES = new Set([
+        "SYNCED", "SENT", "SUCCESS", "OK", "DONE", "TRUE", "1", "TERKIRIM", "DELIVERED"
+      ]);
+      const FAIL_STATES = new Set([
+        "GAS_REJECTED", "FAILED", "ERROR", "FALSE", "0", "GAGAL"
+      ]);
     
       let sheetTag = "Sheet ⏳";
-      if (gs === "SYNCED" || gs === "SENT" || gs === "SUCCESS" || gs === "OK") {
+      if (SUCCESS_STATES.has(gs)) {
         sheetTag = "Sheet ✓";
-      } else if (gs === "GAS_REJECTED" || gs === "FAILED" || gs === "ERROR") {
+      } else if (FAIL_STATES.has(gs)) {
         sheetTag = "Sheet ✗";
       }
     
       let notifTag = "Notif ⏳";
-      if (tg === "SENT" || tg === "SYNCED" || tg === "SUCCESS" || tg === "OK") {
+      if (SUCCESS_STATES.has(tg)) {
         notifTag = "Notif ✓";
-      } else if (tg === "FAILED" || tg === "ERROR") {
+      } else if (FAIL_STATES.has(tg)) {
         notifTag = "Notif ✗";
       }
     
