@@ -3679,28 +3679,179 @@
         showToast("Tampilkan data terlebih dahulu sebelum mencetak.", "error");
         return;
       }
+
       const schoolName = getSchoolNameSafe();
-      const tglCetak = new Date().toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" });
+      const tglCetak = new Date().toLocaleString("id-ID", {
+        day: "2-digit", month: "2-digit", year: "numeric",
+        hour: "2-digit", minute: "2-digit", second: "2-digit"
+      });
+
       let headerInfo = "";
-      if (isRekapDetail) headerInfo = '<div class="sub">' + (document.getElementById("rekapDetailTitle").textContent || "") + '</div>';
+      if (isRekapDetail) {
+        const detailTitle = (document.getElementById("rekapDetailTitle") || {}).textContent || "";
+        const detailInfo = (document.getElementById("rekapDetailInfo") || {}).textContent || "";
+        headerInfo = `
+          <div style="font-size:11px; font-weight:700; margin-top:2px; color:#1e293b;">${detailTitle}</div>
+          <div style="font-size:9px; font-weight:600; margin-top:1px; color:#475569;">${detailInfo}</div>
+        `;
+      }
+
+      // Hapus style cetak lama jika ada
       const oldStyle = document.getElementById("dynamicPrintPageStyle");
       if (oldStyle) oldStyle.remove();
+
       const pageStyle = document.createElement("style");
       pageStyle.id = "dynamicPrintPageStyle";
-      pageStyle.innerHTML = '@media print { @page { size: ' + (isLandscape ? 'landscape' : 'portrait') + '; margin: 8mm; } }';
+      if (isRekapDetail) {
+        // Mode khusus Rekap Detail Bulanan: F4/Legal Landscape agar lebar maksimal & font tetap besar
+        pageStyle.innerHTML = `
+          @media print {
+            @page { size: 330mm 215mm landscape; margin: 5mm 5mm 5mm 5mm; }
+            html, body {
+              width: 100% !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              background: #ffffff !important;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            #printArea {
+              width: 100% !important;
+              position: static !important;
+              display: block !important;
+            }
+            .rekap-print-table {
+              width: 100% !important;
+              border-collapse: collapse !important;
+              table-layout: fixed !important;
+              font-family: Arial, Helvetica, sans-serif !important;
+              font-size: 8.5px !important;
+              line-height: 1.15 !important;
+            }
+            .rekap-print-table thead { display: table-header-group !important; }
+            .rekap-print-table tr {
+              page-break-inside: avoid !important;
+              break-inside: avoid !important;
+            }
+            .rekap-print-table th,
+            .rekap-print-table td {
+              border: 1px solid #94a3b8 !important;
+              padding: 2.5px 1.5px !important;
+              text-align: center !important;
+              vertical-align: middle !important;
+              word-wrap: break-word !important;
+              overflow: hidden !important;
+            }
+            .rekap-print-table th {
+              background-color: #f1f5f9 !important;
+              color: #0f172a !important;
+              font-weight: 800 !important;
+              font-size: 8px !important;
+            }
+            /* Kolom No */
+            .rekap-print-table th:nth-child(1),
+            .rekap-print-table td:nth-child(1) {
+              width: 24px !important;
+              position: static !important;
+            }
+            /* Kolom Nama / ID */
+            .rekap-print-table th:nth-child(2),
+            .rekap-print-table td:nth-child(2) {
+              width: 175px !important;
+              text-align: left !important;
+              padding-left: 5px !important;
+              white-space: nowrap !important;
+              text-overflow: ellipsis !important;
+              font-size: 8.5px !important;
+              position: static !important;
+            }
+            .rekap-print-table td:nth-child(2) span {
+              font-size: 7.5px !important;
+              color: #475569 !important;
+            }
+            /* Kolom Tanggal (tengah): jangan paksa min-width 44px */
+            .rekap-print-table th[class*="min-w-"],
+            .rekap-print-table th {
+              min-width: 0 !important;
+            }
+            /* Kolom ringkasan akhir: H, T, DL, I, S, A, % */
+            .rekap-print-table th:nth-last-child(-n+7),
+            .rekap-print-table td:nth-last-child(-n+7) {
+              width: 24px !important;
+              font-weight: 800 !important;
+              font-size: 8.5px !important;
+            }
+            .rekap-print-table th:last-child,
+            .rekap-print-table td:last-child {
+              width: 34px !important;
+            }
+            /* Hilangkan bungkus flex/scroll dari container */
+            .no-scroll-print { overflow: visible !important; border: none !important; box-shadow: none !important; }
+          }
+        `;
+      } else {
+        pageStyle.innerHTML = `@media print { @page { size: ${isLandscape ? 'landscape' : 'portrait'}; margin: 8mm; } }`;
+      }
       document.head.appendChild(pageStyle);
+
+      // Kloning isi container agar DOM asli di layar tidak berubah
+      const clone = container.cloneNode(true);
+      // Hapus header bawaan container jika sudah ada judul cetak di atas
+      const oldHeaderBar = clone.querySelector(".border-b.bg-slate-50");
+      if (isRekapDetail && oldHeaderBar) oldHeaderBar.remove();
+
+      const tbl = clone.querySelector("table");
+      if (tbl && isRekapDetail) {
+        tbl.className = "rekap-print-table";
+        // Rapikan teks HTE agar tetap 1 baris tidak pecah menjadi "HT / E"
+        tbl.querySelectorAll("td").forEach(function(td) {
+          if (td.textContent.trim() === "HTE") {
+            td.style.fontSize = "7px";
+            td.style.fontWeight = "800";
+            td.style.letterSpacing = "-0.02em";
+            td.style.whiteSpace = "nowrap";
+          }
+        });
+      }
 
       const printArea = document.getElementById("printArea");
       printArea.classList.remove("hidden");
-      printArea.innerHTML = '<div style="font-family: Arial, sans-serif; color: #0f172a;"><div style="text-align:center; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 12px;"><h2 style="margin:0; font-size:15px;">' + title + '</h2><div style="font-size:12px; font-weight:bold; margin-top:2px;">' + schoolName + '</div>' + headerInfo + '<div style="font-size:10px; color:#475569; margin-top:2px;">Dicetak pada: ' + tglCetak + '</div></div><div>' + container.innerHTML + '</div></div>';
-      printArea.querySelectorAll("table").forEach(function(tbl) { tbl.style.width = "100%"; tbl.style.borderCollapse = "collapse"; tbl.style.fontSize = isRekapDetail ? "8px" : "10px"; });
-      printArea.querySelectorAll("th, td").forEach(function(cell) { cell.style.border = "1px solid #cbd5e1"; cell.style.padding = isRekapDetail ? "2px 3px" : "5px 6px"; });
-      setTimeout(function() { window.print(); printArea.classList.add("hidden"); }, 350);
+      printArea.innerHTML = `
+        <div style="font-family: Arial, sans-serif; color: #0f172a; width: 100%;">
+          <div style="text-align:center; border-bottom: 2px solid #0f172a; padding-bottom: 5px; margin-bottom: 8px;">
+            <div style="font-size:13px; font-weight:800; letter-spacing:0.04em; text-transform:uppercase;">${schoolName}</div>
+            <h2 style="margin:2px 0 0 0; font-size:14px; font-weight:800;">${title}</h2>
+            ${headerInfo}
+          </div>
+          <div class="no-scroll-print">${clone.innerHTML}</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:8px; color:#475569;">
+            <span>Dicetak pada: ${tglCetak}</span>
+            <span>Sistem Presensi Digital &bull; ${schoolName}</span>
+          </div>
+        </div>
+      `;
+
+      if (!isRekapDetail) {
+        printArea.querySelectorAll("table").forEach(function(t) {
+          t.style.width = "100%";
+          t.style.borderCollapse = "collapse";
+          t.style.fontSize = "10px";
+        });
+        printArea.querySelectorAll("th, td").forEach(function(cell) {
+          cell.style.border = "1px solid #cbd5e1";
+          cell.style.padding = "5px 6px";
+        });
+      }
+
+      setTimeout(function() {
+        window.print();
+        printArea.classList.add("hidden");
+      }, 350);
     }
 
     function printLaporanHarian() { triggerPrintElement("LAPORAN HARIAN KEHADIRAN", "containerLaporanHarian", "laporanTableBody", false, false); }
     function printPersentaseBulanan() { triggerPrintElement("PERSENTASE KEHADIRAN BULANAN PER KELAS", "containerBulananKelas", "bulananKelasTableBody", false, false); }
-    function printRekapBulananDetail() { triggerPrintElement("REKAPITULASI DETAIL KEHADIRAN BULANAN", "containerRekapDetail", "rekapDetailBody", true, true); }
+    function printRekapBulananDetail() {triggerPrintElement("REKAPITULASI KEHADIRAN BULANAN DETAIL", "containerRekapDetail", "rekapDetailBody", true, true); }
 
     const DEFAULT_DAYS = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
     let jadwalKategoriCache = { Siswa: [], Tendik: [], "Kepala Sekolah": [] };
