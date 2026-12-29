@@ -4717,7 +4717,10 @@
       if (isProcessingSyncQueue) return;
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
     
-      const sb = getSupabaseClient();
+      const sb = (typeof getSupabaseClient === "function" ? getSupabaseClient() : null)
+      || (typeof getSb === "function" ? getSb() : null)
+      || (typeof supabaseClient !== "undefined" ? supabaseClient : null)
+      || (typeof window !== "undefined" ? (window.sb || window.supabaseClient) : null);
       if (!sb) return;
     
       let queue = loadSyncQueue();
