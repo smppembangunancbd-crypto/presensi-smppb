@@ -64,6 +64,62 @@
     .animate-pin-shake {
       animation: pinShake 0.35s ease-in-out;
     }
+
+    /* Badge status ringkas untuk Sheet / Tele / Push */
+    .sync-badges {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      margin-top: 2px;
+      line-height: 1;
+    }
+    .sync-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 6px;
+      border-radius: 9999px;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+    .sync-badge--ok {
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.38);
+    }
+    .sync-badge--pending {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.38);
+    }
+    .sync-badge--fail {
+      background: rgba(244, 63, 94, 0.16);
+      color: #fda4af;
+      border-color: rgba(244, 63, 94, 0.38);
+    }
+    .sync-badge--muted {
+      background: rgba(148, 163, 184, 0.14);
+      color: #cbd5e1;
+      border-color: rgba(148, 163, 184, 0.28);
+    }
+    .sync-badge__dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 9999px;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+    .sync-badge--pending .sync-badge__dot {
+      animation: syncPulse 1.2s ease-in-out infinite;
+    }
+    @keyframes syncPulse {
+      0%, 100% { opacity: 0.35; }
+      50% { opacity: 1; }
+    }
   </style>
 </head>
 <body class="bg-slate-950 text-white flex flex-col justify-between overflow-x-hidden">
@@ -5413,53 +5469,52 @@
       };
     }
 
+    function resolveSyncState(statusVal, mode = "default") {
+      const s = String(statusVal ?? "").trim().toUpperCase();
+      if (mode === "sheet") {
+        if (s === "SYNCED" || s === "SENT" || s === "SUCCESS" || s === "OK" || s.includes("SYNCED") || s.includes("SENT")) {
+          return { state: "ok", symbol: "✓" };
+        }
+        if (s.includes("REJECTED") || s.includes("FAILED") || s.includes("ERROR")) {
+          return { state: "fail", symbol: "✗" };
+        }
+        return { state: "pending", symbol: "⏳" };
+      }
+      if (mode === "tele") {
+        if (s.includes("TELEGRAM_SENT") || s === "SENT" || s === "SYNCED" || s === "SUCCESS" || s === "OK") {
+          return { state: "ok", symbol: "✓" };
+        }
+        if (s.includes("TELEGRAM_FAILED") || s.includes("FAILED") || s.includes("ERROR")) {
+          return { state: "fail", symbol: "✗" };
+        }
+        return { state: "pending", symbol: "⏳" };
+      }
+      if (mode === "push") {
+        if (s.includes("PUSH_SENT")) return { state: "ok", symbol: "✓" };
+        if (s.includes("PUSH_FAILED") || s.includes("FAILED") || s.includes("ERROR")) return { state: "fail", symbol: "✗" };
+        if (s.includes("TELEGRAM_SENT") && !s.includes("PUSH_")) return { state: "muted", symbol: "-" };
+        return { state: "pending", symbol: "⏳" };
+      }
+      return { state: "pending", symbol: "⏳" };
+    }
+
+    function buildSyncBadgesHtml(gsheetStatus, tgStatus) {
+      const sheet = resolveSyncState(gsheetStatus, "sheet");
+      const tele = resolveSyncState(tgStatus, "tele");
+      const push = resolveSyncState(tgStatus, "push");
+
+      const pill = (label, info) =>
+        `<span class="sync-badge sync-badge--${info.state}" title="${escapeHtmlAttr(label)}: ${escapeHtmlAttr(info.state)}">` +
+        `<span class="sync-badge__dot"></span>${escapeHtmlAttr(label)} ${escapeHtmlAttr(info.symbol)}</span>`;
+
+      return `<div class="sync-badges">${pill("Sheet", sheet)}${pill("Tele", tele)}${pill("Push", push)}</div>`;
+    }
+
     function formatCompactSyncTags(gsheetStatus, tgStatus) {
-      const gs = String(gsheetStatus ?? "").trim().toUpperCase();
-      const tg = String(tgStatus ?? "").trim().toUpperCase();
-    
-      let sheetTag = "Sheet ⏳";
-      if (
-        gs === "SYNCED" ||
-        gs === "SENT" ||
-        gs === "SUCCESS" ||
-        gs === "OK" ||
-        gs.includes("SYNCED") ||
-        gs.includes("SENT")
-      ) {
-        sheetTag = "Sheet ✓";
-      } else if (
-        gs.includes("REJECTED") ||
-        gs.includes("FAILED") ||
-        gs.includes("ERROR")
-      ) {
-        sheetTag = "Sheet ✗";
-      }
-    
-      const tgSent = tg.includes("TELEGRAM_SENT");
-      const tgFailed = tg.includes("TELEGRAM_FAILED");
-      const pushSent = tg.includes("PUSH_SENT");
-      const pushFailed = tg.includes("PUSH_FAILED");
-    
-      let teleTag = "Tele ⏳";
-      if (tgSent) {
-        teleTag = "Tele ✓";
-      } else if (tgFailed || tg.includes("FAILED") || tg.includes("ERROR")) {
-        teleTag = "Tele ✗";
-      } else if (tg === "SENT" || tg === "SYNCED" || tg === "SUCCESS" || tg === "OK") {
-        teleTag = "Tele ✓";
-      }
-    
-      let pushTag = "Push ⏳";
-      if (pushSent) {
-        pushTag = "Push ✓";
-      } else if (pushFailed || tg.includes("FAILED") || tg.includes("ERROR")) {
-        pushTag = "Push ✗";
-      } else if (tgSent && !tg.includes("PUSH_")) {
-        // Jika backend lama hanya mengisi TELEGRAM_SENT tanpa informasi Push
-        pushTag = "Push -";
-      }
-    
-      return `${sheetTag} • ${teleTag} • ${pushTag}`;
+      const sheet = resolveSyncState(gsheetStatus, "sheet");
+      const tele = resolveSyncState(tgStatus, "tele");
+      const push = resolveSyncState(tgStatus, "push");
+      return `Sheet ${sheet.symbol} • Tele ${tele.symbol} • Push ${push.symbol}`;
     }
     
     function cleanShortAlasan(rawText, fallbackText = "Presensi Masuk") {
@@ -5517,6 +5572,8 @@
             sortKey: `${rowDate}T${String(r.jam_masuk).slice(0, 8)}`,
             title,
             detail: `${baseKet} • ${syncTags}`,
+            gsheetStatus,
+            tgStatus,
             isOk: gsheetStatus !== "FAILED",
             badge: gsheetStatus === "GAS_REJECTED"
               ? "RETRY GAS"
@@ -5827,6 +5884,7 @@
                 <p class="font-bold text-slate-100 truncate max-w-[160px] sm:max-w-[200px]">${escapeHtmlAttr(item.title)}</p>
               </div>
               <p class="text-[10px] sm:text-[11px] text-slate-400 leading-snug break-words">${escapeHtmlAttr(item.detail)}</p>
+              ${item.gsheetStatus || item.tgStatus ? buildSyncBadgesHtml(item.gsheetStatus, item.tgStatus) : ""}
             </div>
             <div class="text-right shrink-0 space-y-1">
               <div class="flex items-center justify-end gap-1">
