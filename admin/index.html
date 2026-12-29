@@ -1849,33 +1849,40 @@
             const filterKelas = String(p.kelas || p.kelasJabatan || "").trim().toLowerCase();
             const filterStatus = String(p.status || "").trim().toLowerCase();
 
+            // Gunakan created_at (WIB +07:00), bukan kolom tanggal
+            const startOfDay = `${tglMulai}T00:00:00+07:00`;
+            const endOfDay   = `${tglSelesai}T23:59:59.999+07:00`;
+
             const { data, error } = await sb
               .from("scan_logs")
               .select("*")
-              .gte("tanggal", tglMulai)
-              .lte("tanggal", tglSelesai)
-              .order("tanggal", { ascending: false })
+              .gte("created_at", startOfDay)
+              .lte("created_at", endOfDay)
               .order("created_at", { ascending: false });
-            if (error) { console.error("Gagal load getRekapLaporan:", error); return []; }
+
+            if (error) {
+              console.error("Gagal load getRekapLaporan:", error);
+              return [];
+            }
 
             return (data || []).filter(row => {
               const peranRow = String(row.peran || "Siswa").toLowerCase();
               const kelasRow = String(row.kelas_jabatan || "-").toLowerCase();
-              const statusRow = String(row.status || "Hadir").toLowerCase();
+              const statusRow = String(row.status_kehadiran || row.status || "Hadir").toLowerCase();
               if (filterPeran && filterPeran !== "semua" && filterPeran !== "all" && peranRow !== filterPeran) return false;
               if (filterKelas && filterKelas !== "semua" && filterKelas !== "all" && kelasRow !== filterKelas) return false;
               if (filterStatus && filterStatus !== "semua" && filterStatus !== "all" && statusRow !== filterStatus) return false;
               return true;
             }).map(row => ({
               idAbsen: row.id_absen || row.id || "",
-              tanggal: row.tanggal || today,
+              tanggal: row.created_at ? row.created_at.slice(0, 10) : today,
               idUser: row.id_user || row.user_id || "",
               nama: row.nama || "-",
               peran: row.peran || "Siswa",
               kelasJabatan: row.kelas_jabatan || "-",
               jamMasuk: row.jam_masuk || row.waktu_masuk || "-",
               jamPulang: row.jam_pulang || row.waktu_pulang || "-",
-              status: row.status || "Hadir",
+              status: row.status_kehadiran || row.status || "Hadir",
               metode: row.metode || "-",
               keterangan: row.keterangan || "-"
             }));
