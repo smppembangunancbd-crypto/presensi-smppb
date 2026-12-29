@@ -559,7 +559,8 @@
           <span id="notifSourceTag_HID_CR" class="truncate">SCANNER 1 • KIRI (HID • CR)</span>
           <span id="notifTimer_HID_CR" class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 shrink-0">1.5s</span>
         </div>
-        <div id="notifIconCircle_HID_CR" class="w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-xl sm:text-2xl shadow-lg">
+        <div id="notifIconCircle_HID_CR" class="relative w-14 h-14 sm:w-16 sm:h-16 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-xl sm:text-2xl shadow-lg overflow-hidden">
+          <img id="notifPhoto_HID_CR" src="" alt="Foto" class="hidden w-full h-full object-cover" onerror="this.classList.add('hidden'); document.getElementById('notifIcon_HID_CR').classList.remove('hidden');" />
           <i id="notifIcon_HID_CR" class="fa-solid fa-check"></i>
         </div>
         <span id="notifBadge_HID_CR" class="inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-emerald-500/20 text-emerald-300">
@@ -577,7 +578,8 @@
           <span id="notifSourceTag_HID_TAB" class="truncate">SCANNER 2 • KANAN (HID • TAB)</span>
           <span id="notifTimer_HID_TAB" class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 shrink-0">1.5s</span>
         </div>
-        <div id="notifIconCircle_HID_TAB" class="w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full bg-cyan-500 text-slate-950 flex items-center justify-center text-xl sm:text-2xl shadow-lg">
+        <div id="notifIconCircle_HID_TAB" class="relative w-14 h-14 sm:w-16 sm:h-16 mx-auto rounded-full bg-cyan-500 text-slate-950 flex items-center justify-center text-xl sm:text-2xl shadow-lg overflow-hidden">
+          <img id="notifPhoto_HID_TAB" src="" alt="Foto" class="hidden w-full h-full object-cover" onerror="this.classList.add('hidden'); document.getElementById('notifIcon_HID_TAB').classList.remove('hidden');" />
           <i id="notifIcon_HID_TAB" class="fa-solid fa-check"></i>
         </div>
         <span id="notifBadge_HID_TAB" class="inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-cyan-500/20 text-cyan-300">
@@ -595,7 +597,8 @@
           <span id="notifSourceTag_CENTER" class="truncate">KAMERA HD / INPUT MANUAL</span>
           <span id="notifTimer_CENTER" class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 shrink-0">1.5s</span>
         </div>
-        <div id="notifIconCircle_CENTER" class="w-14 h-14 mx-auto rounded-full bg-purple-500 text-white flex items-center justify-center text-2xl shadow-lg">
+        <div id="notifIconCircle_CENTER" class="relative w-14 h-14 sm:w-16 sm:h-16 mx-auto rounded-full bg-purple-500 text-white flex items-center justify-center text-2xl shadow-lg overflow-hidden">
+          <img id="notifPhoto_CENTER" src="" alt="Foto" class="hidden w-full h-full object-cover" onerror="this.classList.add('hidden'); document.getElementById('notifIcon_CENTER').classList.remove('hidden');" />
           <i id="notifIcon_CENTER" class="fa-solid fa-check"></i>
         </div>
         <span id="notifBadge_CENTER" class="inline-block mx-auto px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-purple-500/20 text-purple-300">
@@ -3051,14 +3054,16 @@
       return usersDirectoryMap[key] || null;
     }
 
-    function saveCachedUserProfile(code, nama, kelasJabatan, role = "") {
+    function saveCachedUserProfile(code, nama, kelasJabatan, role = "", fotoUrl = "") {
       const key = String(code || "").trim().toUpperCase();
       if (!key || !nama) return;
       const resolvedRole = detectRoleFromFields(key, role, kelasJabatan);
+      const existing = usersDirectoryMap[key] || {};
       usersDirectoryMap[key] = {
         nama: String(nama).trim(),
         kelas_jabatan: String(kelasJabatan || "").trim(),
-        role: resolvedRole
+        role: resolvedRole,
+        foto_url: String(fotoUrl || existing.foto_url || "").trim()
       };
       persistUsersCache();
     }
@@ -3077,13 +3082,13 @@
       try {
         const res = await sb
           .from("users_public")
-          .select("id_user, nama, kelas_jabatan");
+          .select("id_user, peran, nama, kelas_jabatan, foto_url");
 
         const data = res.data;
         if (!res.error && Array.isArray(data)) {
           data.forEach(u => {
             if (u.id_user && u.nama) {
-              saveCachedUserProfile(u.id_user, u.nama, u.kelas_jabatan, u.role || "");
+              saveCachedUserProfile(u.id_user, u.nama, u.kelas_jabatan, u.peran || "", u.foto_url || "");
             }
           });
           if (isModalOpen("manualAttendanceModal")) {
@@ -4869,6 +4874,21 @@
       const detailEl = document.getElementById(`notifDetail_${cardSlotKey}`);
       const lateNoteEl = document.getElementById(`notifLateNote_${cardSlotKey}`);
       if (!card) return;
+
+      const photoEl = document.getElementById(`notifPhoto_${cardSlotKey}`);
+      const profileForPhoto = item.rawCode ? getCachedUserProfile(item.rawCode) : null;
+      const userPhotoUrl = (profileForPhoto && profileForPhoto.foto_url) ? profileForPhoto.foto_url : "";
+      if (photoEl) {
+        if (userPhotoUrl) {
+          photoEl.src = userPhotoUrl;
+          photoEl.classList.remove("hidden");
+          icon.classList.add("hidden");
+        } else {
+          photoEl.src = "";
+          photoEl.classList.add("hidden");
+          icon.classList.remove("hidden");
+        }
+      }
 
       activeNotifSlotCode[cardSlotKey] = item.rawCode || "";
       if (sourceTag) {
