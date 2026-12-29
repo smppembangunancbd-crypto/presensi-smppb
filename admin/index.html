@@ -3714,7 +3714,6 @@
       const oldStyle = document.getElementById("dynamicPrintPageStyle");
       if (oldStyle) oldStyle.remove();
 
-      // Paksa SELURUH laporan menjadi A4 Landscape 1 halaman penuh
       const pageStyle = document.createElement("style");
       pageStyle.id = "dynamicPrintPageStyle";
       pageStyle.innerHTML = `
@@ -3723,29 +3722,33 @@
             size: A4 landscape;
             margin: 5mm;
           }
+          body > *:not(#printArea) {
+            display: none !important;
+          }
           html, body {
-            width: 287mm !important;
-            height: 200mm !important;
+            background: #ffffff !important;
             margin: 0 !important;
             padding: 0 !important;
-            overflow: hidden !important;
-            background: #ffffff !important;
+            width: 100% !important;
+            height: auto !important;
+            overflow: visible !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
+          #printArea, #printArea * {
+            visibility: visible !important;
+          }
           #printArea {
-            position: static !important;
             display: block !important;
+            position: static !important;
             width: 100% !important;
             margin: 0 !important;
             padding: 0 !important;
-            overflow: hidden !important;
-            page-break-after: avoid !important;
-            break-after: avoid !important;
+            background: #ffffff !important;
           }
           .fit-one-page-wrapper {
             width: 100% !important;
-            transform-origin: top left !important;
+            background: #ffffff !important;
             page-break-inside: avoid !important;
             break-inside: avoid !important;
           }
@@ -3753,11 +3756,7 @@
             width: 100% !important;
             border-collapse: collapse !important;
             font-family: Arial, Helvetica, sans-serif !important;
-            line-height: 1.12 !important;
-          }
-          .laporan-print-table tr {
-            page-break-inside: avoid !important;
-            break-inside: avoid !important;
+            line-height: 1.15 !important;
           }
           .laporan-print-table th,
           .laporan-print-table td {
@@ -3770,10 +3769,9 @@
             color: #0f172a !important;
             font-weight: 800 !important;
           }
-          /* Khusus Rekap Detail Bulanan */
           .rekap-detail-table {
             table-layout: fixed !important;
-            font-size: 7.8px !important;
+            font-size: 7.5px !important;
           }
           .rekap-detail-table th,
           .rekap-detail-table td {
@@ -3808,7 +3806,6 @@
           .rekap-detail-table td:last-child {
             width: 28px !important;
           }
-          /* Hilangkan scroll container saat cetak */
           .no-scroll-print {
             overflow: visible !important;
             border: none !important;
@@ -3842,8 +3839,9 @@
 
       const printArea = document.getElementById("printArea");
       printArea.classList.remove("hidden");
+      printArea.style.display = "block";
       printArea.innerHTML = `
-        <div id="fitOnePageBox" class="fit-one-page-wrapper" style="font-family: Arial, sans-serif; color: #0f172a; width: 100%; background:#fff;">
+        <div id="fitOnePageBox" class="fit-one-page-wrapper" style="font-family: Arial, sans-serif; color: #0f172a; width: 100%; background:#ffffff;">
           <div style="text-align:center; border-bottom: 2px solid #0f172a; padding-bottom: 4px; margin-bottom: 6px;">
             <div style="font-size:12px; font-weight:800; letter-spacing:0.04em; text-transform:uppercase;">${schoolName}</div>
             <h2 style="margin:1px 0 0 0; font-size:13px; font-weight:800;">${title}</h2>
@@ -3857,29 +3855,25 @@
         </div>
       `;
 
-      // Hitung skala otomatis agar 100% muat dalam tepat 1 halaman A4 Landscape (287mm x 200mm)
+      // Hitung skala otomatis agar pas 1 halaman A4 Landscape
       setTimeout(function() {
         const box = document.getElementById("fitOnePageBox");
         if (box) {
-          // 1 mm = 3.7795275591 px
-          const maxW = 287 * 3.7795; // ~1084 px
-          const maxH = 198 * 3.7795; // ~748 px
+          const maxW = 285 * 3.7795; // ~1077 px
+          const maxH = 195 * 3.7795; // ~737 px
           box.style.width = maxW + "px";
           const actualW = box.scrollWidth;
           const actualH = box.scrollHeight;
-          const scaleW = maxW / Math.max(actualW, 1);
-          const scaleH = maxH / Math.max(actualH, 1);
-          const finalScale = Math.min(1, scaleW, scaleH);
-
-          // Gunakan zoom agar tata letak cetak Chrome/Edge tetap tajam dan pas 1 lembar
-          box.style.zoom = finalScale.toFixed(4);
+          const scale = Math.min(1, maxW / Math.max(actualW, 1), maxH / Math.max(actualH, 1));
+          box.style.zoom = scale.toFixed(4);
         }
 
         setTimeout(function() {
           window.print();
           printArea.classList.add("hidden");
+          printArea.style.display = "";
         }, 120);
-      }, 250);
+      }, 200);
     }
 
     // Seluruh fungsi cetak diarahkan ke A4 Landscape 1 halaman
