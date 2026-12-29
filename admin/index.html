@@ -2749,9 +2749,23 @@
         const waktuDisplay = hasPulang
           ? '<span class="text-slate-400 font-normal">M: ' + (s.jamMasuk || "-") + '</span><br><span class="text-blue-700 font-extrabold">P: ' + s.jamPulang + '</span>'
           : '<span class="text-emerald-700 font-extrabold">M: ' + (s.jamMasuk || "-") + '</span>';
-        const statusBadge = hasPulang
-          ? '<span class="px-2 py-0.5 rounded-full font-bold bg-blue-100 text-blue-800">Pulang</span> <span class="text-[10px] text-slate-500">(' + s.status + ')</span>'
-          : '<span class="px-2 py-0.5 rounded-full font-bold ' + (s.status === "Terlambat" ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800") + '">' + s.status + '</span>';
+        const stRaw = String(s.status || "Hadir").trim();
+        const stLow = stRaw.toLowerCase();
+        let badgeColor = "bg-emerald-100 text-emerald-800";
+        if (stLow.includes("terlambat")) {
+          badgeColor = "bg-amber-100 text-amber-800";
+        } else if (stLow.includes("izin")) {
+          badgeColor = "bg-blue-100 text-blue-800";
+        } else if (stLow.includes("sakit")) {
+          badgeColor = "bg-orange-100 text-orange-800";
+        } else if (stLow.includes("dinas")) {
+          badgeColor = "bg-indigo-100 text-indigo-800";
+        } else if (stLow.includes("alpa")) {
+          badgeColor = "bg-rose-100 text-rose-800";
+        } else if (stLow.includes("pulang")) {
+          badgeColor = "bg-sky-100 text-sky-800";
+        }
+        const statusBadge = '<span class="px-2 py-0.5 rounded-full font-bold ' + badgeColor + '">' + stRaw + '</span>';
         return '<tr><td class="py-2.5 px-4 font-mono leading-tight">' + waktuDisplay + '</td><td class="py-2.5 px-4 font-bold text-slate-800">' + s.nama + '<div class="text-[10px] font-normal text-slate-400">' + (s.idUser || "") + '</div></td><td class="py-2.5 px-4">' + (s.kelasJabatan || "-") + '</td><td class="py-2.5 px-4">' + statusBadge + '</td><td class="py-2.5 px-4">' + (s.metode || "-") + '</td></tr>';
       }).join("");
     }
