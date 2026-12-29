@@ -66,13 +66,18 @@
     }
 
     /* Badge status ringkas untuk Sheet / Tele / Push */
-    .sync-badges {
+   .sync-badges {
       display: inline-flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
       gap: 4px;
-      margin-top: 2px;
+      margin-top: 0;
       line-height: 1;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .sync-badges::-webkit-scrollbar {
+      display: none;
     }
     .sync-badge {
       display: inline-flex;
@@ -321,7 +326,9 @@
                   <div class="min-w-0 flex-1">
                     <p id="scannerName1" class="text-[13px] sm:text-sm font-bold text-slate-200 truncate">Menunggu tembakan QR (S1: CR / S2: Tab)...</p>
                     <div class="flex items-center justify-between gap-2 mt-1 text-[11px] text-slate-400">
-                      <span id="scannerSub1" class="truncate">1 Jalur Terpusat • Anti-Duplikat Harian</span>
+                      <div id="scannerSub1" class="flex flex-wrap items-center gap-1.5 min-w-0">
+                        <span class="truncate">1 Jalur Terpusat • Anti-Duplikat Harian</span>
+                      </div>
                       <span id="scannerTime1" class="font-mono text-[11px] text-slate-400 shrink-0">--:--:--</span>
                     </div>
                   </div>
@@ -3009,7 +3016,11 @@
       }
 
       nameEl.textContent = params.title || "Terdeteksi";
-      subEl.textContent = params.subtitle || "1 Jalur Terpusat • Anti-Duplikat Harian";
+      const cleanSubText = escapeHtmlAttr(params.subtitle || "1 Jalur Terpusat • Anti-Duplikat Harian");
+      const badgesHtml = (params.gsheetStatus || params.tgStatus)
+        ? buildSyncBadgesHtml(params.gsheetStatus, params.tgStatus)
+        : "";
+      subEl.innerHTML = `<span class="truncate">${cleanSubText}</span>${badgesHtml}`;
       if (params.timeText) {
         timeEl.textContent = params.timeText;
       }
@@ -4617,13 +4628,15 @@
         const alreadyMsg = `Sudah melakukan Presensi ${modeLabel} pada tanggal ${tanggalScan} (${slotMeta.shortBadge}).`;
         if (!isManualEntry && isHidSlot) {
           updateHidStatusCard({
-            rawCode: cleanCode,
-            scannerSlot: resolvedSource,
-            status: "error",
-            badgeText: "DUPLIKAT",
-            title: displayNameMain,
-            subtitle: `Sudah Presensi ${modeLabel} • ${slotMeta.shortBadge}`,
-            timeText: timeNow,
+            rawCode: latest.rawCode,
+            scannerSlot: latest.scannerSlot,
+            status: !latest.isOk ? "error" : (String(latest.badge || "").includes("TERLAMBAT") ? "late" : "success"),
+            badgeText: latest.badge || "TERAKHIR",
+            title: latest.title,
+            subtitle: latest.detail,
+            gsheetStatus: latest.gsheetStatus,
+            tgStatus: latest.tgStatus,
+            timeText: latest.time,
             incrementCount: false
           });
         }
@@ -5591,20 +5604,20 @@
           const baseKet = lateInfo.isLate
             ? `Terlambat ${lateInfo.lateMinutes > 0 ? lateInfo.lateMinutes + "m" : ""}`.trim()
             : cleanShortAlasan(r.alasan || r.keterangan, "Masuk");
-    
+
           expandedFeed.push({
             id: `sb_${r.id}_IN`,
             time: inTime,
             sortKey: `${rowDate}T${String(r.jam_masuk).slice(0, 8)}`,
             title,
-            detail: `${baseKet} • ${syncTags}`,
-            gsheetStatus,
-            tgStatus,
-            isOk: gsheetStatus !== "FAILED",
-            badge: gsheetStatus === "GAS_REJECTED"
+            detail: baseKet,
+            gsheetStatus: inSheetStatus,
+            tgStatus: inTgStatus,
+            isOk: inSheetStatus !== "FAILED",
+            badge: inSheetStatus === "GAS_REJECTED"
               ? "RETRY GAS"
               : (lateInfo.isLate ? "TERLAMBAT" : "MASUK"),
-            isSyncing: gsheetStatus === "GAS_REJECTED" || gsheetStatus === "PENDING" || !gsheetStatus,
+            isSyncing: inSheetStatus === "GAS_REJECTED" || inSheetStatus === "PENDING" || !inSheetStatus,
             isOptimistic: false,
             rawCode: code,
             mode: "IN",
@@ -5909,8 +5922,8 @@
                 <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold border ${slotChipClass}">${slotLabel}</span>
                 <p class="font-bold text-slate-100 truncate max-w-[160px] sm:max-w-[200px]">${escapeHtmlAttr(item.title)}</p>
               </div>
-              <p class="text-[10px] sm:text-[11px] text-slate-400 leading-snug break-words">${escapeHtmlAttr(item.detail)}</p>
-              ${item.gsheetStatus || item.tgStatus ? buildSyncBadgesHtml(item.gsheetStatus, item.tgStatus) : ""}
+              <p class="text-[10px] sm:text-[11px] text-slate-400 leading-snug truncate">${escapeHtmlAttr(item.detail)}</p>
+              ${(item.gsheetStatus || item.tgStatus) ? buildSyncBadgesHtml(item.gsheetStatus, item.tgStatus) : ""}
             </div>
             <div class="text-right shrink-0 space-y-1">
               <div class="flex items-center justify-end gap-1">
