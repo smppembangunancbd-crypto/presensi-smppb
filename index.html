@@ -504,47 +504,7 @@
         <p class="w-full py-2 px-3 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-300 text-[11px] text-center font-semibold">
           Wajah otomatis dicocokkan dari foto profil Supabase. Jika tidak cocok, gunakan <b>Input Manual</b>.
         </p>
-      </div>
-
-      <!-- Form Pendaftaran Wajah Pertama Kali (Muncul otomatis jika wajah belum dikenal) -->
-      <div id="faceEnrollPanel" class="hidden space-y-2.5 pt-2 border-t border-slate-800 text-xs">
-        <div class="flex items-center justify-between">
-          <span class="font-extrabold text-amber-300 text-[11px] uppercase tracking-wider">
-            <i class="fa-solid fa-user-plus mr-1"></i> Daftarkan Wajah Pertama Kali
-          </span>
-          <button type="button" onclick="toggleFaceEnrollForm(false)" class="text-[11px] text-slate-400 hover:text-white font-bold">
-            Kembali
-          </button>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2 bg-slate-950 p-1 rounded-xl border border-slate-800">
-          <button type="button" id="btnFaceCatSiswa" onclick="setFaceEnrollCategory('SISWA')" class="min-h-[36px] py-1.5 rounded-lg font-extrabold text-xs bg-emerald-600 text-white transition">
-            Siswa
-          </button>
-          <button type="button" id="btnFaceCatGuru" onclick="setFaceEnrollCategory('GURU')" class="min-h-[36px] py-1.5 rounded-lg font-extrabold text-xs text-slate-400 hover:text-white transition">
-            Guru / Tendik
-          </button>
-        </div>
-        <input type="hidden" id="faceEnrollCategoryValue" value="SISWA" />
-
-        <div id="faceEnrollClassGroup" class="space-y-1">
-          <label for="faceEnrollClassSelect" class="block font-bold text-slate-300">Kelas (7A – 9F)</label>
-          <select id="faceEnrollClassSelect" onchange="populateFaceEnrollPersonDropdown()" class="min-h-[40px] w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-fuchsia-500"></select>
-        </div>
-
-        <div class="space-y-1">
-          <label for="faceEnrollPersonSelect" id="faceEnrollPersonLabel" class="block font-bold text-slate-300">Nama Siswa</label>
-          <select id="faceEnrollPersonSelect" class="min-h-[40px] w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-fuchsia-500">
-            <option value="">-- Pilih Nama --</option>
-          </select>
-        </div>
-
-        <button type="button" id="btnEnrollFaceAndAttend" onclick="handleEnrollFaceAndAttend()" class="w-full min-h-[42px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-extrabold text-xs shadow-lg flex items-center justify-center gap-2 transition">
-          <i class="fa-solid fa-floppy-disk"></i>
-          <span>Daftarkan Wajah &amp; Presensi</span>
-        </button>
-      </div>
-
+      </div>    
       <p id="faceFeedbackMsg" class="hidden text-xs font-bold rounded-xl px-3 py-2"></p>
     </div>
   </div>
@@ -1186,9 +1146,7 @@
       unknownFaceStreak = 0;
 
       const modal = document.getElementById("faceScanModal");
-      const enrollPanel = document.getElementById("faceEnrollPanel");
       if (!modal || modal.classList.contains("hidden")) return;
-      if (enrollPanel && !enrollPanel.classList.contains("hidden")) return;
 
       rebuildFaceFloatCache();
       const detectorOpts = new faceapi.TinyFaceDetectorOptions({
@@ -1302,13 +1260,6 @@
         modal.classList.remove("hidden");
         modal.classList.add("flex");
       }
-
-      const classSelect = document.getElementById("faceEnrollClassSelect");
-      if (classSelect && classSelect.options.length === 0) {
-        classSelect.innerHTML = KELAS_LIST_7A_9F.map(cls => `<option value="${cls}">Kelas ${cls}</option>`).join("");
-      }
-      setFaceEnrollCategory("SISWA");
-      toggleFaceEnrollForm(false);
 
       loadFaceDescriptorsCache();
       rebuildFaceFloatCache();
@@ -3093,9 +3044,6 @@
           });
           if (isModalOpen("manualAttendanceModal")) {
             populateManualPersonDropdown();
-          }
-          if (isModalOpen("faceScanModal")) {
-            populateFaceEnrollPersonDropdown();
           }
           if (isModalOpen("modalResetAbsen")) {
             populateResetPersonDropdown();
