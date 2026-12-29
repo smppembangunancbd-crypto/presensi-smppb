@@ -4609,9 +4609,10 @@
               } else if (job.mode === "OUT" && job.alasan && !job.isManualEntry && targetSource !== "FACE") {
                 statusKehadiranVal = "PULANG AWAL";
               }
-
+              
               const insertPayload = {
                 id_user: job.code,
+                tanggal: job.tanggalScan || getTodayWibDateStr(),
                 nama: profileSnap.nama || null,
                 kelas_jabatan: profileSnap.kelas_jabatan || null,
                 mode: job.mode,
