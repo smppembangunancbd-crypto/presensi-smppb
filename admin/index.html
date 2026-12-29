@@ -2910,7 +2910,7 @@
       loadAdminDashboard(isPiketOnly);
     }
 
-    function logoutAdmin() {
+    async function logoutAdmin() {
       await sb.auth.signOut();
       sessionStorage.removeItem("smp_admin_user");
       document.getElementById("adminLoginBox").classList.remove("hidden");
