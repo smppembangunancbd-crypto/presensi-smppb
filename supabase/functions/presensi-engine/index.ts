@@ -517,9 +517,9 @@ function buildNotifMessage(params: {
   const isPulangAwal = isOut && Boolean(params.gasPulangAwalReason);
 
   let template = NOTIF_TEMPLATES.TEMPLATE_MASUK;
-  let resolvedStatus = "HADIR";
+  let resolvedStatus = "MASUK";
   let eventType = "MASUK";
-
+  
   if (isPulangAwal) {
     template = NOTIF_TEMPLATES.TEMPLATE_PULANG_AWAL;
     resolvedStatus = "PULANG AWAL";
@@ -2137,15 +2137,20 @@ Deno.serve(async (req: Request) => {
       !isBypassMode &&
       (payloadLateFlag || isTerlambatByClock);
 
+    const hasIn = Boolean(record.jam_masuk || mode === "IN");
+    const hasOut = Boolean(record.jam_pulang || mode === "OUT");
     const isRealPulangAwal = mode === "OUT" && Boolean(gasPulangAwalReason);
+
     const statusKehadiran =
-      mode === "OUT"
+      hasIn && hasOut
+        ? "HADIR"
+        : hasOut
         ? isRealPulangAwal
-          ? "PULANG_AWAL"
+          ? "PULANG AWAL"
           : "PULANG"
         : isTerlambatScan
         ? "TERLAMBAT"
-        : "HADIR";
+        : "MASUK";
 
     const backgroundJob = (async () => {
       const { message: messageText, eventType } = buildNotifMessage({
@@ -2185,7 +2190,7 @@ Deno.serve(async (req: Request) => {
           ? `${nama} (${kelasJabatan}) tercatat PULANG LEBIH AWAL pada ${tanggalDash} pukul ${jamMenit} WIB karena ${gasPulangAwalReason}.`
           : eventType === "PULANG"
           ? `${nama} (${kelasJabatan}) tercatat PULANG dari ${NAMA_SEKOLAH} pada ${tanggalDash} pukul ${jamMenit} WIB. Semoga selamat sampai di rumah.`
-          : `${nama} (${kelasJabatan}) tercatat HADIR pada ${tanggalDash} pukul ${jamMenit} WIB. Terima kasih.`;
+          : `${nama} (${kelasJabatan}) tercatat MASUK pada ${tanggalDash} pukul ${jamMenit} WIB. Terima kasih.`;
 
       const notifTask = async () => {
         try {
