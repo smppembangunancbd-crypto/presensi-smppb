@@ -3672,227 +3672,175 @@
       }).getLaporanBulananPerKelas(bulan, getSelectedLaporanSheet_());
     }
 
-    function triggerPrintElement(title, containerId, bodyCheckId, isLandscape, isRekapDetail) {
+    function triggerPrintElement(title, containerId, tbodyId, isLandscape, isCompactDetail) {
       const container = document.getElementById(containerId);
-      const tbody = document.getElementById(bodyCheckId);
-      if (!container || !tbody || tbody.innerText.includes("Tidak ada data") || tbody.innerText.includes("Belum ada data")) {
-        showToast("Tampilkan data terlebih dahulu sebelum mencetak.", "error");
+      const tbody = tbodyId ? document.getElementById(tbodyId) : (container ? container.querySelector("tbody") : null);
+      if (!container || !tbody) {
+        showToast("Elemen tabel laporan tidak ditemukan.", "error");
         return;
       }
 
-      const schoolName = getSchoolNameSafe();
-      const tglCetak = new Date().toLocaleString("id-ID", {
-        day: "2-digit", month: "2-digit", year: "numeric",
-        hour: "2-digit", minute: "2-digit", second: "2-digit"
+      const rows = Array.from(tbody.querySelectorAll("tr"));
+      const hasValidData = rows.length > 0 && rows.some(function(tr) {
+        return tr.querySelectorAll("td").length > 2;
       });
-
-      let headerInfo = "";
-      if (isRekapDetail) {
-        const detailTitle = (document.getElementById("rekapDetailTitle") || {}).textContent || "";
-        const detailInfo = (document.getElementById("rekapDetailInfo") || {}).textContent || "";
-        headerInfo = `
-          <div style="font-size:10px; font-weight:700; margin-top:2px; color:#1e293b;">${detailTitle}</div>
-          <div style="font-size:8px; font-weight:600; margin-top:1px; color:#475569;">${detailInfo}</div>
-        `;
-      } else if (containerId === "containerRekapTotal") {
-        const totalTitle = (document.getElementById("rekapTotalTitle") || {}).textContent || "";
-        const totalInfo = (document.getElementById("rekapTotalInfo") || {}).textContent || "";
-        headerInfo = `
-          <div style="font-size:10px; font-weight:700; margin-top:2px; color:#1e293b;">${totalTitle}</div>
-          <div style="font-size:8px; font-weight:600; margin-top:1px; color:#475569;">${totalInfo}</div>
-        `;
-      } else if (containerId === "containerBulananKelas") {
-        const sub = (document.getElementById("bulananKelasSubtitle") || {}).textContent || "";
-        const rata = (document.getElementById("bulananRataRataSekolah") || {}).textContent || "";
-        headerInfo = `<div style="font-size:10px; font-weight:700; margin-top:2px; color:#1e293b;">${sub} &bull; ${rata}</div>`;
-      } else if (containerId === "containerRekapTidakLengkap") {
-        const tlSub = (document.getElementById("tlSubtitle") || {}).textContent || "";
-        headerInfo = `<div style="font-size:10px; font-weight:700; margin-top:2px; color:#1e293b;">${tlSub}</div>`;
-      }
-
-      // Hapus style cetak lama
-      const oldStyle = document.getElementById("dynamicPrintPageStyle");
-      if (oldStyle) oldStyle.remove();
-
-      const pageStyle = document.createElement("style");
-      pageStyle.id = "dynamicPrintPageStyle";
-      pageStyle.innerHTML = `
-        @media print {
-          @page {
-            size: A4 landscape;
-            margin: 5mm;
-          }
-          body > *:not(#printArea) {
-            display: none !important;
-          }
-          html, body {
-            background: #ffffff !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            width: 100% !important;
-            height: auto !important;
-            overflow: visible !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-          #printArea, #printArea * {
-            visibility: visible !important;
-          }
-          #printArea {
-            display: block !important;
-            position: static !important;
-            width: 100% !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            background: #ffffff !important;
-          }
-          .fit-one-page-wrapper {
-            width: 100% !important;
-            background: #ffffff !important;
-            page-break-inside: avoid !important;
-            break-inside: avoid !important;
-          }
-          .laporan-print-table {
-            width: 100% !important;
-            border-collapse: collapse !important;
-            font-family: Arial, Helvetica, sans-serif !important;
-            line-height: 1.15 !important;
-          }
-          .laporan-print-table th,
-          .laporan-print-table td {
-            border: 1px solid #94a3b8 !important;
-            padding: 2px 3px !important;
-            vertical-align: middle !important;
-          }
-          .laporan-print-table th {
-            background-color: #f1f5f9 !important;
-            color: #0f172a !important;
-            font-weight: 800 !important;
-          }
-          .rekap-detail-table {
-            table-layout: fixed !important;
-            font-size: 7.5px !important;
-          }
-          .rekap-detail-table th,
-          .rekap-detail-table td {
-            padding: 1.5px 1px !important;
-            text-align: center !important;
-            overflow: hidden !important;
-          }
-          .rekap-detail-table th {
-            min-width: 0 !important;
-            font-size: 7.5px !important;
-          }
-          .rekap-detail-table th:nth-child(1),
-          .rekap-detail-table td:nth-child(1) {
-            width: 20px !important;
-            position: static !important;
-          }
-          .rekap-detail-table th:nth-child(2),
-          .rekap-detail-table td:nth-child(2) {
-            width: 150px !important;
-            text-align: left !important;
-            padding-left: 4px !important;
-            white-space: nowrap !important;
-            text-overflow: ellipsis !important;
-            position: static !important;
-          }
-          .rekap-detail-table th:nth-last-child(-n+7),
-          .rekap-detail-table td:nth-last-child(-n+7) {
-            width: 20px !important;
-            font-weight: 800 !important;
-          }
-          .rekap-detail-table th:last-child,
-          .rekap-detail-table td:last-child {
-            width: 28px !important;
-          }
-          .no-scroll-print {
-            overflow: visible !important;
-            border: none !important;
-            box-shadow: none !important;
-          }
-        }
-      `;
-      document.head.appendChild(pageStyle);
-
-      // Kloning konten laporan
-      const clone = container.cloneNode(true);
-      const oldHeaderBar = clone.querySelector(".border-b.bg-slate-50, .border-b.bg-rose-50\\/70");
-      if (oldHeaderBar) oldHeaderBar.remove();
-
-      const tbl = clone.querySelector("table");
-      if (tbl) {
-        tbl.className = isRekapDetail ? "laporan-print-table rekap-detail-table" : "laporan-print-table";
-        if (isRekapDetail) {
-          tbl.querySelectorAll("td").forEach(function(td) {
-            if (td.textContent.trim() === "HTE") {
-              td.style.fontSize = "6.5px";
-              td.style.fontWeight = "800";
-              td.style.letterSpacing = "-0.03em";
-              td.style.whiteSpace = "nowrap";
-            }
-          });
-        } else {
-          tbl.style.fontSize = "9.5px";
-        }
+      if (!hasValidData) {
+        showToast("Tidak ada data untuk dicetak pada laporan ini.", "error");
+        return;
       }
 
       const printArea = document.getElementById("printArea");
-      printArea.classList.remove("hidden");
-      printArea.style.display = "block";
-      printArea.innerHTML = `
-        <div id="fitOnePageBox" class="fit-one-page-wrapper" style="font-family: Arial, sans-serif; color: #0f172a; width: 100%; background:#ffffff;">
-          <div style="text-align:center; border-bottom: 2px solid #0f172a; padding-bottom: 4px; margin-bottom: 6px;">
-            <div style="font-size:12px; font-weight:800; letter-spacing:0.04em; text-transform:uppercase;">${schoolName}</div>
-            <h2 style="margin:1px 0 0 0; font-size:13px; font-weight:800;">${title}</h2>
-            ${headerInfo}
-          </div>
-          <div class="no-scroll-print">${clone.innerHTML}</div>
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px; font-size:7.5px; color:#475569;">
-            <span>Dicetak pada: ${tglCetak}</span>
-            <span>Sistem Presensi Digital &bull; ${schoolName}</span>
-          </div>
-        </div>
+      const schoolName = getSchoolNameSafe();
+      const pageSize = isLandscape ? "A4 landscape" : "A4 portrait";
+      const pageMargin = isCompactDetail ? "6mm" : "10mm";
+
+      const detailExtraCss = isCompactDetail ? `
+        .print-report-wrap table {
+          table-layout: fixed !important;
+          font-size: 6.5px !important;
+          line-height: 1.1 !important;
+        }
+        .print-report-wrap th,
+        .print-report-wrap td {
+          padding: 2px 1px !important;
+          min-width: 0 !important;
+          max-width: none !important;
+          word-wrap: break-word !important;
+          white-space: normal !important;
+          position: static !important;
+        }
+        .print-report-wrap th:first-child,
+        .print-report-wrap td:first-child {
+          width: 2.2% !important;
+          text-align: center !important;
+        }
+        .print-report-wrap th:nth-child(2),
+        .print-report-wrap td:nth-child(2) {
+          width: 14% !important;
+          text-align: left !important;
+          padding-left: 3px !important;
+          font-size: 7px !important;
+        }
+        .print-report-wrap td div {
+          font-size: 4.5px !important;
+          line-height: 1 !important;
+        }
+      ` : `
+        .print-report-wrap table {
+          font-size: 10px !important;
+          line-height: 1.3 !important;
+        }
+        .print-report-wrap th,
+        .print-report-wrap td {
+          padding: 5px 6px !important;
+          position: static !important;
+        }
       `;
 
-      // Hitung skala otomatis agar pas 1 halaman A4 Landscape
+      const printStyles = `
+        <style>
+          @page {
+            size: ${pageSize};
+            margin: ${pageMargin};
+          }
+          @media print {
+            html, body {
+              height: auto !important;
+              min-height: 0 !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              background: #ffffff !important;
+              overflow: visible !important;
+            }
+            body > *:not(#printArea) {
+              display: none !important;
+            }
+            #printArea {
+              display: block !important;
+              position: static !important;
+              width: 100% !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              visibility: visible !important;
+            }
+          }
+          .print-report-wrap {
+            width: 100% !important;
+            overflow: visible !important;
+          }
+          .print-report-wrap table {
+            width: 100% !important;
+            border-collapse: collapse !important;
+          }
+          .print-report-wrap thead {
+            display: table-header-group;
+          }
+          .print-report-wrap tr {
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+          }
+          .print-report-wrap th,
+          .print-report-wrap td {
+            border: 0.5px solid #94a3b8 !important;
+          }
+          .print-report-wrap * {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          ${detailExtraCss}
+        </style>
+      `;
+
+      printArea.innerHTML = printStyles +
+        '<div style="font-family: sans-serif; color: #0f172a; width: 100%;">' +
+          '<div style="text-align: center; border-bottom: 2px solid #0f172a; padding-bottom: 6px; margin-bottom: 8px;">' +
+            '<h2 style="margin: 0; font-size: ' + (isCompactDetail ? '14px' : '16px') + '; text-transform: uppercase;">' + schoolName + '</h2>' +
+            '<p style="margin: 2px 0 0; font-size: ' + (isCompactDetail ? '10px' : '12px') + '; font-weight: bold;">' + title + '</p>' +
+          '</div>' +
+          '<div class="print-report-wrap">' + container.innerHTML + '</div>' +
+          '<div style="margin-top: 12px; text-align: right; font-size: 9px; page-break-inside: avoid;">' +
+            '<p style="margin:0;">Dicetak pada: ' + new Date().toLocaleString("id-ID") + '</p>' +
+          '</div>' +
+        '</div>';
+
+      printArea.classList.remove("hidden");
       setTimeout(function() {
-        const box = document.getElementById("fitOnePageBox");
-        if (box) {
-          const maxW = 285 * 3.7795; // ~1077 px
-          const maxH = 195 * 3.7795; // ~737 px
-          box.style.width = maxW + "px";
-          const actualW = box.scrollWidth;
-          const actualH = box.scrollHeight;
-          const scale = Math.min(1, maxW / Math.max(actualW, 1), maxH / Math.max(actualH, 1));
-          box.style.zoom = scale.toFixed(4);
-        }
-
-        setTimeout(function() {
-          window.print();
-          printArea.classList.add("hidden");
-          printArea.style.display = "";
-        }, 120);
-      }, 200);
+        window.print();
+        printArea.classList.add("hidden");
+        printArea.innerHTML = "";
+      }, 250);
     }
 
-    // Seluruh fungsi cetak diarahkan ke A4 Landscape 1 halaman
     function printLaporanHarian() {
-      triggerPrintElement("LAPORAN HARIAN KEHADIRAN", "containerLaporanHarian", "laporanTableBody", true, false);
-    }
-    function printRekapTidakLengkap() {
-      triggerPrintElement("LAPORAN TIDAK ABSEN MASUK ATAU PULANG", "containerRekapTidakLengkap", "rekapTidakLengkapBody", true, false);
-    }
-    function printPersentaseBulanan() {
-      triggerPrintElement("PERSENTASE KEHADIRAN BULANAN PER KELAS", "containerBulananKelas", "bulananKelasTableBody", true, false);
-    }
-    function printRekapBulananDetail() {
-      triggerPrintElement("REKAPITULASI KEHADIRAN BULANAN DETAIL", "containerRekapDetail", "rekapDetailBody", true, true);
-    }
-    function printRekapTotal() {
-      triggerPrintElement("REKAPITULASI TOTAL KEHADIRAN", "containerRekapTotal", "rekapTotalBody", true, false);
+      triggerPrintElement(
+        "LAPORAN REKAPITULASI ABSENSI HARIAN",
+        "containerLaporanHarian",
+        "laporanTableBody",
+        false,
+        false
+      );
     }
 
+    function printPersentaseBulanan() {
+      triggerPrintElement(
+        "LAPORAN PERSENTASE KEHADIRAN BULANAN PER KELAS",
+        "containerBulananKelas",
+        "bulananKelasTableBody",
+        false,
+        false
+      );
+    }
+
+    function printRekapBulananDetail() {
+      triggerPrintElement(
+        "REKAPITULASI KEHADIRAN BULANAN DETAIL",
+        "containerRekapDetail",
+        "rekapDetailBody",
+        true,
+        true
+      );
+    }
+    
     const DEFAULT_DAYS = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
     let jadwalKategoriCache = { Siswa: [], Tendik: [], "Kepala Sekolah": [] };
     let jadwalGuruCache = {};
