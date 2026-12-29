@@ -1993,33 +1993,101 @@
             const filterPeran = String(p.peran || "Siswa").trim().toLowerCase();
             const filterKelas = String(p.kelas || p.kelasJabatan || "").trim().toLowerCase();
 
-            // Ambil data langsung dari tabel rekap_bulanan (kolom bulan berformat YYYY-MM)
-            let query = sb
-              .from("rekap_bulanan")
-              .select("*")
-              .eq("bulan", ymStr);
-
+            // Ambil data secara paralel dari Supabase
             const [
-              { data: rekapData, error: rErr },
               { data: usersData, error: uErr },
-              { data: liburData }
+              { data: logsData, error: lErr },
+              { data: liburData },
+              { data: hteData },
+              { data: jmData }
             ] = await Promise.all([
-              query,
-              sb.from("users").select("id_user, peran, nama, kelas_jabatan").order("nama", { ascending: true }),
-              sb.from("hari_libur").select("*").gte("tanggal", startDate).lte("tanggal", endDate)
+              sb.from("users")
+                .select("id_user, peran, nama, kelas_jabatan")
+                .order("nama", { ascending: true }),
+              sb.from("scan_logs")
+                .select("*")
+                .gte("created_at", `${startDate}T00:00:00+07:00`)
+                .lte("created_at", `${endDate}T23:59:59.999+07:00`),
+              sb.from("hari_libur")
+                .select("*")
+                .gte("tanggal", startDate)
+                .lte("tanggal", endDate),
+              sb.from("hari_tidak_efektif")
+                .select("*")
+                .lte("tanggal_mulai", endDate)
+                .gte("tanggal_selesai", startDate),
+              sb.from("jadwal_mingguan")
+                .select("*")
             ]);
 
-            if (uErr) console.error("Gagal load users:", uErr);
-            if (rErr) return { success: false, message: rErr.message, rows: [] };
+            if (uErr) return { success: false, message: uErr.message, rows: [] };
+            if (lErr) return { success: false, message: lErr.message, rows: [] };
 
-            const rekapMap = {};
-            (rekapData || []).forEach(r => {
-              rekapMap[String(r.id_user || "")] = r;
+            // 1. Peta Tanggal Merah (TM)
+            const liburMap = {};
+            (liburData || []).forEach(h => {
+              liburMap[String(h.tanggal)] = h.keterangan || "Tanggal Merah";
             });
 
-            const liburMap = {};
-            (liburData || []).forEach(h => { liburMap[String(h.tanggal)] = h.keterangan || "Tanggal Merah"; });
+            // 2. Peta Jadwal Libur Mingguan (L) per target_key (default Sabtu=6, Minggu=7)
+            const liburMingguanMap = {};
+            (jmData || []).forEach(j => {
+              if (String(j.status_hari || "").toLowerCase() === "libur") {
+                const key = String(j.target_key || "SISWA").toUpperCase();
+                if (!liburMingguanMap[key]) liburMingguanMap[key] = new Set();
+                liburMingguanMap[key].add(Number(j.hari)); // 1=Senin ... 6=Sabtu, 7=Minggu
+              }
+            });
+            const isHariLiburMingguan = (dayNumIso, targetKey) => {
+              const keyUpper = String(targetKey || "SISWA").toUpperCase();
+              if (liburMingguanMap[keyUpper]) {
+                return liburMingguanMap[keyUpper].has(dayNumIso);
+              }
+              if (liburMingguanMap["SISWA"]) {
+                return liburMingguanMap["SISWA"].has(dayNumIso);
+              }
+              return dayNumIso === 6 || dayNumIso === 7; // Default Sabtu & Minggu
+            };
 
+            // 3. Helper cek Hari Tidak Efektif (HTE) sesuai peran & kelas user
+            const cekHte = (dateStr, userPeran, userKelas) => {
+              const pLow = String(userPeran || "").toLowerCase();
+              const kLow = String(userKelas || "").toLowerCase();
+              for (const hte of (hteData || [])) {
+                if (dateStr >= hte.tanggal_mulai && dateStr <= hte.tanggal_selesai) {
+                  const targets = Array.isArray(hte.target)
+                    ? hte.target.map(t => String(t).trim().toLowerCase())
+                    : String(hte.target || "semua").split(",").map(t => t.trim().toLowerCase());
+
+                  const cocokSemua = targets.some(t => t.includes("semua") || t === "all");
+                  const cocokGuru = pLow !== "siswa" && targets.some(t => t.includes("guru") || t.includes("staf") || t.includes("tendik"));
+                  const cocokKelas = pLow === "siswa" && targets.some(t => {
+                    if (t === kLow) return true;
+                    const digit = t.replace(/[^0-9]/g, "");
+                    return digit && kLow.startsWith(digit);
+                  });
+
+                  if (cocokSemua || cocokGuru || cocokKelas) {
+                    return hte.keterangan || "Hari Tidak Efektif";
+                  }
+                }
+              }
+              return null;
+            };
+
+            // 4. Kelompokkan log absensi per user & tanggal (WIB)
+            const logMap = {};
+            (logsData || []).forEach(l => {
+              const uid = String(l.id_user || l.user_id || "").trim();
+              if (!uid || !l.created_at) return;
+              // Konversi UTC created_at ke tanggal lokal WIB (UTC+7)
+              const dtWib = new Date(new Date(l.created_at).getTime() + (7 * 60 * 60 * 1000));
+              const tglWib = dtWib.toISOString().slice(0, 10);
+              if (!logMap[uid]) logMap[uid] = {};
+              logMap[uid][tglWib] = l;
+            });
+
+            // 5. Filter daftar user
             const targetUsers = (usersData || []).filter(u => {
               const pUser = String(u.peran || "").toLowerCase();
               const kUser = String(u.kelas_jabatan || "-").toLowerCase();
@@ -2031,53 +2099,100 @@
               return true;
             });
 
+            let globalHariEfektif = 0;
+
             const rows = targetUsers.map((u, idx) => {
               const uid = String(u.id_user || "");
-              const rec = rekapMap[uid] || {};
-
-              const hadir     = Number(rec.hadir || 0);
-              const terlambat = Number(rec.terlambat || 0);
-              const dinasLuar = Number(rec.dinas_luar || 0);
-              const izin      = Number(rec.izin || 0);
-              const sakit     = Number(rec.sakit || 0);
-              const alpa      = Number(rec.alpa || 0);
+              const uPeran = u.peran || "Siswa";
+              const uKelas = u.kelas_jabatan || "-";
+              const targetKey = String(uPeran).toLowerCase() === "siswa" ? "SISWA" : uid;
+              const userLogs = logMap[uid] || {};
 
               const days = {};
-              const detailHarian = rec.detail_harian || rec.days || {};
+              let hadir = 0, terlambat = 0, dinasLuar = 0, izin = 0, sakit = 0, alpa = 0;
+              let hariEfektifUser = 0;
+
               for (let d = 1; d <= daysInMonth; d++) {
                 const dd = String(d).padStart(2, "0");
                 const dateKey = `${ymStr}-${dd}`;
+                // getDay(): 0=Minggu, 1=Senin ... 6=Sabtu -> ubah ke ISO 1=Senin ... 7=Minggu
+                const jsDay = new Date(year, month - 1, d).getDay();
+                const isoDay = jsDay === 0 ? 7 : jsDay;
+
+                // Prioritas status hari: TM > L > HTE > Hari Efektif
                 if (liburMap[dateKey]) {
                   days[dd] = { status: "TANGGAL_MERAH", info: liburMap[dateKey] };
-                } else if (detailHarian[dd]) {
-                  days[dd] = detailHarian[dd];
-                } else if (detailHarian[dateKey]) {
-                  days[dd] = detailHarian[dateKey];
+                  continue;
+                }
+                if (isHariLiburMingguan(isoDay, targetKey)) {
+                  days[dd] = { status: "LIBUR_MINGGUAN", info: "Libur Mingguan" };
+                  continue;
+                }
+                const ketHte = cekHte(dateKey, uPeran, uKelas);
+                if (ketHte) {
+                  days[dd] = { status: "TIDAK_EFEKTIF", info: ketHte };
+                  continue;
+                }
+
+                // Hari Efektif
+                hariEfektifUser++;
+                const rec = userLogs[dateKey];
+                if (rec) {
+                  const stRaw = String(rec.status_kehadiran || rec.status || "Hadir").trim();
+                  const stLow = stRaw.toLowerCase();
+                  const jamMasuk = rec.jam_masuk || rec.waktu_masuk || "-";
+                  const jamPulang = rec.jam_pulang || rec.waktu_pulang || "-";
+
+                  if (stLow.includes("terlambat")) {
+                    terlambat++;
+                    days[dd] = { status: "Terlambat", jamMasuk, jamPulang };
+                  } else if (stLow.includes("dinas")) {
+                    dinasLuar++;
+                    days[dd] = { status: "Dinas Luar", jamMasuk: "-", jamPulang: "-" };
+                  } else if (stLow.includes("izin")) {
+                    izin++;
+                    days[dd] = { status: "Izin", jamMasuk: "-", jamPulang: "-" };
+                  } else if (stLow.includes("sakit")) {
+                    sakit++;
+                    days[dd] = { status: "Sakit", jamMasuk: "-", jamPulang: "-" };
+                  } else if (stLow.includes("alpa")) {
+                    alpa++;
+                    days[dd] = { status: "Alpa", jamMasuk: "-", jamPulang: "-", info: "Alpa" };
+                  } else {
+                    hadir++;
+                    days[dd] = { status: "Hadir", jamMasuk, jamPulang };
+                  }
+                } else {
+                  // Tidak ada log pada hari efektif -> Alpa
+                  alpa++;
+                  days[dd] = { status: "Alpa", jamMasuk: "-", jamPulang: "-", info: "Alpa (Tidak Absen)" };
                 }
               }
 
+              if (idx === 0) globalHariEfektif = hariEfektifUser;
+
               const totalMasuk = hadir + terlambat + dinasLuar;
-              const totalTercatat = totalMasuk + izin + sakit + alpa;
-              const hariEfektifUser = Number(rec.hari_efektif || totalTercatat || daysInMonth);
-              const pct = rec.persentase !== undefined && rec.persentase !== null
-                ? Number(rec.persentase).toFixed(1)
-                : (hariEfektifUser > 0 ? ((totalMasuk / hariEfektifUser) * 100).toFixed(1) : "0.0");
+              const pct = hariEfektifUser > 0
+                ? ((totalMasuk / hariEfektifUser) * 100).toFixed(0)
+                : "0";
 
               return {
                 no: idx + 1,
                 idNum: uid,
                 nama: u.nama || "-",
-                info: u.kelas_jabatan || "-",
+                info: uKelas,
                 days: days,
                 stats: { hadir, terlambat, dinasLuar, izin, sakit, alpa, persentase: pct }
               };
             });
 
-            const globalEfektif = rekapData && rekapData.length && rekapData[0].hari_efektif
-              ? Number(rekapData[0].hari_efektif)
-              : daysInMonth;
-
-            return { success: true, bulan: ymStr, daysCount: daysInMonth, hariEfektif: globalEfektif, rows: rows };
+            return {
+              success: true,
+              bulan: ymStr,
+              daysCount: daysInMonth,
+              hariEfektif: globalHariEfektif,
+              rows: rows
+            };
           } catch (err) {
             console.error("Error getRekapBulananDetailData:", err);
             return { success: false, message: err.message, rows: [] };
