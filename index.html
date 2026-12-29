@@ -5469,8 +5469,22 @@
       };
     }
 
+    function mergeSessionSyncStatus(primaryStatus, fallbackStatus) {
+      const p = String(primaryStatus ?? "").trim();
+      const f = String(fallbackStatus ?? "").trim();
+      if (!p) return f;
+      const pUp = p.toUpperCase();
+      // Jika status sesi baru masih kosong/pending, pertahankan status sesi sebelumnya agar tidak "mundur"
+      if (pUp === "PENDING" || pUp === "QUEUE" || pUp === "PROCESSING") {
+        return f || p;
+      }
+      return p;
+    }
+
     function resolveSyncState(statusVal, mode = "default") {
       const s = String(statusVal ?? "").trim().toUpperCase();
+      if (!s) return { state: "muted", symbol: "-" };
+
       if (mode === "sheet") {
         if (s === "SYNCED" || s === "SENT" || s === "SUCCESS" || s === "OK" || s.includes("SYNCED") || s.includes("SENT")) {
           return { state: "ok", symbol: "✓" };
@@ -5478,8 +5492,9 @@
         if (s.includes("REJECTED") || s.includes("FAILED") || s.includes("ERROR")) {
           return { state: "fail", symbol: "✗" };
         }
-        return { state: "pending", symbol: "⏳" };
+        return { state: "pending", symbol: "↻" };
       }
+
       if (mode === "tele") {
         if (s.includes("TELEGRAM_SENT") || s === "SENT" || s === "SYNCED" || s === "SUCCESS" || s === "OK") {
           return { state: "ok", symbol: "✓" };
@@ -5487,15 +5502,17 @@
         if (s.includes("TELEGRAM_FAILED") || s.includes("FAILED") || s.includes("ERROR")) {
           return { state: "fail", symbol: "✗" };
         }
-        return { state: "pending", symbol: "⏳" };
+        return { state: "pending", symbol: "↻" };
       }
+
       if (mode === "push") {
         if (s.includes("PUSH_SENT")) return { state: "ok", symbol: "✓" };
         if (s.includes("PUSH_FAILED") || s.includes("FAILED") || s.includes("ERROR")) return { state: "fail", symbol: "✗" };
         if (s.includes("TELEGRAM_SENT") && !s.includes("PUSH_")) return { state: "muted", symbol: "-" };
-        return { state: "pending", symbol: "⏳" };
+        return { state: "pending", symbol: "↻" };
       }
-      return { state: "pending", symbol: "⏳" };
+
+      return { state: "pending", symbol: "↻" };
     }
 
     function buildSyncBadgesHtml(gsheetStatus, tgStatus) {
@@ -5537,12 +5554,21 @@
       (rows || []).forEach(r => {
         const rowDate = r.tanggal || formatIsoToWibParts(r.created_at).date;
         if (rowDate !== todayDate) return;
-    
+
         const code = String(r.id_user || "").trim().toUpperCase();
         const gsheetStatus = String(r.gsheet_status || "").toUpperCase();
         const tgStatus = String(r.tg_push_status || "").toUpperCase();
         if (gsheetStatus === "GAS_REJECTED") failedGasCounter++;
-    
+
+        // Status per sesi (fallback ke kolom umum `gsheet_status` & `tg_push_status`)
+        const inSheetStatus = mergeSessionSyncStatus(r.gsheet_status_in, gsheetStatus);
+        const inTgStatus = mergeSessionSyncStatus(r.tg_push_status_in || r.tg_status_in, tgStatus);
+
+        const outSheetRaw = r.gsheet_status_out || (r.jam_pulang ? gsheetStatus : "");
+        const outTgRaw = r.tg_push_status_out || r.tg_status_out || (r.jam_pulang ? tgStatus : "");
+        const outSheetStatus = mergeSessionSyncStatus(outSheetRaw, inSheetStatus);
+        const outTgStatus = mergeSessionSyncStatus(outTgRaw, inTgStatus);
+
         const syncTags = formatCompactSyncTags(gsheetStatus, tgStatus);
     
         const cachedProf = getCachedUserProfile(code);
