@@ -5435,22 +5435,31 @@
         sheetTag = "Sheet ✗";
       }
     
-      let notifTag = "Notif ⏳";
-      // Jika ada salah satu atau kedua notif yang terkirim (TELEGRAM_SENT / PUSH_SENT), tampilkan ceklis ✓
-      if (
-        tg.includes("TELEGRAM_SENT") ||
-        tg.includes("PUSH_SENT") ||
-        tg.includes("SENT") ||
-        tg.includes("SYNCED") ||
-        tg.includes("SUCCESS") ||
-        tg === "OK"
-      ) {
-        notifTag = "Notif ✓";
-      } else if (tg.includes("FAILED") || tg.includes("ERROR")) {
-        notifTag = "Notif ✗";
+      const tgSent = tg.includes("TELEGRAM_SENT");
+      const tgFailed = tg.includes("TELEGRAM_FAILED");
+      const pushSent = tg.includes("PUSH_SENT");
+      const pushFailed = tg.includes("PUSH_FAILED");
+    
+      let teleTag = "Tele ⏳";
+      if (tgSent) {
+        teleTag = "Tele ✓";
+      } else if (tgFailed || tg.includes("FAILED") || tg.includes("ERROR")) {
+        teleTag = "Tele ✗";
+      } else if (tg === "SENT" || tg === "SYNCED" || tg === "SUCCESS" || tg === "OK") {
+        teleTag = "Tele ✓";
       }
     
-      return `${sheetTag} • ${notifTag}`;
+      let pushTag = "Push ⏳";
+      if (pushSent) {
+        pushTag = "Push ✓";
+      } else if (pushFailed || tg.includes("FAILED") || tg.includes("ERROR")) {
+        pushTag = "Push ✗";
+      } else if (tgSent && !tg.includes("PUSH_")) {
+        // Jika backend lama hanya mengisi TELEGRAM_SENT tanpa informasi Push
+        pushTag = "Push -";
+      }
+    
+      return `${sheetTag} • ${teleTag} • ${pushTag}`;
     }
     
     function cleanShortAlasan(rawText, fallbackText = "Presensi Masuk") {
