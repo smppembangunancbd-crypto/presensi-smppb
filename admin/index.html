@@ -1646,34 +1646,131 @@
           }
           return { settings: db.settings, todaySchedule: sch, directory: directory, recentScans: recentScans };
         },
-        getFastLiveFeed: function() {
-          const db = getDb();
-          const recentScans = sortAbsensiLatestFirst(db.absensi.filter(function(a) { return a.tanggal === todayStr; })).slice(0, 25);
-          return { success: true, recentScans: recentScans };
-        },
-        processAttendance: function(payload) {
-          const db = getDb();
-          const rawId = String(payload.idUser || "").trim().toLowerCase();
-          const s = db.siswaList.find(function(x) { return x.nis.toLowerCase() === rawId || (x.qrCode && x.qrCode.toLowerCase() === rawId); });
-          const g = db.guruList.find(function(x) { return x.nip.toLowerCase() === rawId || (x.qrCode && x.qrCode.toLowerCase() === rawId); });
-          const user = s ? { idUser: s.nis, nama: s.nama, peran: "Siswa", kelasJabatan: s.kelas } : (g ? { idUser: g.nip, nama: g.nama, peran: "Guru", kelasJabatan: g.jabatan } : null);
-          if (!user) return { success: false, message: "Kartu / Kode QR (" + payload.idUser + ") tidak terdaftar!" };
-          const targetDate = payload.tanggalOverride || todayStr;
-          const shortTime = payload.waktuOverride || new Date().toTimeString().substring(0, 5);
-          const idx = db.absensi.findIndex(function(a) { return a.tanggal === targetDate && a.idUser.toLowerCase() === user.idUser.toLowerCase(); });
-          if (payload.mode === "OUT") {
-            if (idx === -1) return { success: false, message: user.nama + " belum absen masuk hari ini." };
-            db.absensi[idx].jamPulang = shortTime;
-            if (payload.keterangan) db.absensi[idx].keterangan = payload.keterangan;
-            saveDb(db);
-            return { success: true, message: "Absen PULANG berhasil: " + user.nama + " (" + shortTime + ")", data: user };
+        // --- LIVE FEED REAL-TIME DARI TABEL scan_logs SUPABASE ---
+        getFastLiveFeed: async function() {
+          try {
+            const todayLocal = new Date().toISOString().split("T")[0];
+            const { data, error } = await sb
+              .from("scan_logs")
+              .select("*")
+              .eq("tanggal", todayLocal)
+              .order("created_at", { ascending: false })
+              .limit(30);
+
+            if (error) {
+              console.error("Gagal load getFastLiveFeed:", error);
+              return { success: false, recentScans: [] };
+            }
+
+            const recentScans = (data || []).map(row => ({
+              idAbsen: row.id_absen || row.id || "",
+              tanggal: row.tanggal || todayLocal,
+              idUser: row.id_user || row.user_id || "",
+              nama: row.nama || "-",
+              peran: row.peran || "Siswa",
+              kelasJabatan: row.kelas_jabatan || "-",
+              jamMasuk: row.jam_masuk || row.waktu_masuk || "-",
+              jamPulang: row.jam_pulang || row.waktu_pulang || "-",
+              status: row.status || "Hadir",
+              metode: row.metode || "-",
+              keterangan: row.keterangan || "-"
+            }));
+
+            return { success: true, recentScans: recentScans };
+          } catch (err) {
+            console.error("Error getFastLiveFeed:", err);
+            return { success: false, recentScans: [] };
           }
-          const status = payload.statusOverride || "Terlambat";
-          const rec = { tanggal: targetDate, idUser: user.idUser, nama: user.nama, peran: user.peran, kelasJabatan: user.kelasJabatan, jamMasuk: shortTime, jamPulang: "-", status: status, metode: payload.metode || "Manual Piket", keterangan: payload.keterangan || "-" };
-          if (idx !== -1) db.absensi[idx] = Object.assign({}, db.absensi[idx], rec);
-          else db.absensi.push(rec);
-          saveDb(db);
-          return { success: true, message: "Absen " + status + " berhasil: " + user.nama + " (" + shortTime + ")", data: user };
+        },
+
+        // --- PROSES ABSENSI (MASUK / PULANG / MANUAL PIKET) KE scan_logs ---
+        processAttendance: async function(payload) {
+          try {
+            const rawId = String(payload.idUser || "").trim();
+            if (!rawId) return { success: false, message: "ID / NIS / NIP kosong!" };
+
+            // 1. Cari user di tabel users Supabase
+            const { data: userRow, error: userErr } = await sb
+              .from("users")
+              .select("id_user, peran, nama, kelas_jabatan")
+              .eq("id_user", rawId)
+              .maybeSingle();
+
+            if (userErr || !userRow) {
+              return { success: false, message: "Kartu / ID (" + rawId + ") tidak terdaftar di Supabase!" };
+            }
+
+            const targetDate = payload.tanggalOverride || new Date().toISOString().split("T")[0];
+            const shortTime = payload.waktuOverride || new Date().toTimeString().substring(0, 5);
+            const idAbsen = targetDate + "_" + userRow.id_user;
+
+            // 2. Cek apakah sudah ada record di scan_logs hari itu
+            const { data: existing, error: cekErr } = await sb
+              .from("scan_logs")
+              .select("*")
+              .eq("tanggal", targetDate)
+              .eq("id_user", userRow.id_user)
+              .maybeSingle();
+
+            if (cekErr) {
+              return { success: false, message: "Gagal memeriksa log: " + cekErr.message };
+            }
+
+            // 3. Mode PULANG (OUT)
+            if (payload.mode === "OUT") {
+              if (!existing) {
+                return { success: false, message: userRow.nama + " belum absen masuk pada " + targetDate + "." };
+              }
+              const { error: updErr } = await sb
+                .from("scan_logs")
+                .update({
+                  jam_pulang: shortTime,
+                  keterangan: payload.keterangan || existing.keterangan || "-"
+                })
+                .eq("tanggal", targetDate)
+                .eq("id_user", userRow.id_user);
+
+              if (updErr) return { success: false, message: "Gagal update pulang: " + updErr.message };
+              return {
+                success: true,
+                message: "Absen PULANG berhasil: " + userRow.nama + " (" + shortTime + ")",
+                data: userRow
+              };
+            }
+
+            // 4. Mode MASUK (IN) / MANUAL PIKET (Izin, Sakit, Dinas Luar, Alpa)
+            const statusFinal = payload.statusOverride || "Hadir";
+            const metodeFinal = payload.metode || "Manual Piket";
+            const isManualIzin = ["Izin", "Sakit", "Dinas Luar", "Alpa"].includes(statusFinal);
+
+            const rec = {
+              id_absen: idAbsen,
+              tanggal: targetDate,
+              id_user: userRow.id_user,
+              nama: userRow.nama,
+              peran: userRow.peran || "Siswa",
+              kelas_jabatan: userRow.kelas_jabatan || "-",
+              jam_masuk: isManualIzin ? "-" : (existing && existing.jam_masuk && existing.jam_masuk !== "-" ? existing.jam_masuk : shortTime),
+              jam_pulang: isManualIzin ? "-" : (existing ? (existing.jam_pulang || "-") : "-"),
+              status: statusFinal,
+              metode: metodeFinal,
+              keterangan: payload.keterangan || "-"
+            };
+
+            const { error: upsertErr } = await sb
+              .from("scan_logs")
+              .upsert(rec, { onConflict: "id_absen" });
+
+            if (upsertErr) return { success: false, message: "Gagal menyimpan ke scan_logs: " + upsertErr.message };
+
+            return {
+              success: true,
+              message: "Absen " + statusFinal + " berhasil: " + userRow.nama + (isManualIzin ? "" : " (" + shortTime + ")"),
+              data: userRow
+            };
+          } catch (err) {
+            return { success: false, message: "Error processAttendance: " + err.message };
+          }
         },
         processEmergencyBulkCheckout: function(payload) {
           const db = getDb();
@@ -1815,17 +1912,22 @@
           }
           return { success: false, message: "Username atau password salah!" };
         },
-        // --- AMBIL DATA DASHBOARD + MASTER SISWA & GURU + JADWAL DARI SUPABASE ---
+        // --- AMBIL DATA DASHBOARD + LOG scan_logs HARI INI + MASTER + JADWAL ---
         getAdminDashboardData: async function() {
           try {
+            const todayLocal = new Date().toISOString().split("T")[0];
             const [
               { data: usersData, error: usersError },
+              { data: logsData, error: logsError },
+              { data: manualData, error: manualError },
               { data: jmData, error: jmError },
               { data: paData, error: paError },
               { data: liburData, error: liburError },
               { data: hteData, error: hteError }
             ] = await Promise.all([
               sb.from("users").select("id_user, peran, nama, kelas_jabatan, no_wa, status_aktif").order("nama", { ascending: true }),
+              sb.from("scan_logs").select("*").eq("tanggal", todayLocal).order("created_at", { ascending: false }),
+              sb.from("scan_logs").select("*").in("status", ["Izin", "Sakit", "Dinas Luar", "Alpa"]).order("tanggal", { ascending: false }).limit(100),
               sb.from("jadwal_mingguan").select("*"),
               sb.from("jadwal_pulang_awal").select("*").order("tanggal", { ascending: false }),
               sb.from("hari_libur").select("*").order("tanggal", { ascending: false }),
@@ -1833,6 +1935,8 @@
             ]);
 
             if (usersError) console.error("Gagal load users:", usersError);
+            if (logsError) console.error("Gagal load scan_logs:", logsError);
+            if (manualError) console.error("Gagal load manualLogs:", manualError);
             if (jmError) console.error("Gagal load jadwal_mingguan:", jmError);
             if (paError) console.error("Gagal load jadwal_pulang_awal:", paError);
             if (liburError) console.error("Gagal load hari_libur:", liburError);
@@ -1866,7 +1970,25 @@
             const kelasUnik = Array.from(new Set(siswaList.map(s => s.kelas).filter(Boolean))).sort();
             const kelasList = kelasUnik.map(k => ({ kelas: k, waliKelas: "-", keterangan: "Rombel " + k }));
 
-            // Mapping jadwal_mingguan ke format array 7 hari yang dibaca populateSettingsForm()
+            // Mapping Log scan_logs Hari Ini
+            const mapLog = (row) => ({
+              idAbsen: row.id_absen || row.id || "",
+              tanggal: row.tanggal || todayLocal,
+              idUser: row.id_user || row.user_id || "",
+              nama: row.nama || "-",
+              peran: row.peran || "Siswa",
+              kelasJabatan: row.kelas_jabatan || "-",
+              jamMasuk: row.jam_masuk || row.waktu_masuk || "-",
+              jamPulang: row.jam_pulang || row.waktu_pulang || "-",
+              status: row.status || "Hadir",
+              metode: row.metode || "-",
+              keterangan: row.keterangan || "-"
+            });
+
+            const recentLogs = (logsData || []).map(mapLog);
+            const manualLogs = (manualData || []).map(mapLog);
+
+            // Mapping jadwal_mingguan
             const NUM_TO_HARI = { 1: "Senin", 2: "Selasa", 3: "Rabu", 4: "Kamis", 5: "Jumat", 6: "Sabtu", 7: "Minggu" };
             const jadwalKategori = { Siswa: [], Tendik: [], "Kepala Sekolah": [] };
             const jadwalGuru = {};
@@ -1894,9 +2016,9 @@
 
             const db = getDb();
             return {
-              summary: { hadir: 0, terlambat: 0, izin: 0, sakit: 0, dinasLuar: 0, alpa: 0, sudahMasuk: 0, sudahPulang: 0 },
-              recentLogs: [],
-              manualLogs: [],
+              summary: computeDashboardSummaryFromLogs_(recentLogs),
+              recentLogs: recentLogs,
+              manualLogs: manualLogs,
               siswaList: siswaList,
               guruList: guruList,
               kelasList: kelasList.length ? kelasList : db.kelasList,
@@ -1918,6 +2040,255 @@
           } catch (err) {
             console.error("Error getAdminDashboardData:", err);
             return { success: false, message: err.message || "Gagal memuat data dashboard dari Supabase" };
+          }
+        },
+          // --- 1. REKAP LAPORAN (RENTANG TANGGAL / FILTER PERAN & KELAS) ---
+        getRekapLaporan: async function(params) {
+          try {
+            const p = params || {};
+            const today = new Date().toISOString().split("T")[0];
+            const tglMulai = p.tglMulai || p.startDate || today;
+            const tglSelesai = p.tglSelesai || p.endDate || today;
+            const filterPeran = String(p.peran || "Semua").trim().toLowerCase();
+            const filterKelas = String(p.kelas || p.kelasJabatan || "Semua").trim().toLowerCase();
+
+            let query = sb
+              .from("scan_logs")
+              .select("*")
+              .gte("tanggal", tglMulai)
+              .lte("tanggal", tglSelesai)
+              .order("tanggal", { ascending: false })
+              .order("created_at", { ascending: false });
+
+            const { data, error } = await query;
+            if (error) {
+              console.error("Gagal load getRekapLaporan:", error);
+              return { success: false, message: error.message, rows: [], data: [] };
+            }
+
+            const filtered = (data || []).filter(row => {
+              const peranRow = String(row.peran || "Siswa").toLowerCase();
+              const kelasRow = String(row.kelas_jabatan || "-").toLowerCase();
+
+              if (filterPeran !== "semua" && filterPeran !== "all" && peranRow !== filterPeran) return false;
+              if (filterKelas !== "semua" && filterKelas !== "all" && kelasRow !== filterKelas) return false;
+              return true;
+            });
+
+            const rows = filtered.map(row => ({
+              idAbsen: row.id_absen || row.id || "",
+              tanggal: row.tanggal || today,
+              idUser: row.id_user || row.user_id || "",
+              nama: row.nama || "-",
+              peran: row.peran || "Siswa",
+              kelasJabatan: row.kelas_jabatan || "-",
+              jamMasuk: row.jam_masuk || row.waktu_masuk || "-",
+              jamPulang: row.jam_pulang || row.waktu_pulang || "-",
+              status: row.status || "Hadir",
+              metode: row.metode || "-",
+              keterangan: row.keterangan || "-"
+            }));
+
+            // Hitung ringkasan status untuk kartu rekap
+            const summary = { hadir: 0, terlambat: 0, izin: 0, sakit: 0, dinasLuar: 0, alpa: 0, total: rows.length };
+            rows.forEach(r => {
+              const st = String(r.status || "").toLowerCase();
+              if (st.includes("hadir")) summary.hadir++;
+              else if (st.includes("terlambat") || st.includes("telat")) summary.terlambat++;
+              else if (st.includes("izin")) summary.izin++;
+              else if (st.includes("sakit")) summary.sakit++;
+              else if (st.includes("dinas")) summary.dinasLuar++;
+              else if (st.includes("alpa")) summary.alpa++;
+            });
+
+            return {
+              success: true,
+              tglMulai: tglMulai,
+              tglSelesai: tglSelesai,
+              summary: summary,
+              rows: rows,
+              data: rows
+            };
+          } catch (err) {
+            console.error("Error getRekapLaporan:", err);
+            return { success: false, message: err.message, rows: [], data: [] };
+          }
+        },
+
+        // --- 2. REKAP ABSEN TIDAK LENGKAP (SUDAH MASUK, BELUM ABSEN PULANG) ---
+        getRekapTidakLengkapData: async function(params) {
+          try {
+            const p = params || {};
+            const today = new Date().toISOString().split("T")[0];
+            const tglMulai = p.tglMulai || p.startDate || today;
+            const tglSelesai = p.tglSelesai || p.endDate || today;
+            const filterPeran = String(p.peran || "Semua").trim().toLowerCase();
+
+            const { data, error } = await sb
+              .from("scan_logs")
+              .select("*")
+              .gte("tanggal", tglMulai)
+              .lte("tanggal", tglSelesai)
+              .order("tanggal", { ascending: false });
+
+            if (error) {
+              console.error("Gagal load getRekapTidakLengkapData:", error);
+              return { success: false, message: error.message, rows: [], data: [] };
+            }
+
+            const incomplete = (data || []).filter(row => {
+              const peranRow = String(row.peran || "Siswa").toLowerCase();
+              if (filterPeran !== "semua" && filterPeran !== "all" && peranRow !== filterPeran) return false;
+
+              const st = String(row.status || "").toLowerCase();
+              // Abaikan yang statusnya memang tidak masuk (Izin, Sakit, Dinas Luar, Alpa)
+              if (["izin", "sakit", "dinas luar", "alpa"].some(x => st.includes(x))) return false;
+
+              const jMasuk = String(row.jam_masuk || row.waktu_masuk || "-").trim();
+              const jPulang = String(row.jam_pulang || row.waktu_pulang || "-").trim();
+
+              const adaMasuk = jMasuk !== "" && jMasuk !== "-";
+              const belumPulang = jPulang === "" || jPulang === "-";
+              return adaMasuk && belumPulang;
+            });
+
+            const rows = incomplete.map(row => ({
+              idAbsen: row.id_absen || row.id || "",
+              tanggal: row.tanggal || today,
+              idUser: row.id_user || row.user_id || "",
+              nama: row.nama || "-",
+              peran: row.peran || "Siswa",
+              kelasJabatan: row.kelas_jabatan || "-",
+              jamMasuk: row.jam_masuk || row.waktu_masuk || "-",
+              jamPulang: "-",
+              status: row.status || "Hadir",
+              keterangan: "Belum absen pulang"
+            }));
+
+            return {
+              success: true,
+              total: rows.length,
+              rows: rows,
+              data: rows
+            };
+          } catch (err) {
+            console.error("Error getRekapTidakLengkapData:", err);
+            return { success: false, message: err.message, rows: [], data: [] };
+          }
+        },
+
+        // --- 3. REKAP BULANAN DETAIL (MATRIKS H/T/I/S/DL/A PER USER) ---
+        getRekapBulananDetailData: async function(params) {
+          try {
+            const p = params || {};
+            const now = new Date();
+            // Menerima format "2026-12" atau parameter terpisah tahun & bulan
+            let year = now.getFullYear();
+            let month = now.getMonth() + 1;
+
+            if (p.bulan && String(p.bulan).includes("-")) {
+              const parts = String(p.bulan).split("-");
+              year = parseInt(parts[0], 10) || year;
+              month = parseInt(parts[1], 10) || month;
+            } else {
+              if (p.tahun) year = parseInt(p.tahun, 10) || year;
+              if (p.bulan) month = parseInt(p.bulan, 10) || month;
+            }
+
+            const mm = String(month).padStart(2, "0");
+            const daysInMonth = new Date(year, month, 0).getDate();
+            const startDate = `${year}-${mm}-01`;
+            const endDate = `${year}-${mm}-${String(daysInMonth).padStart(2, "0")}`;
+
+            const filterPeran = String(p.peran || "Siswa").trim().toLowerCase();
+            const filterKelas = String(p.kelas || p.kelasJabatan || "Semua").trim().toLowerCase();
+
+            const [
+              { data: usersData, error: uErr },
+              { data: logsData, error: lErr }
+            ] = await Promise.all([
+              sb.from("users").select("id_user, peran, nama, kelas_jabatan").order("nama", { ascending: true }),
+              sb.from("scan_logs").select("*").gte("tanggal", startDate).lte("tanggal", endDate)
+            ]);
+
+            if (uErr) console.error("Gagal load users rekap bulanan:", uErr);
+            if (lErr) return { success: false, message: lErr.message, rows: [], data: [] };
+
+            // Filter daftar master user sesuai peran & kelas
+            const targetUsers = (usersData || []).filter(u => {
+              const pUser = String(u.peran || "").toLowerCase();
+              const kUser = String(u.kelas_jabatan || "-").toLowerCase();
+
+              if (filterPeran !== "semua" && filterPeran !== "all") {
+                if (filterPeran === "siswa" && pUser !== "siswa") return false;
+                if (filterPeran !== "siswa" && pUser === "siswa") return false;
+              }
+              if (filterKelas !== "semua" && filterKelas !== "all" && kUser !== filterKelas) return false;
+              return true;
+            });
+
+            // Kelompokkan log berdasarkan id_user -> tanggal (YYYY-MM-DD)
+            const logMap = {};
+            (logsData || []).forEach(l => {
+              const uid = String(l.id_user || l.user_id || "");
+              const tgl = String(l.tanggal || "");
+              if (!logMap[uid]) logMap[uid] = {};
+              logMap[uid][tgl] = l;
+            });
+
+            const rows = targetUsers.map((u, idx) => {
+              const uid = String(u.id_user || "");
+              const userLogs = logMap[uid] || {};
+              const harian = {};
+              let hadir = 0, terlambat = 0, izin = 0, sakit = 0, dinasLuar = 0, alpa = 0;
+
+              for (let d = 1; d <= daysInMonth; d++) {
+                const dd = String(d).padStart(2, "0");
+                const dateKey = `${year}-${mm}-${dd}`;
+                const rec = userLogs[dateKey];
+
+                if (!rec) {
+                  harian[d] = "-";
+                  continue;
+                }
+
+                const st = String(rec.status || "Hadir").toLowerCase();
+                if (st.includes("hadir")) { harian[d] = "H"; hadir++; }
+                else if (st.includes("terlambat") || st.includes("telat")) { harian[d] = "T"; terlambat++; }
+                else if (st.includes("izin")) { harian[d] = "I"; izin++; }
+                else if (st.includes("sakit")) { harian[d] = "S"; sakit++; }
+                else if (st.includes("dinas")) { harian[d] = "DL"; dinasLuar++; }
+                else if (st.includes("alpa")) { harian[d] = "A"; alpa++; }
+                else { harian[d] = "H"; hadir++; }
+              }
+
+              return {
+                no: idx + 1,
+                idUser: uid,
+                nama: u.nama || "-",
+                peran: u.peran || "Siswa",
+                kelasJabatan: u.kelas_jabatan || "-",
+                harian: harian,
+                hadir: hadir,
+                terlambat: terlambat,
+                izin: izin,
+                sakit: sakit,
+                dinasLuar: dinasLuar,
+                alpa: alpa,
+                totalHadir: hadir + terlambat
+              };
+            });
+
+            return {
+              success: true,
+              bulan: `${year}-${mm}`,
+              daysInMonth: daysInMonth,
+              rows: rows,
+              data: rows
+            };
+          } catch (err) {
+            console.error("Error getRekapBulananDetailData:", err);
+            return { success: false, message: err.message, rows: [], data: [] };
           }
         },
 
