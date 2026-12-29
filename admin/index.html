@@ -1815,48 +1815,162 @@
           }
           return { success: false, message: "Username atau password salah!" };
         },
-        getAdminDashboardData: function() {
-          const db = getDb();
-          const todayLogs = sortAbsensiLatestFirst(db.absensi.filter(function(a) { return a.tanggal === todayStr; }));
-          const summary = { hadir: 0, terlambat: 0, izin: 0, sakit: 0, dinasLuar: 0, alpa: 0, sudahMasuk: 0, sudahPulang: 0 };
-          todayLogs.forEach(function(l) {
-            const adaMasuk = l.jamMasuk && l.jamMasuk !== "-";
-            const adaPulang = l.jamPulang && l.jamPulang !== "-";
-            if (adaMasuk) summary.sudahMasuk++;
-            if (adaPulang) summary.sudahPulang++;
+        // --- AMBIL DATA DASHBOARD + MASTER SISWA & GURU + JADWAL DARI SUPABASE ---
+        getAdminDashboardData: async function() {
+          const { data: usersData, error: userErr } = await sb
+            .from("users")
+            .select("id_user, peran, nama, kelas_jabatan, no_wa, status_aktif")
+            .order("nama", { ascending: true });
 
-            if (l.status === "Hadir") {
-              if (adaMasuk && adaPulang) {
-                summary.hadir++;
-              } else {
-                summary.alpa++;
-              }
-            } else if (l.status === "Terlambat") {
-              summary.terlambat++;
-            } else if (l.status === "Izin") {
-              summary.izin++;
-            } else if (l.status === "Sakit") {
-              summary.sakit++;
-            } else if (l.status === "Dinas Luar") {
-              summary.dinasLuar++;
-            } else if (l.status === "Alpa") {
-              summary.alpa++;
-            } else if (adaMasuk && !adaPulang) {
-              summary.alpa++;
-            }
-          });
+          if (userErr) console.error("Gagal load users:", userErr);
+
+          const allUsers = usersData || [];
+          const siswaList = allUsers
+            .filter(u => String(u.peran || "").toLowerCase() === "siswa")
+            .map(u => ({
+              nis: String(u.id_user || ""),
+              qrCode: String(u.id_user || ""),
+              nama: u.nama || "",
+              kelas: u.kelas_jabatan || "",
+              noWaOrtu: u.no_wa || "",
+              fotoUrl: "",
+              statusAktif: u.status_aktif || "Aktif"
+            }));
+
+          const guruList = allUsers
+            .filter(u => String(u.peran || "").toLowerCase() !== "siswa")
+            .map(u => ({
+              nip: String(u.id_user || ""),
+              qrCode: String(u.id_user || ""),
+              nama: u.nama || "",
+              jabatan: u.kelas_jabatan || "Guru",
+              noWa: u.no_wa || "",
+              fotoUrl: "",
+              statusAktif: u.status_aktif || "Aktif"
+            }));
+
+          // Bentuk daftar kelas unik otomatis dari kolom kelas_jabatan siswa
+          const kelasUnik = Array.from(new Set(siswaList.map(s => s.kelas).filter(Boolean))).sort();
+          const kelasList = kelasUnik.map(k => ({ kelas: k, waliKelas: "-", keterangan: "Rombel " + k }));
+
+          // Ambil data jadwal dari tabel Supabase
+          const { data: liburData } = await sb.from("hari_libur").select("*").order("tanggal", { ascending: false });
+          const { data: paData } = await sb.from("jadwal_pulang_awal").select("*").order("tanggal", { ascending: false });
+          const { data: hteData } = await sb.from("hari_tidak_efektif").select("*").order("tanggal_mulai", { ascending: false });
+
+          const db = getDb();
           return {
-            summary: summary,
-            recentLogs: todayLogs.slice(0, 25),
-            manualLogs: sortAbsensiLatestFirst(db.absensi.filter(function(a) { return a.metode === "Manual Piket" || a.metode === "Darurat Kiosk" || a.metode === "Darurat Massal" || a.status === "Dinas Luar"; })).slice(0, 30),
-            siswaList: db.siswaList,
-            guruList: db.guruList,
-            kelasList: db.kelasList,
-            izinGuruList: db.izinGuruList,
+            summary: { hadir: 0, terlambat: 0, izin: 0, sakit: 0, dinasLuar: 0, alpa: 0, sudahMasuk: 0, sudahPulang: 0 },
+            recentLogs: [],
+            manualLogs: [],
+            siswaList: siswaList,
+            guruList: guruList,
+            kelasList: kelasList.length ? kelasList : db.kelasList,
+            izinGuruList: [],
             settings: db.settings,
             jadwalHarian: db.jadwalHarian,
-            pulangAwalList: db.pulangAwalList || []
+            pulangAwalList: (paData || []).map(x => ({ tanggal: x.tanggal, jamPulang: x.jam_pulang, alasan: x.alasan })),
+            tanggalMerahList: liburData || [],
+            hariTidakEfektifList: (hteData || []).map(x => ({
+              id: x.id,
+              tglMulai: x.tanggal_mulai,
+              tglSelesai: x.tanggal_selesai,
+              target: (x.target || []).join(", "),
+              keterangan: x.keterangan
+            }))
           };
+        },
+
+        // --- SIMPAN / EDIT SISWA ---
+        saveSiswa: async function(payload, isEdit) {
+          const row = {
+            id_user: String(payload.nis).trim(),
+            peran: "Siswa",
+            nama: String(payload.nama).trim(),
+            kelas_jabatan: String(payload.kelas).trim(),
+            no_wa: String(payload.noWaOrtu || "").trim(),
+            status_aktif: payload.statusAktif || "Aktif"
+          };
+
+          const { error } = await sb.from("users").upsert(row, { onConflict: "id_user" });
+          if (error) return { success: false, message: "Gagal simpan siswa: " + error.message };
+          return { success: true, message: isEdit ? "Data siswa diperbarui di Supabase." : "Siswa baru ditambahkan ke Supabase." };
+        },
+
+        // --- HAPUS SISWA ---
+        deleteSiswa: async function(nis) {
+          const { error } = await sb.from("users").delete().eq("id_user", String(nis).trim());
+          if (error) return { success: false, message: "Gagal hapus siswa: " + error.message };
+          return { success: true, message: "Data siswa dihapus dari Supabase." };
+        },
+
+        // --- HAPUS MASSAL SISWA ---
+        deleteSiswaBulk: async function(nisList) {
+          const { error } = await sb.from("users").delete().in("id_user", nisList.map(String));
+          if (error) return { success: false, message: error.message };
+          return { success: true, message: nisList.length + " siswa berhasil dihapus dari Supabase." };
+        },
+
+        // --- IMPOR EXCEL SISWA ---
+        importSiswaBulk: async function(rows, mode) {
+          const formatted = (rows || []).map(r => ({
+            id_user: String(r.nis).trim(),
+            peran: "Siswa",
+            nama: String(r.nama).trim(),
+            kelas_jabatan: String(r.kelas).trim(),
+            no_wa: String(r.noWaOrtu || "").trim(),
+            status_aktif: r.statusAktif || "Aktif"
+          })).filter(r => r.id_user && r.nama);
+
+          const { error } = await sb.from("users").upsert(formatted, { onConflict: "id_user", ignoreDuplicates: mode === "skip" });
+          if (error) return { success: false, message: "Gagal impor: " + error.message };
+          return { success: true, message: formatted.length + " data siswa berhasil diimpor ke Supabase." };
+        },
+
+        // --- SIMPAN / EDIT GURU ---
+        saveGuru: async function(payload, isEdit) {
+          const row = {
+            id_user: String(payload.nip).trim(),
+            peran: "Guru",
+            nama: String(payload.nama).trim(),
+            kelas_jabatan: String(payload.jabatan || "Guru").trim(),
+            no_wa: String(payload.noWa || "").trim(),
+            status_aktif: payload.statusAktif || "Aktif"
+          };
+
+          const { error } = await sb.from("users").upsert(row, { onConflict: "id_user" });
+          if (error) return { success: false, message: "Gagal simpan guru: " + error.message };
+          return { success: true, message: isEdit ? "Data guru diperbarui di Supabase." : "Guru baru ditambahkan ke Supabase." };
+        },
+
+        // --- HAPUS GURU ---
+        deleteGuru: async function(nip) {
+          const { error } = await sb.from("users").delete().eq("id_user", String(nip).trim());
+          if (error) return { success: false, message: "Gagal hapus guru: " + error.message };
+          return { success: true, message: "Data guru dihapus dari Supabase." };
+        },
+
+        // --- HAPUS MASSAL GURU ---
+        deleteGuruBulk: async function(nipList) {
+          const { error } = await sb.from("users").delete().in("id_user", nipList.map(String));
+          if (error) return { success: false, message: error.message };
+          return { success: true, message: nipList.length + " guru berhasil dihapus dari Supabase." };
+        },
+
+        // --- IMPOR EXCEL GURU ---
+        importGuruBulk: async function(rows, mode) {
+          const formatted = (rows || []).map(r => ({
+            id_user: String(r.nip).trim(),
+            peran: "Guru",
+            nama: String(r.nama).trim(),
+            kelas_jabatan: String(r.jabatan || "Guru").trim(),
+            no_wa: String(r.noWa || "").trim(),
+            status_aktif: r.statusAktif || "Aktif"
+          })).filter(r => r.id_user && r.nama);
+
+          const { error } = await sb.from("users").upsert(formatted, { onConflict: "id_user", ignoreDuplicates: mode === "skip" });
+          if (error) return { success: false, message: "Gagal impor: " + error.message };
+          return { success: true, message: formatted.length + " data guru berhasil diimpor ke Supabase." };
         }
       };
 
