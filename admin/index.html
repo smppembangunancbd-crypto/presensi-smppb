@@ -1726,7 +1726,7 @@
               { data: liburData, error: liburError },
               { data: hteData, error: hteError }
             ] = await Promise.all([
-              sb.from("users").select("id_user, peran, nama, kelas_jabatan, no_wa, tanggal_lahir, foto_url, status_aktif").order("nama", { ascending: true }),
+              .select("id_user, peran, nama, tanggal_lahir, foto_url, kelas_jabatan, face_descriptor, telegram_chat_id, telegram_chat_id_2").order("nama", { ascending: true }),
               sb.from("scan_logs").select("*").eq("tanggal", todayLocal).order("created_at", { ascending: false }),
               sb.from("scan_logs").select("*").in("status", ["Izin", "Sakit", "Dinas Luar", "Alpa"]).order("tanggal", { ascending: false }).limit(100),
               sb.from("jadwal_mingguan").select("*"),
@@ -1747,16 +1747,29 @@
             const siswaList = allUsers
               .filter(u => String(u.peran || "").toLowerCase() === "siswa")
               .map(u => ({
-                nis: String(u.id_user || ""), qrCode: String(u.id_user || ""), nama: u.nama || "",
-                kelas: u.kelas_jabatan || "", noWaOrtu: u.no_wa || "", tanggalLahir: u.tanggal_lahir || "-",
-                fotoUrl: u.foto_url || "", statusAktif: u.status_aktif || "Aktif"
+                nis: String(u.id_user || ""),
+                qrCode: String(u.id_user || ""),
+                nama: u.nama || "",
+                kelas: u.kelas_jabatan || "",
+                tanggalLahir: u.tanggal_lahir || "-",
+                fotoUrl: u.foto_url || "",
+                telegramChatId: u.telegram_chat_id || "",
+                telegramChatId2: u.telegram_chat_id_2 || "",
+                statusAktif: "Aktif"
               }));
+            
             const guruList = allUsers
               .filter(u => String(u.peran || "").toLowerCase() !== "siswa")
               .map(u => ({
-                nip: String(u.id_user || ""), qrCode: String(u.id_user || ""), nama: u.nama || "",
-                jabatan: u.kelas_jabatan || "Guru", noWa: u.no_wa || "", tanggalLahir: u.tanggal_lahir || "-",
-                fotoUrl: u.foto_url || "", statusAktif: u.status_aktif || "Aktif"
+                nip: String(u.id_user || ""),
+                qrCode: String(u.id_user || ""),
+                nama: u.nama || "",
+                jabatan: u.kelas_jabatan || "Guru",
+                tanggalLahir: u.tanggal_lahir || "-",
+                fotoUrl: u.foto_url || "",
+                telegramChatId: u.telegram_chat_id || "",
+                telegramChatId2: u.telegram_chat_id_2 || "",
+                statusAktif: "Aktif"
               }));
 
             const kelasUnik = Array.from(new Set(siswaList.map(s => s.kelas).filter(Boolean))).sort();
@@ -1875,7 +1888,7 @@
             const kategori = String(p.kategori || "SEMUA").toUpperCase();
 
             const [{ data: usersData }, { data: logsData, error }] = await Promise.all([
-              sb.from("users").select("id_user, peran, nama, kelas_jabatan").eq("status_aktif", "Aktif"),
+              sb.from("users").select("id_user, peran, nama, kelas_jabatan"),
               sb.from("scan_logs").select("*").eq("tanggal", targetDate)
             ]);
             if (error) return { success: false, message: error.message, rows: [] };
@@ -2008,7 +2021,12 @@
           }
         },
         saveSiswa: async function(payload, isEdit) {
-          const row = { id_user: String(payload.nis).trim(), peran: "Siswa", nama: String(payload.nama).trim(), kelas_jabatan: String(payload.kelas).trim(), no_wa: String(payload.noWaOrtu || "").trim(), status_aktif: payload.statusAktif || "Aktif" };
+          const row = {
+            id_user: String(payload.nis).trim(),
+            peran: "Siswa",
+            nama: String(payload.nama).trim(),
+            kelas_jabatan: String(payload.kelas).trim()
+          };
           const { error } = await sb.from("users").upsert(row, { onConflict: "id_user" });
           if (error) return { success: false, message: "Gagal simpan siswa: " + error.message };
           return { success: true, message: isEdit ? "Data siswa diperbarui di Supabase." : "Siswa baru ditambahkan ke Supabase." };
@@ -2025,14 +2043,22 @@
         },
         importSiswaBulk: async function(rows, mode) {
           const formatted = (rows || []).map(r => ({
-            id_user: String(r.nis).trim(), peran: "Siswa", nama: String(r.nama).trim(), kelas_jabatan: String(r.kelas).trim(), no_wa: String(r.noWaOrtu || "").trim(), status_aktif: r.statusAktif || "Aktif"
+            id_user: String(r.nis).trim(),
+            peran: "Siswa",
+            nama: String(r.nama).trim(),
+            kelas_jabatan: String(r.kelas).trim()
           })).filter(r => r.id_user && r.nama);
           const { error } = await sb.from("users").upsert(formatted, { onConflict: "id_user", ignoreDuplicates: mode === "skip" });
           if (error) return { success: false, message: "Gagal impor: " + error.message };
           return { success: true, message: formatted.length + " data siswa berhasil diimpor ke Supabase." };
         },
         saveGuru: async function(payload, isEdit) {
-          const row = { id_user: String(payload.nip).trim(), peran: "Guru", nama: String(payload.nama).trim(), kelas_jabatan: String(payload.jabatan || "Guru").trim(), no_wa: String(payload.noWa || "").trim(), status_aktif: payload.statusAktif || "Aktif" };
+          const row = {
+            id_user: String(payload.nip).trim(),
+            peran: "Guru",
+            nama: String(payload.nama).trim(),
+            kelas_jabatan: String(payload.jabatan || "Guru").trim()
+          };
           const { error } = await sb.from("users").upsert(row, { onConflict: "id_user" });
           if (error) return { success: false, message: "Gagal simpan guru: " + error.message };
           return { success: true, message: isEdit ? "Data guru diperbarui di Supabase." : "Guru baru ditambahkan ke Supabase." };
@@ -2049,7 +2075,10 @@
         },
         importGuruBulk: async function(rows, mode) {
           const formatted = (rows || []).map(r => ({
-            id_user: String(r.nip).trim(), peran: "Guru", nama: String(r.nama).trim(), kelas_jabatan: String(r.jabatan || "Guru").trim(), no_wa: String(r.noWa || "").trim(), status_aktif: r.statusAktif || "Aktif"
+            id_user: String(r.nip).trim(),
+            peran: "Guru",
+            nama: String(r.nama).trim(),
+            kelas_jabatan: String(r.jabatan || "Guru").trim()
           })).filter(r => r.id_user && r.nama);
           const { error } = await sb.from("users").upsert(formatted, { onConflict: "id_user", ignoreDuplicates: mode === "skip" });
           if (error) return { success: false, message: "Gagal impor: " + error.message };
@@ -2072,7 +2101,7 @@
           const endDate = `${year}-${mm}-${String(daysInMonth).padStart(2, "0")}`;
 
           const [{ data: users }, { data: logs }] = await Promise.all([
-            sb.from("users").select("id_user, kelas_jabatan").eq("peran", "Siswa").eq("status_aktif", "Aktif"),
+            sb.from("users").select("id_user, kelas_jabatan").eq("peran", "Siswa"),
             sb.from("scan_logs").select("*").gte("tanggal", startDate).lte("tanggal", endDate).eq("peran", "Siswa")
           ]);
 
@@ -3870,7 +3899,14 @@
       const btn = document.getElementById("btnSaveSiswa");
       if (btn) { btn.disabled = true; btn.textContent = "Menyimpan..."; }
       try {
-        const payload = { id_user: nis, peran: "Siswa", nama: nama, kelas_jabatan: kelas || "-", tanggal_lahir: tanggalLahir, foto_url: fotoUrl, status_aktif: "Aktif" };
+        const payload = {
+          id_user: nis,
+          peran: "Siswa",
+          nama: nama,
+          kelas_jabatan: kelas || "-",
+          tanggal_lahir: tanggalLahir,
+          foto_url: fotoUrl
+        };
         let error;
         if (oldId && oldId !== nis) {
           ({ error } = await sb.from("users").update(payload).eq("id_user", oldId));
@@ -3903,7 +3939,14 @@
       const btn = document.getElementById("btnSaveGuru");
       if (btn) { btn.disabled = true; btn.textContent = "Menyimpan..."; }
       try {
-        const payload = { id_user: nip, peran: "Guru", nama: nama, kelas_jabatan: jabatan || "Guru", tanggal_lahir: tanggalLahir, foto_url: fotoUrl, status_aktif: "Aktif" };
+        const payload = {
+          id_user: nip,
+          peran: "Guru",
+          nama: nama,
+          kelas_jabatan: jabatan || "Guru",
+          tanggal_lahir: tanggalLahir,
+          foto_url: fotoUrl
+        };
         let error;
         if (oldId && oldId !== nip) {
           ({ error } = await sb.from("users").update(payload).eq("id_user", oldId));
