@@ -1578,8 +1578,6 @@
       const defaultDb = {
         settings: {
           NAMA_SEKOLAH: "SMP Pembangunan",
-          ADMIN_USER: "admin",
-          ADMIN_PASS: "admin123",
           TANGGAL_MERAH: ""
         },
         jadwalHarian: [
@@ -5542,24 +5540,12 @@
       const namaSekolahVal = document.getElementById("setNamaSekolah")
         ? document.getElementById("setNamaSekolah").value
         : ((adminDataCache && adminDataCache.settings && adminDataCache.settings.NAMA_SEKOLAH) || "SMP Pembangunan");
-      const adminUserVal = document.getElementById("setAdminUser")
-        ? document.getElementById("setAdminUser").value
-        : ((adminDataCache && adminDataCache.settings && adminDataCache.settings.ADMIN_USER) || "admin");
-      const adminPassVal = document.getElementById("setAdminPass")
-        ? document.getElementById("setAdminPass").value
-        : ((adminDataCache && adminDataCache.settings && adminDataCache.settings.ADMIN_PASS) || "admin123");
-      const piketPassVal = document.getElementById("setPiketPass")
-        ? document.getElementById("setPiketPass").value
-        : ((adminDataCache && adminDataCache.settings && adminDataCache.settings.PIKET_PASS) || "");
 
       const payload = {
         NAMA_SEKOLAH: namaSekolahVal,
         TANGGAL_MERAH: tmList.length
           ? tmList.map(function(x) { return x.tanggal; }).join(", ")
-          : (document.getElementById("setTanggalMerah") ? document.getElementById("setTanggalMerah").value : ""),
-        ADMIN_USER: adminUserVal,
-        ADMIN_PASS: adminPassVal,
-        PIKET_PASS: piketPassVal
+          : (document.getElementById("setTanggalMerah") ? document.getElementById("setTanggalMerah").value : "")
       };
 
       const jadwalPayload = jadwalKategoriCache.Siswa || [];
