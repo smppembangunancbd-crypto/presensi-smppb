@@ -26,4 +26,4 @@ jobs:
           version: latest
 
       - name: Deploy presensi-engine
-        run: supabase functions deploy presensi-engine --project-ref $PROJECT_ID
+        run: supabase functions deploy presensi-engine --remote=$PROJECT_ID --yes
