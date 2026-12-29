@@ -4602,20 +4602,18 @@
                 ? ` • Offline Scan (${job.tanggalScan} ${job.waktuScan} WIB)`
                 : (job.isManualEntry ? ` • ${job.tanggalScan} ${job.waktuScan} WIB` : "");
 
-              let statusKehadiranVal = job.mode === "OUT" ? "PULANG" : "HADIR";
+              const profileSnap = getCachedUserProfile(job.code) || {};
+              let statusKehadiranVal = job.mode === "OUT" ? "PULANG" : "MASUK";
               if (job.mode === "IN" && job.isLate) {
                 statusKehadiranVal = "TERLAMBAT";
               } else if (job.mode === "OUT" && job.alasan && !job.isManualEntry && targetSource !== "FACE") {
                 statusKehadiranVal = "PULANG AWAL";
               }
 
-              const keteranganParts = [];
-              if (job.isLate && job.lateText) keteranganParts.push(job.lateText);
-              if (job.alasan) keteranganParts.push(job.alasan);
-              if (job.isOfflineScan) keteranganParts.push(`Scan Offline ${job.tanggalScan} ${job.waktuScan} WIB`);
-
               const insertPayload = {
                 id_user: job.code,
+                nama: profileSnap.nama || null,
+                kelas_jabatan: profileSnap.kelas_jabatan || null,
                 mode: job.mode,
                 metode: `${baseMetode}${offlineTag}`,
                 status_kehadiran: statusKehadiranVal,
