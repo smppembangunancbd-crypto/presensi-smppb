@@ -127,7 +127,7 @@
           </div>
         </div>
         <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
-         <!-- Pilihan 1: Verifikasi Identitas / Wajah -->
+          <!-- Pilihan 1: Verifikasi Identitas / Wajah -->
           <button type="button" id="btnHeaderFaceScan" onclick="openFaceScanModal()" class="min-w-[36px] min-h-[36px] p-2 sm:p-2.5 rounded-xl bg-fuchsia-500/20 hover:bg-fuchsia-500/30 active:scale-95 border border-fuchsia-500/40 text-fuchsia-300 text-sm flex items-center justify-center transition" title="Lupa Kartu (Scan Wajah)">
             <i class="fa-solid fa-user-check"></i>
           </button>
@@ -336,10 +336,14 @@
 
         <!-- Kolom Kanan -->
         <div class="lg:col-span-5 space-y-3 sm:space-y-3.5">
+          <!-- Kartu Hasil Scan dengan Foto Profil -->
           <div id="resultCard" class="bg-slate-900 rounded-2xl border border-slate-800 p-3 sm:p-3.5 transition-all">
             <div class="flex items-center gap-2.5 sm:gap-3">
-              <div id="resultIcon" class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-slate-800 text-slate-400 flex items-center justify-center text-base sm:text-lg shrink-0">
-                <i class="fa-solid fa-id-card"></i>
+              <div id="resultPhotoWrap" class="relative w-12 h-12 sm:w-14 sm:h-14 shrink-0">
+                <img id="resultPhoto" src="" alt="Foto" class="hidden w-full h-full rounded-xl object-cover border-2 border-emerald-400/70 bg-slate-800" onerror="this.classList.add('hidden'); document.getElementById('resultIcon').classList.remove('hidden');" />
+                <div id="resultIcon" class="w-full h-full rounded-xl bg-slate-800 text-slate-400 flex items-center justify-center text-base sm:text-lg">
+                  <i class="fa-solid fa-id-card"></i>
+                </div>
               </div>
               <div class="min-w-0 flex-1">
                 <span id="resultBadge" class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">MENUNGGU SCAN</span>
@@ -374,7 +378,7 @@
                 </div>
               </div>
 
-              <!-- Filter Live Feed: Semua | Scanner 1 | Scanner 2 | Kamera HD -->
+              <!-- Filter Live Feed: Semua | Scanner 1 | Scanner 2 | Kamera HD | Lupa Kartu -->
               <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                 <div class="inline-flex items-center gap-1 bg-slate-950/90 p-1 rounded-xl border border-slate-800 text-[10px] font-extrabold overflow-x-auto no-scrollbar max-w-full">
                   <button type="button" id="filterSlotAll" onclick="setHistorySlotFilter('ALL')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white shrink-0 transition">
@@ -393,7 +397,7 @@
                     Lupa Kartu
                   </button>
                 </div>
-                <span id="historySlotSummary" class="text-[10px] font-mono text-slate-400 truncate shrink-0">S1: 0 • S2: 0 • Kam: 0</span>
+                <span id="historySlotSummary" class="text-[10px] font-mono text-slate-400 truncate shrink-0">S1: 0 • S2: 0 • Kam: 0 • Wajah: 0</span>
               </div>
             </div>
 
@@ -470,7 +474,7 @@
             <i class="fa-solid fa-face-viewfinder text-fuchsia-400"></i>
             Lupa Kartu (Scan Wajah)
           </h3>
-          <p class="text-[11px] text-slate-400 mt-0.5">Arahkan wajah ke kamera. Jika belum terdaftar, pilih kelas &amp; nama di bawah.</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Arahkan wajah ke kamera. Mendukung fallback otomatis dari <code>foto_url</code>.</p>
         </div>
         <button type="button" onclick="closeFaceScanModal()" class="min-w-[34px] min-h-[34px] text-slate-400 hover:text-white p-1 flex items-center justify-center" title="Tutup">
           <i class="fa-solid fa-xmark text-lg"></i>
@@ -499,14 +503,14 @@
         </div>
       </div>
 
-     <!-- Panel Aksi Otomatis (Tanpa Tombol Pindai) -->
+      <!-- Panel Aksi Otomatis -->
       <div id="faceActionAuto" class="space-y-2">
         <button type="button" onclick="toggleFaceEnrollForm(true)" class="w-full min-h-[38px] py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition">
           Wajah Belum Terdaftar? Daftarkan Wajah Baru
         </button>
       </div>
 
-      <!-- Form Pendaftaran Wajah Pertama Kali (Muncul otomatis jika wajah belum dikenal) -->
+      <!-- Form Pendaftaran Wajah Pertama Kali -->
       <div id="faceEnrollPanel" class="hidden space-y-2.5 pt-2 border-t border-slate-800 text-xs">
         <div class="flex items-center justify-between">
           <span class="font-extrabold text-amber-300 text-[11px] uppercase tracking-wider">
@@ -559,8 +563,11 @@
           <span id="notifSourceTag_HID_CR" class="truncate">SCANNER 1 • KIRI (HID • CR)</span>
           <span id="notifTimer_HID_CR" class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 shrink-0">1.5s</span>
         </div>
-        <div id="notifIconCircle_HID_CR" class="w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-xl sm:text-2xl shadow-lg">
-          <i id="notifIcon_HID_CR" class="fa-solid fa-check"></i>
+        <div class="relative w-20 h-20 sm:w-24 sm:h-24 mx-auto">
+          <img id="notifPhoto_HID_CR" src="" alt="Foto" class="hidden w-full h-full rounded-full object-cover border-4 border-emerald-400 shadow-lg bg-slate-800" onerror="this.classList.add('hidden'); document.getElementById('notifIconCircle_HID_CR').classList.remove('hidden');" />
+          <div id="notifIconCircle_HID_CR" class="w-full h-full rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-2xl sm:text-3xl shadow-lg">
+            <i id="notifIcon_HID_CR" class="fa-solid fa-check"></i>
+          </div>
         </div>
         <span id="notifBadge_HID_CR" class="inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-emerald-500/20 text-emerald-300">
           PRESENSI MASUK BERHASIL
@@ -577,8 +584,11 @@
           <span id="notifSourceTag_HID_TAB" class="truncate">SCANNER 2 • KANAN (HID • TAB)</span>
           <span id="notifTimer_HID_TAB" class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 shrink-0">1.5s</span>
         </div>
-        <div id="notifIconCircle_HID_TAB" class="w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full bg-cyan-500 text-slate-950 flex items-center justify-center text-xl sm:text-2xl shadow-lg">
-          <i id="notifIcon_HID_TAB" class="fa-solid fa-check"></i>
+        <div class="relative w-20 h-20 sm:w-24 sm:h-24 mx-auto">
+          <img id="notifPhoto_HID_TAB" src="" alt="Foto" class="hidden w-full h-full rounded-full object-cover border-4 border-cyan-400 shadow-lg bg-slate-800" onerror="this.classList.add('hidden'); document.getElementById('notifIconCircle_HID_TAB').classList.remove('hidden');" />
+          <div id="notifIconCircle_HID_TAB" class="w-full h-full rounded-full bg-cyan-500 text-slate-950 flex items-center justify-center text-2xl sm:text-3xl shadow-lg">
+            <i id="notifIcon_HID_TAB" class="fa-solid fa-check"></i>
+          </div>
         </div>
         <span id="notifBadge_HID_TAB" class="inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-cyan-500/20 text-cyan-300">
           PRESENSI MASUK BERHASIL
@@ -589,14 +599,17 @@
         <p id="notifLateNote_HID_TAB" class="hidden text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-xl px-3 py-1.5"></p>
       </div>
 
-      <!-- KARTU TENGAH: KAMERA HD & INPUT MANUAL -->
+      <!-- KARTU TENGAH: KAMERA HD & INPUT MANUAL / WAJAH -->
       <div id="notifSlotCard_CENTER" onclick="hideSlotNotif('CENTER')" class="hidden fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-1.75rem)] max-w-md bg-slate-900 border-2 border-purple-500 rounded-3xl p-5 sm:p-6 text-center shadow-2xl flex-col justify-center space-y-2.5 cursor-pointer transition-all">
         <div class="flex items-center justify-between gap-2 text-[10px] font-extrabold uppercase tracking-wider text-purple-300">
           <span id="notifSourceTag_CENTER" class="truncate">KAMERA HD / INPUT MANUAL</span>
           <span id="notifTimer_CENTER" class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 shrink-0">1.5s</span>
         </div>
-        <div id="notifIconCircle_CENTER" class="w-14 h-14 mx-auto rounded-full bg-purple-500 text-white flex items-center justify-center text-2xl shadow-lg">
-          <i id="notifIcon_CENTER" class="fa-solid fa-check"></i>
+        <div class="relative w-24 h-24 sm:w-28 sm:h-28 mx-auto">
+          <img id="notifPhoto_CENTER" src="" alt="Foto" class="hidden w-full h-full rounded-full object-cover border-4 border-purple-400 shadow-lg bg-slate-800" onerror="this.classList.add('hidden'); document.getElementById('notifIconCircle_CENTER').classList.remove('hidden');" />
+          <div id="notifIconCircle_CENTER" class="w-full h-full rounded-full bg-purple-500 text-white flex items-center justify-center text-3xl shadow-lg">
+            <i id="notifIcon_CENTER" class="fa-solid fa-check"></i>
+          </div>
         </div>
         <span id="notifBadge_CENTER" class="inline-block mx-auto px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-purple-500/20 text-purple-300">
           PRESENSI MASUK BERHASIL
@@ -891,6 +904,7 @@
     let faceVideoStream = null;
     let faceDescriptorsCache = {};
     let lastCapturedDescriptor = null;
+    let isFallbackFotoProcessing = false;
 
     const KELAS_LIST_7A_9F = (() => {
       const list = [];
@@ -901,6 +915,20 @@
       });
       return list;
     })();
+
+    function normalizePhotoUrl(rawUrl) {
+      const url = String(rawUrl || "").trim();
+      if (!url) return "";
+      const driveMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+      if (driveMatch && driveMatch[1]) {
+        return `https://drive.google.com/uc?export=view&id=${driveMatch[1]}`;
+      }
+      const openMatch = url.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/i);
+      if (openMatch && openMatch[1]) {
+        return `https://drive.google.com/uc?export=view&id=${openMatch[1]}`;
+      }
+      return url;
+    }
 
     function getSessionRole() {
       try {
@@ -963,7 +991,7 @@
       keepScannerInputFocused();
     }
 
-    /* ================= FITUR LUPA KARTU (SCAN WAJAH) ================= */
+    /* ================= FITUR LUPA KARTU (SCAN WAJAH + FALLBACK FOTO_URL) ================= */
 
     function loadFaceDescriptorsCache() {
       try {
@@ -1049,34 +1077,88 @@
       return true;
     }
 
+    async function loadImageForFaceApi(url) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error("Gagal memuat gambar"));
+        img.src = url;
+      });
+    }
+
+    async function buildFallbackDescriptorsFromFotoUrl(rows) {
+      if (isFallbackFotoProcessing || !faceModelsLoaded || !Array.isArray(rows) || rows.length === 0) return;
+      isFallbackFotoProcessing = true;
+      try {
+        let added = 0;
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i];
+          const idKey = String(row.id_user || "").trim().toUpperCase();
+          const fotoUrl = normalizePhotoUrl(row.foto_url);
+          if (!idKey || !fotoUrl || faceDescriptorsCache[idKey]) continue;
+
+          try {
+            const img = await loadImageForFaceApi(fotoUrl);
+            const detection = await faceapi
+              .detectSingleFace(img, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 }))
+              .withFaceLandmarks()
+              .withFaceDescriptor();
+
+            if (detection && detection.descriptor) {
+              faceDescriptorsCache[idKey] = Array.from(detection.descriptor);
+              added++;
+            }
+          } catch (e) {}
+        }
+        if (added > 0) {
+          persistFaceDescriptorsCache();
+          rebuildFaceFloatCache();
+        }
+      } finally {
+        isFallbackFotoProcessing = false;
+      }
+    }
+
     async function syncFaceDescriptorsFromSupabase() {
       if (!navigator.onLine || typeof sb === "undefined") return;
       try {
         const { data, error } = await sb
           .from("users_public")
-          .select("id_user, nama, kelas_jabatan, face_descriptor")
-          .not("face_descriptor", "is", null);
+          .select("id_user, nama, kelas_jabatan, foto_url, face_descriptor");
 
         if (error || !Array.isArray(data)) return;
 
-        const freshCache = {};
+        const freshCache = Object.assign({}, faceDescriptorsCache);
+        const fallbackCandidates = [];
+
         data.forEach(row => {
           const idKey = String(row.id_user || "").trim().toUpperCase();
-          if (!idKey || !row.face_descriptor) return;
-          let arr = row.face_descriptor;
-          if (typeof arr === "string") {
-            try { arr = JSON.parse(arr); } catch (e) { arr = null; }
-          }
-          if (Array.isArray(arr) && arr.length === 128) {
-            freshCache[idKey] = arr;
-          }
+          if (!idKey) return;
+
           if (row.nama) {
-            saveCachedUserProfile(idKey, row.nama, row.kelas_jabatan || "", row.role || "");
+            saveCachedUserProfile(idKey, row.nama, row.kelas_jabatan || "", row.role || "", row.foto_url || "");
+          }
+
+          if (row.face_descriptor) {
+            let arr = row.face_descriptor;
+            if (typeof arr === "string") {
+              try { arr = JSON.parse(arr); } catch (e) { arr = null; }
+            }
+            if (Array.isArray(arr) && arr.length === 128) {
+              freshCache[idKey] = arr;
+            }
+          } else if (row.foto_url) {
+            fallbackCandidates.push(row);
           }
         });
 
         faceDescriptorsCache = freshCache;
         persistFaceDescriptorsCache();
+
+        if (fallbackCandidates.length > 0 && faceModelsLoaded) {
+          buildFallbackDescriptorsFromFotoUrl(fallbackCandidates).catch(() => {});
+        }
       } catch (e) {}
     }
 
@@ -1090,11 +1172,11 @@
       if (!Array.isArray(faceDescriptorsFloatCache) || faceDescriptorsFloatCache.length === 0) {
         return { matchedId: "", bestDist: Infinity, secondDist: Infinity, reason: "EMPTY_CACHE" };
       }
-    
+
       let bestId = "";
       let bestDist = Infinity;
       let secondDist = Infinity;
-    
+
       for (let i = 0; i < faceDescriptorsFloatCache.length; i++) {
         const item = faceDescriptorsFloatCache[i];
         const saved = item.vec;
@@ -1104,7 +1186,7 @@
           sum += diff * diff;
         }
         const dist = Math.sqrt(sum);
-    
+
         if (dist < bestDist) {
           secondDist = bestDist;
           bestDist = dist;
@@ -1113,10 +1195,10 @@
           secondDist = dist;
         }
       }
-    
+
       const marginOk = (secondDist - bestDist) >= FACE_MARGIN_THRESHOLD || faceDescriptorsFloatCache.length === 1;
       const thresholdOk = bestDist <= FACE_MATCH_THRESHOLD;
-    
+
       if (bestId && thresholdOk && marginOk) {
         return { matchedId: bestId, bestDist, secondDist, reason: "OK" };
       }
@@ -1197,7 +1279,7 @@
               if (match.reason === "EMPTY_CACHE") {
                 faceMatchStreak = { id: "", count: 0 };
                 unknownFaceStreak = 0;
-                setFaceStatus("Belum ada data wajah di perangkat / menyinkronkan...", "amber");
+                setFaceStatus("Menyiapkan data wajah & fallback foto_url...", "amber");
               } else if (match.matchedId) {
                 unknownFaceStreak = 0;
                 if (faceMatchStreak.id === match.matchedId) {
@@ -1231,7 +1313,7 @@
                   stopFaceAutoScanLoop();
                   playBeep(false);
                   setFaceStatus("Wajah Belum Terdaftar", "amber");
-                  showFaceFeedback("Wajah tidak cocok dengan data terdaftar. Daftarkan (perlu persetujuan/PIN) atau pakai Input Manual.", "warn");
+                  showFaceFeedback("Wajah tidak cocok dengan data terdaftar. Daftarkan wajah atau pakai Input Manual.", "warn");
                   toggleFaceEnrollForm(true);
                   return;
                 }
@@ -1279,18 +1361,13 @@
       loadFaceDescriptorsCache();
       rebuildFaceFloatCache();
 
-      syncFaceDescriptorsFromSupabase().then(() => {
-        rebuildFaceFloatCache();
-        if (faceDescriptorsFloatCache.length > 0) {
-          setFaceStatus("Mendeteksi wajah otomatis...", "emerald");
-        }
-      }).catch(() => {});
-
       try {
         await Promise.all([
           startFaceCamera(),
           ensureFaceModelsLoaded()
         ]);
+        await syncFaceDescriptorsFromSupabase();
+        rebuildFaceFloatCache();
         setFaceStatus("Mendeteksi wajah otomatis...", "emerald");
         startFaceAutoScanLoop();
       } catch (err) {
@@ -1298,7 +1375,7 @@
         showFaceFeedback(err.message || "Gagal memuat model pengenalan wajah.", "error");
       }
     }
-    
+
     function closeFaceScanModal() {
       stopFaceAutoScanLoop();
       stopFaceCamera();
@@ -1310,7 +1387,7 @@
       }
       keepScannerInputFocused();
     }
-    
+
     function toggleFaceEnrollForm(showEnroll) {
       const autoBox = document.getElementById("faceActionAuto");
       const enrollBox = document.getElementById("faceEnrollPanel");
@@ -1323,7 +1400,7 @@
         startFaceAutoScanLoop();
       }
     }
-    
+
     async function startFaceCamera() {
       stopFaceCamera();
       const video = document.getElementById("faceVideoPreview");
@@ -1387,7 +1464,7 @@
       const video = document.getElementById("faceVideoPreview");
       if (video) video.srcObject = null;
     }
-    
+
     function setFaceEnrollCategory(cat) {
       const isGuru = cat === "GURU";
       const valEl = document.getElementById("faceEnrollCategoryValue");
@@ -1441,15 +1518,6 @@
       ).join("");
     }
 
-    function euclideanDistance(descA, descB) {
-      let sum = 0;
-      for (let i = 0; i < 128; i++) {
-        const diff = descA[i] - descB[i];
-        sum += diff * diff;
-      }
-      return Math.sqrt(sum);
-    }
-
     async function captureSingleFaceDescriptor() {
       await ensureFaceModelsLoaded();
       const video = document.getElementById("faceVideoPreview");
@@ -1466,7 +1534,7 @@
       }
       return Array.from(detection.descriptor);
     }
-    
+
     async function handleEnrollFaceAndAttend() {
       const selectedId = String(document.getElementById("faceEnrollPersonSelect")?.value || "").trim().toUpperCase();
       if (!selectedId) {
@@ -1514,6 +1582,7 @@
         if (btn) btn.disabled = false;
       }
     }
+
     async function resetUserFace(idUser) {
       const cleanId = String(idUser || "").trim().toUpperCase();
       if (!cleanId) return;
@@ -1565,7 +1634,8 @@
           "RESET WAJAH SELESAI",
           displayUser,
           `Data wajah (${idUser}) sudah dihapus dari Supabase & cache lokal.`,
-          idUser
+          idUser,
+          cachedProf?.foto_url || ""
         );
       } catch (err) {
         playBeep(false);
@@ -1778,28 +1848,6 @@
         .replace(/'/g, "&#39;");
     }
 
-    function updateResetUserPreview() {
-      const inputEl = document.getElementById("resetIdUserInput");
-      const previewEl = document.getElementById("resetUserPreviewText");
-      if (!inputEl || !previewEl) return;
-
-      const code = String(inputEl.value || "").trim().toUpperCase();
-      if (!code) {
-        previewEl.classList.add("hidden");
-        previewEl.textContent = "";
-        return;
-      }
-
-      const prof = getCachedUserProfile(code);
-      if (prof && prof.nama) {
-        previewEl.textContent = `Terdeteksi: ${formatUserDisplay(code, prof)}`;
-        previewEl.classList.remove("hidden");
-      } else {
-        previewEl.classList.add("hidden");
-        previewEl.textContent = "";
-      }
-    }
-
     function setResetCategory(category) {
       const isGuru = category === "GURU";
       const catInput = document.getElementById("resetCategoryValue");
@@ -1917,7 +1965,7 @@
       modal.classList.remove("hidden");
       modal.classList.add("flex");
     }
-    
+
     function closeResetAbsenModal() {
       const modal = document.getElementById("modalResetAbsen");
       if (!modal) return;
@@ -2117,7 +2165,8 @@
           "RESET PRESENSI SELESAI",
           displayUser,
           `${messageResult} Kartu dapat langsung di-scan ulang.`,
-          idUser
+          idUser,
+          cachedProf?.foto_url || ""
         );
 
         await fetchLiveAttendanceFeed(true);
@@ -2136,13 +2185,7 @@
       }
     }
 
-    document.addEventListener("input", function(e) {
-      if (e.target && e.target.id === "resetIdUserInput") {
-        updateResetUserPreview();
-      }
-    });
-
-    /* ================= FITUR INPUT MANUAL (KHUSUS ADMIN) ================= */
+    /* ================= FITUR INPUT MANUAL ================= */
 
     function updateManualPinDotsUI(isError = false) {
       for (let i = 0; i < 4; i++) {
@@ -2457,7 +2500,7 @@
       });
     }
 
-    /* ================= AKHIR FITUR INPUT MANUAL ================= */
+    /* ================= KONFIGURASI SUPABASE & JADWAL ================= */
 
     const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
     const SUPABASE_API_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
@@ -2469,7 +2512,7 @@
     const GAS_URL_KEY = "smp_pembangunan_gas_webapp_url";
     const DAILY_LOCK_PREFIX = "smp_pembangunan_absen_harian_";
     const OFFLINE_QUEUE_KEY = "smp_pembangunan_offline_sync_queue_v1";
-    const USERS_CACHE_KEY = "smp_pembangunan_users_cache_v2";
+    const USERS_CACHE_KEY = "smp_pembangunan_users_cache_v3";
     const SCHEDULE_CACHE_KEY = "smp_pembangunan_schedule_cache_v4";
 
     const AUTO_MASUK_START_HOUR = 5;
@@ -2593,26 +2636,10 @@
     const recentSubmittedMap = new Map();
     let sessionLogs = [];
 
-    const notifSlotTimers = {
-      HID_CR: null,
-      HID_TAB: null,
-      CENTER: null
-    };
-    const notifSlotCountdownIntervals = {
-      HID_CR: null,
-      HID_TAB: null,
-      CENTER: null
-    };
-    const notifSlotVisible = {
-      HID_CR: false,
-      HID_TAB: false,
-      CENTER: false
-    };
-    const activeNotifSlotCode = {
-      HID_CR: "",
-      HID_TAB: "",
-      CENTER: ""
-    };
+    const notifSlotTimers = { HID_CR: null, HID_TAB: null, CENTER: null };
+    const notifSlotCountdownIntervals = { HID_CR: null, HID_TAB: null, CENTER: null };
+    const notifSlotVisible = { HID_CR: false, HID_TAB: false, CENTER: false };
+    const activeNotifSlotCode = { HID_CR: "", HID_TAB: "", CENTER: "" };
 
     let syncQueue = [];
     let isSyncWorkerRunning = false;
@@ -3024,14 +3051,17 @@
       return usersDirectoryMap[key] || null;
     }
 
-    function saveCachedUserProfile(code, nama, kelasJabatan, role = "") {
+    function saveCachedUserProfile(code, nama, kelasJabatan, role = "", fotoUrl = "") {
       const key = String(code || "").trim().toUpperCase();
       if (!key || !nama) return;
-      const resolvedRole = detectRoleFromFields(key, role, kelasJabatan);
+      const existing = usersDirectoryMap[key] || {};
+      const resolvedRole = detectRoleFromFields(key, role || existing.role, kelasJabatan || existing.kelas_jabatan);
+      const normFoto = normalizePhotoUrl(fotoUrl) || existing.foto_url || "";
       usersDirectoryMap[key] = {
         nama: String(nama).trim(),
-        kelas_jabatan: String(kelasJabatan || "").trim(),
-        role: resolvedRole
+        kelas_jabatan: String(kelasJabatan || existing.kelas_jabatan || "").trim(),
+        role: resolvedRole,
+        foto_url: normFoto
       };
       persistUsersCache();
     }
@@ -3050,13 +3080,13 @@
       try {
         const res = await sb
           .from("users_public")
-          .select("id_user, nama, kelas_jabatan");
+          .select("id_user, nama, kelas_jabatan, foto_url");
 
         const data = res.data;
         if (!res.error && Array.isArray(data)) {
           data.forEach(u => {
             if (u.id_user && u.nama) {
-              saveCachedUserProfile(u.id_user, u.nama, u.kelas_jabatan, u.role || "");
+              saveCachedUserProfile(u.id_user, u.nama, u.kelas_jabatan, u.role || "", u.foto_url || "");
             }
           });
           if (isModalOpen("manualAttendanceModal")) {
@@ -3067,7 +3097,6 @@
           }
           if (isModalOpen("modalResetAbsen")) {
             populateResetPersonDropdown();
-            updateResetUserPreview();
           }
         }
       } catch (e) {}
@@ -3645,7 +3674,8 @@
             job.isLate ? (isOfflineNow ? "TERLAMBAT (OFFLINE)" : "TERLAMBAT") : (isOfflineNow ? "Antrean Offline" : "Menyimpan..."),
             job.code,
             slotNorm,
-            job.mode
+            job.mode,
+            cachedProfile?.foto_url || ""
           );
         });
         if (navigator.onLine) {
@@ -3662,7 +3692,9 @@
       startLiveFeedPolling();
 
       setTimeout(() => {
-        if (navigator.onLine) ensureFaceModelsLoaded().catch(() => {});
+        if (navigator.onLine) {
+          ensureFaceModelsLoaded().then(() => syncFaceDescriptorsFromSupabase()).catch(() => {});
+        }
       }, 2500);
     }
 
@@ -4337,6 +4369,7 @@
       }
 
       const cachedProfile = getCachedUserProfile(cleanCode);
+      const fotoUrl = normalizePhotoUrl(cachedProfile?.foto_url || "");
       const isGuru = isGuruProfile(cleanCode, cachedProfile);
       const activeSchedule = getEffectiveScheduleForUser(cleanCode, cachedProfile);
 
@@ -4388,8 +4421,8 @@
             incrementCount: false
           });
         }
-        showResult("error", `SUDAH PRESENSI ${modeLabel}`, displayTitleFull, alreadyMsg, cleanCode);
-        showErrorModal(displayTitleFull, alreadyMsg, cleanCode, resolvedSource);
+        showResult("error", `SUDAH PRESENSI ${modeLabel}`, displayTitleFull, alreadyMsg, cleanCode, fotoUrl);
+        showErrorModal(displayTitleFull, alreadyMsg, cleanCode, resolvedSource, fotoUrl);
         lastScannedCode = cleanCode;
         lastScannedTime = nowMs;
         keepScannerInputFocused();
@@ -4430,7 +4463,7 @@
         const simDesc = `Uji coba lokal (${resolvedSourceLabel}) • Tanpa Supabase, Notif & Sheet`;
         const logId = "dev_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
 
-        showResult(lateInfo.isLate ? "late" : "success", simBadge, displayTitleFull, simDesc, cleanCode);
+        showResult(lateInfo.isLate ? "late" : "success", simBadge, displayTitleFull, simDesc, cleanCode, fotoUrl);
 
         renderCenterNotif({
           kind: "success",
@@ -4442,6 +4475,7 @@
           lateText: lateInfo.text,
           subInfoText: displaySubInfo,
           rawCode: cleanCode,
+          photoUrl: fotoUrl,
           isPulangAwal: isPulangAwalToday,
           durationMs: lateInfo.isLate ? NOTIF_DURATION_LATE_MS : NOTIF_DURATION_SUCCESS_MS,
           sourceType: resolvedSource
@@ -4456,7 +4490,8 @@
           lateInfo.isLate ? "TERLAMBAT (LOKAL)" : "LOKAL",
           cleanCode,
           resolvedSource,
-          effectiveMode
+          effectiveMode,
+          fotoUrl
         );
         const addedSim = sessionLogs.find(item => item.id === logId);
         if (addedSim) addedSim.isOptimistic = false;
@@ -4483,7 +4518,7 @@
                   ? `Presensi PULANG langsung tercatat (${timeNow}) • Mengirim ke Supabase...`
                   : `Presensi ${modeLabel} tercatat (${timeNow}) • ${slotMeta.shortBadge}`);
 
-      showResult(lateInfo.isLate ? "late" : "success", statusBadgeText, displayTitleFull, instantMsg, cleanCode);
+      showResult(lateInfo.isLate ? "late" : "success", statusBadgeText, displayTitleFull, instantMsg, cleanCode, fotoUrl);
       showSuccessModal(
         effectiveMode,
         displayNameMain,
@@ -4496,7 +4531,8 @@
         displaySubInfo,
         cleanCode,
         isPulangAwalToday,
-        resolvedSource
+        resolvedSource,
+        fotoUrl
       );
 
       const logId = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
@@ -4517,7 +4553,8 @@
         lateInfo.isLate ? "TERLAMBAT" : (isOfflineNow ? "Offline" : "Menyimpan..."),
         cleanCode,
         resolvedSource,
-        effectiveMode
+        effectiveMode,
+        fotoUrl
       );
 
       syncQueue.push({
@@ -4603,20 +4640,21 @@
               }
 
               let effectiveProfile = getCachedUserProfile(job.code);
-              if (!effectiveProfile) {
+              if (!effectiveProfile || !effectiveProfile.foto_url) {
                 const userRes = await sb
                   .from("users_public")
-                  .select("nama, kelas_jabatan")
+                  .select("nama, kelas_jabatan, foto_url")
                   .eq("id_user", job.code)
                   .maybeSingle();
 
                 const userProfile = userRes.data;
                 if (userProfile && userProfile.nama) {
-                  saveCachedUserProfile(job.code, userProfile.nama, userProfile.kelas_jabatan, userProfile.role);
+                  saveCachedUserProfile(job.code, userProfile.nama, userProfile.kelas_jabatan, userProfile.role, userProfile.foto_url || "");
                   effectiveProfile = getCachedUserProfile(job.code);
                 }
               }
 
+              const fotoUrl = normalizePhotoUrl(effectiveProfile?.foto_url || "");
               const namaDisplay = formatUserDisplay(job.code, effectiveProfile);
               const verifiedLate = checkLateStatus(job.mode, job.waktuScan, effectiveProfile, job.code);
 
@@ -4654,7 +4692,8 @@
                 true,
                 verifiedLate.isLate ? "TERLAMBAT" : (job.mode === "OUT" ? (isPulangAwalJob ? "PULANG AWAL" : "PULANG") : "MASUK"),
                 false,
-                false
+                false,
+                fotoUrl
               );
 
               const resultCard = document.getElementById("resultCard");
@@ -4664,7 +4703,8 @@
                   verifiedLate.isLate ? `TERLAMBAT • ${job.modeLabel}` : `TERSIMPAN • ${job.modeLabel}`,
                   namaDisplay,
                   fullMsg,
-                  job.code
+                  job.code,
+                  fotoUrl
                 );
               }
 
@@ -4684,18 +4724,30 @@
                       ? `${effectiveProfile.kelas_jabatan} • ${job.code} • ${slotMeta.shortBadge}`
                       : `ID: ${job.code} • ${slotMeta.shortBadge}`,
                     rawCode: job.code,
+                    photoUrl: fotoUrl,
                     isPulangAwal: false,
                     durationMs: NOTIF_DURATION_LATE_MS
                   });
-                } else if (effectiveProfile && effectiveProfile.nama) {
-                  const nameEl = document.getElementById(`notifName_${cSlot}`);
-                  const subEl = document.getElementById(`notifSubInfo_${cSlot}`);
-                  if (nameEl) nameEl.textContent = effectiveProfile.nama;
-                  if (subEl) {
-                    subEl.textContent = effectiveProfile.kelas_jabatan
-                      ? `${effectiveProfile.kelas_jabatan} • ${job.code} • ${slotMeta.shortBadge}`
-                      : `ID: ${job.code} • ${slotMeta.shortBadge}`;
-                    subEl.classList.remove("hidden");
+                } else {
+                  if (effectiveProfile && effectiveProfile.nama) {
+                    const nameEl = document.getElementById(`notifName_${cSlot}`);
+                    const subEl = document.getElementById(`notifSubInfo_${cSlot}`);
+                    if (nameEl) nameEl.textContent = effectiveProfile.nama;
+                    if (subEl) {
+                      subEl.textContent = effectiveProfile.kelas_jabatan
+                        ? `${effectiveProfile.kelas_jabatan} • ${job.code} • ${slotMeta.shortBadge}`
+                        : `ID: ${job.code} • ${slotMeta.shortBadge}`;
+                      subEl.classList.remove("hidden");
+                    }
+                  }
+                  if (fotoUrl) {
+                    const photoEl = document.getElementById(`notifPhoto_${cSlot}`);
+                    const circleEl = document.getElementById(`notifIconCircle_${cSlot}`);
+                    if (photoEl && circleEl) {
+                      photoEl.src = fotoUrl;
+                      photoEl.classList.remove("hidden");
+                      circleEl.classList.add("hidden");
+                    }
                   }
                 }
               }
@@ -4719,49 +4771,51 @@
                 true,
                 job.isLate ? (isOfflineNow ? "TERLAMBAT (OFFLINE)" : "TERLAMBAT") : (isOfflineNow ? "Antrean Offline" : "Menyimpan..."),
                 true,
-                false
+                false,
+                cachedProfile?.foto_url || ""
               );
             }
           });
 
           if (failedJobs.length > 0) {
-            syncQueue = [...failedJobs, ...syncQueue];
+            syncQueue.unshift(...failedJobs);
             persistOfflineQueue();
             updateSyncBadge();
             scheduleOfflineRetry();
             break;
+          } else {
+            persistOfflineQueue();
           }
-
-          persistOfflineQueue();
-          updateSyncBadge();
         }
       } finally {
-        updateNetworkUI();
-        updateSyncBadge();
         isSyncWorkerRunning = false;
+        updateSyncBadge();
         if (syncQueue.length === 0 && navigator.onLine) {
           scheduleAutoGasRetryAfterSync();
-          fetchLiveAttendanceFeed(false);
+          setTimeout(() => fetchLiveAttendanceFeed(false), 600);
         }
       }
     }
 
     function scheduleOfflineRetry() {
-      if (!navigator.onLine) return;
       if (offlineRetryTimer) clearTimeout(offlineRetryTimer);
       offlineRetryTimer = setTimeout(() => {
-        if (syncQueue.length > 0 && navigator.onLine) {
+        if (navigator.onLine && syncQueue.length > 0) {
           processSyncQueue();
         }
-      }, 4000);
+      }, 6000);
     }
 
-    /* ================= 3 POSISI NOTIFIKASI: KIRI = HID_CR, KANAN = HID_TAB, TENGAH = KAMERA HD & MANUAL ================= */
+    function handleNotifOverlayClick(event) {
+      if (event.target && event.target.id === "notifOverlay") {
+        hideNotifOverlay();
+      }
+    }
 
-    function syncNotifOverlayVisibility() {
+    function updateNotifOverlayContainerVisibility() {
       const overlay = document.getElementById("notifOverlay");
       if (!overlay) return;
-      const anyVisible = Boolean(notifSlotVisible.HID_CR || notifSlotVisible.HID_TAB || notifSlotVisible.CENTER);
+      const anyVisible = notifSlotVisible.HID_CR || notifSlotVisible.HID_TAB || notifSlotVisible.CENTER;
       if (anyVisible) {
         overlay.classList.remove("hidden");
         overlay.classList.add("flex");
@@ -4772,36 +4826,30 @@
       }
     }
 
-    function clearSlotTimers(slotKey) {
-      if (notifSlotTimers[slotKey]) {
-        clearTimeout(notifSlotTimers[slotKey]);
-        notifSlotTimers[slotKey] = null;
+    function hideSlotNotif(cardSlot) {
+      if (!cardSlot) return;
+      if (notifSlotTimers[cardSlot]) {
+        clearTimeout(notifSlotTimers[cardSlot]);
+        notifSlotTimers[cardSlot] = null;
       }
-      if (notifSlotCountdownIntervals[slotKey]) {
-        clearInterval(notifSlotCountdownIntervals[slotKey]);
-        notifSlotCountdownIntervals[slotKey] = null;
+      if (notifSlotCountdownIntervals[cardSlot]) {
+        clearInterval(notifSlotCountdownIntervals[cardSlot]);
+        notifSlotCountdownIntervals[cardSlot] = null;
       }
-    }
+      notifSlotVisible[cardSlot] = false;
+      activeNotifSlotCode[cardSlot] = "";
 
-    function hideSlotNotif(cardSlotKey) {
-      const slotKey = (cardSlotKey === "HID_TAB" || cardSlotKey === "CENTER") ? cardSlotKey : "HID_CR";
-      clearSlotTimers(slotKey);
-      notifSlotVisible[slotKey] = false;
-      activeNotifSlotCode[slotKey] = "";
-
-      const cardEl = document.getElementById(`notifSlotCard_${slotKey}`);
-      if (cardEl) {
-        if (slotKey === "CENTER") {
-          cardEl.classList.add("hidden");
-          cardEl.classList.remove("flex");
+      const card = document.getElementById(`notifSlotCard_${cardSlot}`);
+      if (card) {
+        if (cardSlot === "CENTER") {
+          card.classList.add("hidden");
+          card.classList.remove("flex");
         } else {
-          cardEl.classList.add("hidden");
-          cardEl.classList.remove("flex");
-          cardEl.classList.add("sm:block", "sm:invisible", "opacity-0");
-          cardEl.classList.remove("opacity-100");
+          card.classList.add("hidden", "sm:invisible");
+          card.classList.remove("flex", "sm:visible");
         }
       }
-      syncNotifOverlayVisibility();
+      updateNotifOverlayContainerVisibility();
     }
 
     function hideNotifOverlay() {
@@ -4810,613 +4858,673 @@
       hideSlotNotif("CENTER");
     }
 
-    function handleNotifOverlayClick(e) {
-      if (e && e.target && e.target.id === "notifOverlay") {
-        hideNotifOverlay();
+    function renderCenterNotif(opts) {
+      const slotMeta = getScannerSlotMeta(opts.sourceType || "HID_CR");
+      const cardSlot = slotMeta.cardSlot;
+
+      const card = document.getElementById(`notifSlotCard_${cardSlot}`);
+      const sourceTagEl = document.getElementById(`notifSourceTag_${cardSlot}`);
+      const timerEl = document.getElementById(`notifTimer_${cardSlot}`);
+      const photoEl = document.getElementById(`notifPhoto_${cardSlot}`);
+      const iconCircle = document.getElementById(`notifIconCircle_${cardSlot}`);
+      const iconEl = document.getElementById(`notifIcon_${cardSlot}`);
+      const badgeEl = document.getElementById(`notifBadge_${cardSlot}`);
+      const nameEl = document.getElementById(`notifName_${cardSlot}`);
+      const subEl = document.getElementById(`notifSubInfo_${cardSlot}`);
+      const detailEl = document.getElementById(`notifDetail_${cardSlot}`);
+      const lateNoteEl = document.getElementById(`notifLateNote_${cardSlot}`);
+
+      if (!card || !iconCircle || !iconEl || !badgeEl || !nameEl || !detailEl) return;
+
+      if (notifSlotTimers[cardSlot]) clearTimeout(notifSlotTimers[cardSlot]);
+      if (notifSlotCountdownIntervals[cardSlot]) clearInterval(notifSlotCountdownIntervals[cardSlot]);
+
+      activeNotifSlotCode[cardSlot] = opts.rawCode || "";
+      notifSlotVisible[cardSlot] = true;
+
+      if (sourceTagEl) {
+        sourceTagEl.textContent = opts.sourceLabel || slotMeta.overlayTag;
       }
-    }
 
-    function renderCenterNotif(item) {
-      const slotMeta = getScannerSlotMeta(item.sourceType || item.sourceLabel);
-      const cardSlotKey = slotMeta.cardSlot;
-      const isCenterSlot = cardSlotKey === "CENTER";
+      nameEl.textContent = opts.title || "";
+      detailEl.textContent = opts.detail || "";
 
-      const card = document.getElementById(`notifSlotCard_${cardSlotKey}`);
-      const sourceTag = document.getElementById(`notifSourceTag_${cardSlotKey}`);
-      const timerBadge = document.getElementById(`notifTimer_${cardSlotKey}`);
-      const circle = document.getElementById(`notifIconCircle_${cardSlotKey}`);
-      const icon = document.getElementById(`notifIcon_${cardSlotKey}`);
-      const badge = document.getElementById(`notifBadge_${cardSlotKey}`);
-      const nameEl = document.getElementById(`notifName_${cardSlotKey}`);
-      const subEl = document.getElementById(`notifSubInfo_${cardSlotKey}`);
-      const detailEl = document.getElementById(`notifDetail_${cardSlotKey}`);
-      const lateNoteEl = document.getElementById(`notifLateNote_${cardSlotKey}`);
-      if (!card) return;
-
-      activeNotifSlotCode[cardSlotKey] = item.rawCode || "";
-      if (sourceTag) {
-        sourceTag.textContent = item.sourceLabel || slotMeta.overlayTag;
-      }
-
-      if (item.kind === "error") {
-        card.className = isCenterSlot
-          ? "fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-1.75rem)] max-w-md bg-slate-900 border-2 border-rose-500 rounded-3xl p-5 sm:p-6 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all"
-          : "bg-slate-900 border-2 border-rose-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all opacity-100";
-        circle.className = isCenterSlot
-          ? "w-14 h-14 mx-auto rounded-full bg-rose-500 text-white flex items-center justify-center text-2xl shadow-lg"
-          : "w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full bg-rose-500 text-white flex items-center justify-center text-xl sm:text-2xl shadow-lg";
-        icon.className = "fa-solid fa-xmark";
-        badge.className = "inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-rose-500/20 text-rose-300";
-        badge.textContent = "PRESENSI DITOLAK";
-        nameEl.textContent = item.title;
-        detailEl.textContent = item.detail;
-        subEl.classList.add("hidden");
-        lateNoteEl.classList.add("hidden");
-      } else {
-        const isLate = Boolean(item.isLate);
-        const isOut = item.mode === "OUT";
-        const isPulangAwal = isOut && Boolean(item.isPulangAwal);
-        const isFaceSlot = slotMeta.code === "FACE";
-        const isManualSlot = slotMeta.code === "MANUAL";
-        const isTabSlot = cardSlotKey === "HID_TAB";
-
-        if (isLate) {
-          card.className = isCenterSlot
-            ? "fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-1.75rem)] max-w-md bg-slate-900 border-2 border-amber-500 rounded-3xl p-5 sm:p-6 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all"
-            : "bg-slate-900 border-2 border-amber-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all opacity-100";
-          circle.className = isCenterSlot
-            ? "w-14 h-14 mx-auto rounded-full bg-amber-500 text-slate-950 flex items-center justify-center text-2xl shadow-lg"
-            : "w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full bg-amber-500 text-slate-950 flex items-center justify-center text-xl sm:text-2xl shadow-lg";
-          icon.className = "fa-solid fa-clock";
-          badge.className = "inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300";
-          badge.textContent = "PRESENSI MASUK • TERLAMBAT";
-          lateNoteEl.textContent = `Catatan: ${item.lateText || "Melewati batas waktu masuk"}`;
-          lateNoteEl.classList.remove("hidden");
-        } else {
-          const borderCls = isPulangAwal ? "border-amber-500" : (isOut ? "border-blue-500" : (isFaceSlot ? "border-fuchsia-500" : (isManualSlot ? "border-amber-500" : (isCenterSlot ? "border-purple-500" : (isTabSlot ? "border-cyan-500" : "border-emerald-500")))));
-          const circleBg = isPulangAwal ? "bg-amber-500 text-slate-950" : (isOut ? "bg-blue-500 text-white" : (isFaceSlot ? "bg-fuchsia-500 text-white" : (isManualSlot ? "bg-amber-500 text-slate-950" : (isCenterSlot ? "bg-purple-500 text-white" : (isTabSlot ? "bg-cyan-500 text-slate-950" : "bg-emerald-500 text-slate-950")))));
-          const badgeBg = isPulangAwal ? "bg-amber-500/20 text-amber-300" : (isOut ? "bg-blue-500/20 text-blue-300" : (isFaceSlot ? "bg-fuchsia-500/20 text-fuchsia-300" : (isManualSlot ? "bg-amber-500/20 text-amber-300" : (isCenterSlot ? "bg-purple-500/20 text-purple-300" : (isTabSlot ? "bg-cyan-500/20 text-cyan-300" : "bg-emerald-500/20 text-emerald-300")))));
-
-          card.className = isCenterSlot
-            ? `fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-1.75rem)] max-w-md bg-slate-900 border-2 ${borderCls} rounded-3xl p-5 sm:p-6 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all`
-            : `bg-slate-900 border-2 ${borderCls} rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all opacity-100`;
-          circle.className = isCenterSlot
-            ? `w-14 h-14 mx-auto rounded-full ${circleBg} flex items-center justify-center text-2xl shadow-lg`
-            : `w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full ${circleBg} flex items-center justify-center text-xl sm:text-2xl shadow-lg`;
-          icon.className = isPulangAwal ? "fa-solid fa-door-open" : "fa-solid fa-check";
-          badge.className = `inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider ${badgeBg}`;
-          badge.textContent = isPulangAwal ? "PULANG LEBIH AWAL" : (isOut ? "PRESENSI PULANG BERHASIL" : "PRESENSI MASUK BERHASIL");
-          lateNoteEl.classList.add("hidden");
-        }
-
-        nameEl.textContent = item.title;
-        if (item.subInfoText) {
-          subEl.textContent = item.subInfoText;
+      if (subEl) {
+        if (opts.subInfoText) {
+          subEl.textContent = opts.subInfoText;
           subEl.classList.remove("hidden");
         } else {
+          subEl.textContent = "";
           subEl.classList.add("hidden");
         }
-        detailEl.textContent = item.detail;
       }
 
-      clearSlotTimers(cardSlotKey);
-      notifSlotVisible[cardSlotKey] = true;
-      syncNotifOverlayVisibility();
+      let borderRingClass = "border-emerald-400";
 
-      const totalMs = item.durationMs || NOTIF_DURATION_SUCCESS_MS;
-      let remainingMs = totalMs;
-      if (timerBadge) timerBadge.textContent = `${(remainingMs / 1000).toFixed(1)}s`;
+      if (opts.kind === "error") {
+        borderRingClass = "border-rose-500";
+        card.className = cardSlot === "CENTER"
+          ? "fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-1.75rem)] max-w-md bg-slate-900 border-2 border-rose-500 rounded-3xl p-5 sm:p-6 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all"
+          : "bg-slate-900 border-2 border-rose-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all sm:visible";
+        iconCircle.className = cardSlot === "CENTER"
+          ? "w-full h-full rounded-full bg-rose-500 text-white flex items-center justify-center text-3xl shadow-lg"
+          : "w-full h-full rounded-full bg-rose-500 text-white flex items-center justify-center text-2xl sm:text-3xl shadow-lg";
+        iconEl.className = "fa-solid fa-xmark";
+        badgeEl.className = "inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-rose-500/20 text-rose-300";
+        badgeEl.textContent = opts.badgeText || "PRESENSI DITOLAK";
+        if (lateNoteEl) lateNoteEl.classList.add("hidden");
+      } else {
+        const isOut = opts.mode === "OUT";
+        const isLate = Boolean(opts.isLate);
+        const isPulangAwal = Boolean(opts.isPulangAwal);
 
-      notifSlotCountdownIntervals[cardSlotKey] = setInterval(() => {
-        remainingMs = Math.max(0, remainingMs - 100);
-        if (timerBadge) timerBadge.textContent = `${(remainingMs / 1000).toFixed(1)}s`;
-      }, 100);
+        if (isLate) {
+          borderRingClass = "border-amber-400";
+          card.className = cardSlot === "CENTER"
+            ? "fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-1.75rem)] max-w-md bg-slate-900 border-2 border-amber-500 rounded-3xl p-5 sm:p-6 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all"
+            : "bg-slate-900 border-2 border-amber-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all sm:visible";
+          iconCircle.className = cardSlot === "CENTER"
+            ? "w-full h-full rounded-full bg-amber-500 text-slate-950 flex items-center justify-center text-3xl shadow-lg"
+            : "w-full h-full rounded-full bg-amber-500 text-slate-950 flex items-center justify-center text-2xl sm:text-3xl shadow-lg";
+          iconEl.className = "fa-solid fa-clock";
+          badgeEl.className = "inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300";
+          badgeEl.textContent = "PRESENSI MASUK (TERLAMBAT)";
+          if (lateNoteEl) {
+            lateNoteEl.textContent = opts.lateText || "TERLAMBAT";
+            lateNoteEl.classList.remove("hidden");
+          }
+        } else {
+          if (lateNoteEl) lateNoteEl.classList.add("hidden");
 
-      notifSlotTimers[cardSlotKey] = setTimeout(() => {
-        hideSlotNotif(cardSlotKey);
+          if (cardSlot === "HID_TAB") {
+            borderRingClass = isOut ? "border-blue-400" : "border-cyan-400";
+            card.className = isOut
+              ? "bg-slate-900 border-2 border-blue-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all sm:visible"
+              : "bg-slate-900 border-2 border-cyan-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all sm:visible";
+            iconCircle.className = isOut
+              ? "w-full h-full rounded-full bg-blue-500 text-white flex items-center justify-center text-2xl sm:text-3xl shadow-lg"
+              : "w-full h-full rounded-full bg-cyan-500 text-slate-950 flex items-center justify-center text-2xl sm:text-3xl shadow-lg";
+            badgeEl.className = isOut
+              ? "inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-blue-500/20 text-blue-300"
+              : "inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-cyan-500/20 text-cyan-300";
+          } else if (cardSlot === "CENTER") {
+            const isFace = opts.sourceType === "FACE";
+            borderRingClass = isOut ? "border-blue-400" : (isFace ? "border-fuchsia-400" : "border-purple-400");
+            card.className = isOut
+              ? "fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-1.75rem)] max-w-md bg-slate-900 border-2 border-blue-500 rounded-3xl p-5 sm:p-6 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all"
+              : isFace
+                ? "fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-1.75rem)] max-w-md bg-slate-900 border-2 border-fuchsia-500 rounded-3xl p-5 sm:p-6 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all"
+                : "fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-1.75rem)] max-w-md bg-slate-900 border-2 border-purple-500 rounded-3xl p-5 sm:p-6 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all";
+            iconCircle.className = isOut
+              ? "w-full h-full rounded-full bg-blue-500 text-white flex items-center justify-center text-3xl shadow-lg"
+              : isFace
+                ? "w-full h-full rounded-full bg-fuchsia-500 text-white flex items-center justify-center text-3xl shadow-lg"
+                : "w-full h-full rounded-full bg-purple-500 text-white flex items-center justify-center text-3xl shadow-lg";
+            badgeEl.className = isOut
+              ? "inline-block mx-auto px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-blue-500/20 text-blue-300"
+              : isFace
+                ? "inline-block mx-auto px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-fuchsia-500/20 text-fuchsia-300"
+                : "inline-block mx-auto px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-purple-500/20 text-purple-300";
+          } else {
+            borderRingClass = isOut ? "border-blue-400" : "border-emerald-400";
+            card.className = isOut
+              ? "bg-slate-900 border-2 border-blue-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all sm:visible"
+              : "bg-slate-900 border-2 border-emerald-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all sm:visible";
+            iconCircle.className = isOut
+              ? "w-full h-full rounded-full bg-blue-500 text-white flex items-center justify-center text-2xl sm:text-3xl shadow-lg"
+              : "w-full h-full rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-2xl sm:text-3xl shadow-lg";
+            badgeEl.className = isOut
+              ? "inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-blue-500/20 text-blue-300"
+              : "inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-emerald-500/20 text-emerald-300";
+          }
+
+          iconEl.className = "fa-solid fa-check";
+          badgeEl.textContent = isOut
+            ? (isPulangAwal ? "PULANG LEBIH AWAL" : "PRESENSI PULANG BERHASIL")
+            : "PRESENSI MASUK BERHASIL";
+        }
+      }
+
+      const normFoto = normalizePhotoUrl(opts.photoUrl || "");
+      if (photoEl) {
+        if (normFoto) {
+          photoEl.className = `w-full h-full rounded-full object-cover border-4 ${borderRingClass} shadow-lg bg-slate-800`;
+          photoEl.src = normFoto;
+          iconCircle.classList.add("hidden");
+        } else {
+          photoEl.src = "";
+          photoEl.classList.add("hidden");
+          iconCircle.classList.remove("hidden");
+        }
+      }
+
+      updateNotifOverlayContainerVisibility();
+
+      const totalMs = Math.max(800, Number(opts.durationMs || NOTIF_DURATION_SUCCESS_MS));
+      const endTime = Date.now() + totalMs;
+
+      if (timerEl) {
+        timerEl.textContent = `${(totalMs / 1000).toFixed(1)}s`;
+        notifSlotCountdownIntervals[cardSlot] = setInterval(() => {
+          const remain = Math.max(0, endTime - Date.now());
+          timerEl.textContent = `${(remain / 1000).toFixed(1)}s`;
+          if (remain <= 0) {
+            clearInterval(notifSlotCountdownIntervals[cardSlot]);
+            notifSlotCountdownIntervals[cardSlot] = null;
+          }
+        }, 120);
+      }
+
+      notifSlotTimers[cardSlot] = setTimeout(() => {
+        hideSlotNotif(cardSlot);
       }, totalMs);
     }
 
-    function showSuccessModal(mode, title, detail, lateInfo, subInfoText = "", rawCode = "", isPulangAwal = false, sourceType = "HID_CR") {
-      const isLate = Boolean(lateInfo && lateInfo.isLate);
+    function showSuccessModal(mode, nama, msg, lateInfo = null, subInfoText = "", rawCode = "", isPulangAwal = false, sourceType = "HID_CR", photoUrl = "") {
       const slotMeta = getScannerSlotMeta(sourceType);
+      const isLate = Boolean(lateInfo && lateInfo.isLate);
       renderCenterNotif({
         kind: "success",
         sourceLabel: slotMeta.overlayTag,
         sourceType: slotMeta.code,
         mode,
-        title,
-        detail,
+        title: nama,
+        detail: msg,
         isLate,
         lateText: isLate ? lateInfo.text : "",
         subInfoText,
         rawCode,
+        photoUrl,
         isPulangAwal,
         durationMs: isLate ? NOTIF_DURATION_LATE_MS : NOTIF_DURATION_SUCCESS_MS
       });
     }
 
-    function showErrorModal(title, detail, rawCode = "", sourceType = "HID_CR") {
+    function showErrorModal(nama, msg, rawCode = "", sourceType = "HID_CR", photoUrl = "") {
       const slotMeta = getScannerSlotMeta(sourceType);
       renderCenterNotif({
         kind: "error",
         sourceLabel: slotMeta.overlayTag,
         sourceType: slotMeta.code,
-        title,
-        detail,
+        badgeText: "PRESENSI DITOLAK",
+        title: nama,
+        detail: msg,
         rawCode,
+        photoUrl,
         durationMs: NOTIF_DURATION_ERROR_MS
       });
     }
 
-    function showResult(type, badgeText, title, desc, rawCode = "") {
+    function showResult(type, badge, title, desc, rawCode = "", photoUrl = "") {
       const card = document.getElementById("resultCard");
       const icon = document.getElementById("resultIcon");
-      const badge = document.getElementById("resultBadge");
-      const t = document.getElementById("resultTitle");
-      const d = document.getElementById("resultDesc");
+      const photoEl = document.getElementById("resultPhoto");
+      const badgeEl = document.getElementById("resultBadge");
+      const titleEl = document.getElementById("resultTitle");
+      const descEl = document.getElementById("resultDesc");
 
-      card.dataset.activeCode = rawCode || "";
+      if (card) card.dataset.activeCode = rawCode || "";
+      if (badgeEl) badgeEl.textContent = badge;
+      if (titleEl) titleEl.textContent = title;
+      if (descEl) descEl.textContent = desc;
 
-      if (type === "success") {
-        card.className = "bg-emerald-950/50 rounded-2xl border border-emerald-500/60 p-3 sm:p-3.5 transition-all";
-        icon.className = "w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center text-base sm:text-lg shrink-0";
-        icon.innerHTML = '<i class="fa-solid fa-check"></i>';
-        badge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300";
-      } else if (type === "late") {
-        card.className = "bg-amber-950/50 rounded-2xl border border-amber-500/60 p-3 sm:p-3.5 transition-all";
-        icon.className = "w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center text-base sm:text-lg shrink-0";
-        icon.innerHTML = '<i class="fa-solid fa-clock"></i>';
-        badge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300";
-      } else if (type === "error") {
-        card.className = "bg-rose-950/50 rounded-2xl border border-rose-500/60 p-3 sm:p-3.5 transition-all";
-        icon.className = "w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-rose-500 text-white flex items-center justify-center text-base sm:text-lg shrink-0";
-        icon.innerHTML = '<i class="fa-solid fa-xmark"></i>';
-        badge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300";
-      } else {
-        card.className = "bg-slate-900 rounded-2xl border border-slate-700 p-3 sm:p-3.5 transition-all";
-        icon.className = "w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center text-base sm:text-lg shrink-0";
+      let borderClass = "border-emerald-400/70";
+      if (type === "loading") {
+        borderClass = "border-amber-400/70";
+        card.className = "bg-slate-900 rounded-2xl border border-amber-500/50 p-3 sm:p-3.5 transition-all";
+        icon.className = "w-full h-full rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-base sm:text-lg";
         icon.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
-        badge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300";
+        badgeEl.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300";
+      } else if (type === "late") {
+        borderClass = "border-amber-400";
+        card.className = "bg-amber-950/40 rounded-2xl border border-amber-500/60 p-3 sm:p-3.5 transition-all";
+        icon.className = "w-full h-full rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center text-base sm:text-lg";
+        icon.innerHTML = '<i class="fa-solid fa-clock"></i>';
+        badgeEl.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300";
+      } else if (type === "success") {
+        borderClass = "border-emerald-400";
+        card.className = "bg-emerald-950/40 rounded-2xl border border-emerald-500/60 p-3 sm:p-3.5 transition-all";
+        icon.className = "w-full h-full rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center text-base sm:text-lg";
+        icon.innerHTML = '<i class="fa-solid fa-check"></i>';
+        badgeEl.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300";
+      } else {
+        borderClass = "border-rose-400";
+        card.className = "bg-rose-950/40 rounded-2xl border border-rose-500/60 p-3 sm:p-3.5 transition-all";
+        icon.className = "w-full h-full rounded-xl bg-rose-500 text-white flex items-center justify-center text-base sm:text-lg";
+        icon.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+        badgeEl.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300";
       }
-      badge.textContent = badgeText;
-      t.textContent = title;
-      d.textContent = desc;
+
+      const normFoto = normalizePhotoUrl(photoUrl || (rawCode ? getCachedUserProfile(rawCode)?.foto_url : "") || "");
+      if (photoEl) {
+        if (normFoto) {
+          photoEl.className = `w-full h-full rounded-xl object-cover border-2 ${borderClass} bg-slate-800`;
+          photoEl.src = normFoto;
+          icon.classList.add("hidden");
+        } else {
+          photoEl.src = "";
+          photoEl.classList.add("hidden");
+          icon.classList.remove("hidden");
+        }
+      }
     }
 
-    function prependHistory(time, title, detail, isOk, id = "", badge = "", rawCode = "", scannerSlot = "HID_CR", mode = "IN") {
+    function prependHistory(time, name, msg, ok, logId, statusText = "", rawCode = "", scannerSlot = "HID_CR", mode = "IN", fotoUrl = "") {
       const slotNorm = normalizeScannerSourceType(scannerSlot);
       sessionLogs.unshift({
-        id: id || Date.now(),
+        id: logId,
         time,
-        title,
-        detail,
-        isOk,
-        badge: badge || (isOk ? "OK" : "Gagal"),
-        isSyncing: true,
-        isOptimistic: true,
-        rawCode: rawCode || "",
-        mode: mode || "IN",
+        name,
+        msg,
+        ok,
+        statusText,
+        rawCode,
         scannerSlot: slotNorm,
+        mode,
+        fotoUrl: normalizePhotoUrl(fotoUrl),
+        isOptimistic: true,
         isNew: true
       });
       if (sessionLogs.length > 100) sessionLogs.pop();
       renderHistoryList();
     }
 
-    function updateHistoryItem(id, title, detail, isOk, badge, isSyncing = false, isOptimistic = false) {
-      const item = sessionLogs.find(x => x.id === id);
-      if (!item) return;
-      item.title = title;
-      item.detail = detail;
-      item.isOk = isOk;
-      item.badge = badge || (isOk ? "OK" : "Gagal");
-      item.isSyncing = isSyncing;
-      item.isOptimistic = isOptimistic;
-      renderHistoryList();
-    }
-
-    function formatIsoToWibParts(isoStr) {
-      const d = new Date(isoStr);
-      if (isNaN(d.getTime())) return { date: getTodayWibDateStr(), time: "--:--" };
-      const parts = new Intl.DateTimeFormat("en-GB", {
-        timeZone: "Asia/Jakarta",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false
-      }).formatToParts(d);
-      const map = {};
-      parts.forEach(p => { map[p.type] = p.value; });
-      return {
-        date: `${map.year}-${map.month}-${map.day}`,
-        time: `${map.hour}:${map.minute}`
-      };
-    }
-
-    function buildLiveFeedLogsFromSupabase(rows) {
-      const todayDate = getTodayWibDateStr();
-      const mapped = [];
-      let failedGasCounter = 0;
-
-      const sortedRows = (rows || []).slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-
-      sortedRows.forEach(r => {
-        const dt = formatIsoToWibParts(r.created_at);
-        if (dt.date !== todayDate) return;
-
-        const code = String(r.id_user || "").trim();
-        const mode = String(r.mode || "IN").toUpperCase();
-        const metodeText = String(r.metode || "Scanner 1 (HID • CR)");
-        const alasanText = String(r.alasan || "").trim();
-        const gsheetStatus = String(r.gsheet_status || "").toUpperCase();
-        const tgPushStatus = String(r.tg_push_status || "").toUpperCase();
-        const scannerSlot = detectSourceTypeFromMetode(metodeText);
-        const slotMeta = getScannerSlotMeta(scannerSlot);
-
-        if (gsheetStatus === "GAS_REJECTED") {
-          failedGasCounter++;
-        }
-
-        if (code && (mode === "IN" || mode === "OUT")) {
-          markAttendedToday(code, mode, dt.time);
-        }
-
-        const cachedProf = getCachedUserProfile(code);
-        const displayName = formatUserDisplay(code, cachedProf);
-        const lateInfo = checkLateStatus(mode, dt.time, cachedProf, code);
-
-        const isPulangAwalRow = Boolean(
-          alasanText &&
-          mode === "OUT" &&
-          !alasanText.toUpperCase().includes("LUPA KARTU") &&
-          !alasanText.toUpperCase().includes("KARTU HILANG") &&
-          !alasanText.toUpperCase().includes("SCAN WAJAH")
-        );
-
-        let badgeLabel = lateInfo.isLate
-          ? "TERLAMBAT"
-          : (mode === "OUT" ? (isPulangAwalRow ? "PULANG AWAL" : "PULANG") : "MASUK");
-        let isOk = true;
-        let isSyncing = false;
-
-        if (gsheetStatus === "GAS_REJECTED") {
-          badgeLabel = "RETRY GAS";
-          isSyncing = true;
-        } else if (gsheetStatus === "FAILED") {
-          badgeLabel = "GAGAL SHEET";
-          isOk = false;
-        } else if (gsheetStatus === "PENDING" || !gsheetStatus) {
-          badgeLabel = lateInfo.isLate ? "TERLAMBAT" : `${mode === "OUT" ? "PULANG" : "MASUK"}...`;
-          isSyncing = true;
-        }
-
-        const notifInfo = tgPushStatus.includes("SENT") || tgPushStatus === "OK"
-          ? "Notif OK"
-          : (tgPushStatus === "FAILED" ? "Notif Gagal" : "Notif...");
-        const sheetInfo = gsheetStatus === "SYNCED" || gsheetStatus === "OK" || gsheetStatus === "SUCCESS"
-          ? "Sheet OK"
-          : (gsheetStatus === "GAS_REJECTED" ? "Menunggu Retry GAS" : (gsheetStatus || "Sheet..."));
-
-        const detailParts = [
-          lateInfo.isLate ? (lateInfo.text || "Terlambat") : (isPulangAwalRow ? `Pulang Awal: ${alasanText}` : (alasanText ? alasanText : `Presensi ${mode === "OUT" ? "Pulang" : "Masuk"}`)),
-          slotMeta.defaultLabel,
-          `${sheetInfo} • ${notifInfo}`
-        ];
-
-        mapped.push({
-          id: "sb_" + String(r.id),
-          time: dt.time,
-          title: displayName,
-          detail: detailParts.join(" • "),
-          isOk,
-          badge: badgeLabel,
-          isSyncing,
-          isOptimistic: false,
-          rawCode: code,
-          mode,
-          scannerSlot,
-          isNew: false
-        });
-      });
-
-      failedGasCountToday = failedGasCounter;
-      updateRetryGasButtonUI();
-
-      return mapped;
-    }
-
-    async function fetchLiveAttendanceFeed(isManual = false) {
-      if (!isAuthenticated || isFetchingLiveFeed) return;
-
-      if (!navigator.onLine) {
-        const updEl = document.getElementById("liveLastUpdate");
-        if (updEl) updEl.textContent = "Offline • Lokal";
-        return;
-      }
-
-      isFetchingLiveFeed = true;
-      const iconEl = document.getElementById("liveRefreshIcon");
-      if (isManual && iconEl) iconEl.classList.add("fa-spin");
-
-      try {
-        const todayDate = getTodayWibDateStr();
-        const startWib = `${todayDate}T00:00:00+07:00`;
-        const endWib = `${todayDate}T23:59:59.999+07:00`;
-
-        const { data, error } = await sb
-          .from("scan_logs")
-          .select("id, id_user, mode, metode, alasan, gsheet_status, tg_push_status, created_at")
-          .gte("created_at", startWib)
-          .lte("created_at", endWib)
-          .order("created_at", { ascending: false })
-          .limit(100);
-
-        if (error) {
-          throw error;
-        }
-
-        const serverLogs = buildLiveFeedLogsFromSupabase(data || []);
-        const missingCodes = [...new Set(
-          serverLogs
-            .map(l => l.rawCode)
-            .filter(c => c && !getCachedUserProfile(c))
-        )];
-
-        if (missingCodes.length > 0) {
-          const userRes = await sb
-            .from("users_public")
-            .select("id_user, nama, kelas_jabatan")
-            .in("id_user", missingCodes);
-
-          const profs = userRes.data;
-          if (!userRes.error && Array.isArray(profs)) {
-            profs.forEach(p => {
-              if (p.id_user && p.nama) {
-                saveCachedUserProfile(p.id_user, p.nama, p.kelas_jabatan, p.role);
-              }
-            });
-            serverLogs.forEach(l => {
-              const cp = getCachedUserProfile(l.rawCode);
-              if (cp) {
-                l.title = formatUserDisplay(l.rawCode, cp);
-              }
-            });
-          }
-        }
-
-        const optimisticPending = sessionLogs.filter(x => x.isOptimistic || String(x.id || "").startsWith("dev_"));
-        const combined = [...optimisticPending.filter(opt => {
-          if (String(opt.id || "").startsWith("dev_")) return true;
-          return !serverLogs.some(srv => srv.rawCode === opt.rawCode && srv.mode === opt.mode);
-        }), ...serverLogs];
-
-        sessionLogs = combined.slice(0, 100);
+    function updateHistoryItem(logId, name, msg, ok, statusText = "", keepOptimistic = false, isFailedGas = false, fotoUrl = "") {
+      const item = sessionLogs.find(x => x.id === logId);
+      if (item) {
+        item.name = name;
+        item.msg = msg;
+        item.ok = ok;
+        item.statusText = statusText;
+        item.isOptimistic = keepOptimistic;
+        item.isFailedGas = isFailedGas;
+        if (fotoUrl) item.fotoUrl = normalizePhotoUrl(fotoUrl);
         renderHistoryList();
-
-        const updEl = document.getElementById("liveLastUpdate");
-        if (updEl) {
-          const p = getWibNowParts();
-          updEl.textContent = `Live ${p.hour}:${p.minute}:${p.second}`;
-        }
-      } catch (e) {
-        const updEl = document.getElementById("liveLastUpdate");
-        if (updEl) updEl.textContent = "Gangguan koneksi";
-      } finally {
-        isFetchingLiveFeed = false;
-        if (isManual && iconEl) {
-          setTimeout(() => iconEl.classList.remove("fa-spin"), 350);
-        }
       }
-    }
-
-    function startLiveFeedPolling() {
-      if (livePollTimer) clearInterval(livePollTimer);
-      fetchLiveAttendanceFeed(false);
-      livePollTimer = setInterval(() => {
-        if (isAuthenticated && navigator.onLine && !isFetchingLiveFeed) {
-          fetchLiveAttendanceFeed(false);
-        }
-      }, 15000);
-    }
-
-    function subscribeScanLogsRealtime() {
-      try {
-        sb.channel("scan-logs-live-kiosk")
-          .on(
-            "postgres_changes",
-            { event: "*", schema: "public", table: "scan_logs" },
-            () => {
-              if (isAuthenticated && navigator.onLine) {
-                fetchLiveAttendanceFeed(false);
-              }
-            }
-          )
-          .subscribe();
-      } catch (e) {}
     }
 
     function renderHistoryList() {
-      const listEl = document.getElementById("sessionHistoryList");
-      const badgeCount = document.getElementById("scanCounterBadge");
+      const list = document.getElementById("sessionHistoryList");
+      const counter = document.getElementById("scanCounterBadge");
       const summaryEl = document.getElementById("historySlotSummary");
-      if (!listEl) return;
+      if (!list) return;
 
-      let countS1 = 0;
-      let countS2 = 0;
-      let countCam = 0;
-      let countFace = 0;
+      const countS1 = sessionLogs.filter(it => it.scannerSlot === "HID_CR").length;
+      const countS2 = sessionLogs.filter(it => it.scannerSlot === "HID_TAB").length;
+      const countCam = sessionLogs.filter(it => it.scannerSlot === "CAM").length;
+      const countFace = sessionLogs.filter(it => it.scannerSlot === "FACE").length;
 
-      sessionLogs.forEach(item => {
-        const slot = normalizeScannerSourceType(item.scannerSlot);
-        if (slot === "HID_TAB") countS2++;
-        else if (slot === "CAM") countCam++;
-        else if (slot === "FACE") countFace++;
-        else countS1++;
-      });
-
-      if (badgeCount) badgeCount.textContent = `${sessionLogs.length} log`;
       if (summaryEl) {
         summaryEl.textContent = `S1: ${countS1} • S2: ${countS2} • Kam: ${countCam} • Wajah: ${countFace}`;
       }
 
-      const filtered = sessionLogs.filter(item => {
-        if (historySlotFilter === "ALL") return true;
-        return normalizeScannerSourceType(item.scannerSlot) === historySlotFilter;
-      });
+      const filteredLogs = historySlotFilter === "ALL"
+        ? sessionLogs
+        : sessionLogs.filter(it => it.scannerSlot === historySlotFilter);
 
-      if (filtered.length === 0) {
-        const emptyText = sessionLogs.length === 0
-          ? "Belum ada data presensi hari ini."
-          : `Belum ada log pada filter yang dipilih.`;
-        listEl.innerHTML = `<div class="p-4 text-center text-slate-500">${emptyText}</div>`;
+      if (counter) {
+        counter.textContent = historySlotFilter === "ALL"
+          ? `${sessionLogs.length} log`
+          : `${filteredLogs.length}/${sessionLogs.length} log`;
+      }
+
+      if (filteredLogs.length === 0) {
+        const emptyText = historySlotFilter === "ALL"
+          ? "Belum ada presensi hari ini."
+          : `Belum ada log dari ${getScannerSlotMeta(historySlotFilter).defaultLabel}.`;
+        list.innerHTML = `<div class="p-4 text-center text-slate-500">${emptyText}</div>`;
         return;
       }
 
-      const canReset = isAdminSession() && isDevScanTestEnabled();
+      const showDevResetBtn = isAdminSession() && isDevScanTestEnabled();
 
-      listEl.innerHTML = filtered.map(item => {
-        const slot = normalizeScannerSourceType(item.scannerSlot);
-        const badgeText = String(item.badge || "").toUpperCase();
-        const isLate = badgeText.includes("TERLAMBAT");
-        const isPulangAwal = badgeText.includes("PULANG AWAL");
-        const isRetryGas = badgeText.includes("RETRY GAS");
-        const isSimulasi = badgeText.includes("SIMULASI") || badgeText.includes("LOKAL");
+      list.innerHTML = filteredLogs.map(item => {
+        const isLate = String(item.statusText || "").toUpperCase().includes("TERLAMBAT");
+        const isFailedGas = Boolean(item.isFailedGas);
+        const slotNorm = normalizeScannerSourceType(item.scannerSlot);
 
-        let chipClass = "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
-        if (!item.isOk) {
-          chipClass = "bg-rose-500/15 text-rose-300 border-rose-500/30";
-        } else if (isRetryGas || isLate || isPulangAwal || isSimulasi) {
-          chipClass = "bg-amber-500/15 text-amber-300 border-amber-500/30";
-        } else if (item.mode === "OUT") {
-          chipClass = "bg-blue-500/15 text-blue-300 border-blue-500/30";
-        }
+        const slotPillHtml = slotNorm === "HID_TAB"
+          ? `<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 shrink-0">S2•TAB</span>`
+          : slotNorm === "CAM"
+            ? `<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 shrink-0">KAMERA</span>`
+            : slotNorm === "FACE"
+              ? `<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30 shrink-0">WAJAH</span>`
+              : slotNorm === "MANUAL"
+                ? `<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">MANUAL</span>`
+                : `<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0">S1•CR</span>`;
 
-        const slotChipClass = slot === "HID_TAB"
-          ? "bg-cyan-500/15 text-cyan-300 border-cyan-500/30"
-          : slot === "FACE"
-            ? "bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30"
-            : slot === "MANUAL"
-              ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
-              : slot === "CAM"
-                ? "bg-purple-500/15 text-purple-300 border-purple-500/30"
-                : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
+        const pillHtml = isFailedGas
+          ? `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300">GAS_REJECTED</span>`
+          : isLate
+            ? `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">${escapeHtmlAttr(item.statusText)}</span>`
+            : item.statusText
+              ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${item.ok ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"}">${escapeHtmlAttr(item.statusText)}</span>`
+              : "";
 
-        const slotLabel = slot === "HID_TAB" ? "S2" : slot === "FACE" ? "Wajah" : slot === "MANUAL" ? "Manual" : slot === "CAM" ? "Kam" : "S1";
-        const animClass = item.isNew ? "new-live-row" : "";
-        item.isNew = false;
-
-        const resetBtnHtml = (canReset && item.rawCode && !String(item.id || "").startsWith("dev_"))
-          ? `<button type="button" onclick="openResetAbsenModal('${escapeHtmlAttr(item.rawCode)}', '${escapeHtmlAttr(item.mode)}')" class="ml-1 px-1.5 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-[9px] font-bold transition" title="Reset presensi ${escapeHtmlAttr(item.rawCode)}"><i class="fa-solid fa-rotate-left"></i></button>`
+        const resetRowBtn = (showDevResetBtn && item.rawCode)
+          ? `<button type="button" onclick="openResetAbsenModal('${escapeHtmlAttr(item.rawCode)}', '${escapeHtmlAttr(item.mode || "ALL")}')" class="ml-1 px-1.5 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 text-[10px] font-bold transition" title="Reset presensi ${escapeHtmlAttr(item.rawCode)}">
+              <i class="fa-solid fa-rotate-left"></i>
+            </button>`
           : "";
 
+        const safeFoto = normalizePhotoUrl(item.fotoUrl || (item.rawCode ? getCachedUserProfile(item.rawCode)?.foto_url : "") || "");
+        const avatarHtml = safeFoto
+          ? `<img src="${escapeHtmlAttr(safeFoto)}" alt="" class="w-8 h-8 rounded-full object-cover border border-slate-700 bg-slate-800 shrink-0" onerror="this.style.display='none'" />`
+          : `<div class="w-8 h-8 rounded-full bg-slate-800 text-slate-400 flex items-center justify-center text-xs shrink-0"><i class="fa-solid fa-user"></i></div>`;
+
         return `
-          <div class="px-3 sm:px-4 py-2.5 flex items-start justify-between gap-2 hover:bg-slate-800/40 transition ${animClass}">
-            <div class="min-w-0 flex-1 space-y-0.5">
+          <div class="px-3 sm:px-4 py-2.5 flex items-start justify-between gap-2.5 ${item.isNew ? "new-live-row" : ""}">
+            ${avatarHtml}
+            <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold border ${slotChipClass}">${slotLabel}</span>
-                <p class="font-bold text-slate-100 truncate max-w-[190px] sm:max-w-[230px]">${escapeHtmlAttr(item.title)}</p>
+                ${slotPillHtml}
+                <p class="font-bold text-slate-100 truncate">${escapeHtmlAttr(item.name)}</p>
+                ${pillHtml}
               </div>
-              <p class="text-[10px] sm:text-[11px] text-slate-400 leading-snug break-words">${escapeHtmlAttr(item.detail)}</p>
+              <p class="text-[11px] ${isFailedGas ? "text-rose-300" : isLate ? "text-amber-300" : item.ok ? "text-emerald-400" : "text-rose-400"} truncate mt-0.5">${escapeHtmlAttr(item.msg)}</p>
             </div>
-            <div class="text-right shrink-0 space-y-1">
-              <div class="flex items-center justify-end gap-1">
-                <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold border ${chipClass}">${escapeHtmlAttr(item.badge)}</span>
-                ${resetBtnHtml}
-              </div>
-              <p class="font-mono text-[10px] text-slate-400">${escapeHtmlAttr(item.time)}</p>
+            <div class="flex items-center gap-1 shrink-0 pt-0.5">
+              <span class="font-mono text-[10px] text-slate-400">${escapeHtmlAttr(item.time)}</span>
+              ${resetRowBtn}
             </div>
           </div>
         `;
       }).join("");
     }
 
+    function formatIsoTimeWib(isoStr) {
+      if (!isoStr) return "--:--";
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return String(isoStr).slice(0, 5);
+      return new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Jakarta",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+      }).format(d);
+    }
+
+    let scanLogsRealtimeChannel = null;
+
+    function subscribeScanLogsRealtime() {
+      if (!navigator.onLine || scanLogsRealtimeChannel) return;
+      try {
+        scanLogsRealtimeChannel = sb
+          .channel("scan-logs-live-feed")
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "scan_logs" },
+            () => {
+              if (!isAuthenticated) return;
+              fetchLiveAttendanceFeed(false);
+            }
+          )
+          .subscribe();
+      } catch (e) {}
+    }
+
+    function startLiveFeedPolling() {
+      if (navigator.onLine) {
+        fetchLiveAttendanceFeed(false);
+      }
+      if (livePollTimer) clearInterval(livePollTimer);
+      livePollTimer = setInterval(() => {
+        if (!navigator.hidden && navigator.onLine && isAuthenticated) {
+          fetchLiveAttendanceFeed(false);
+        }
+      }, 20000);
+    }
+
+    async function fetchLiveAttendanceFeed(isManualClick = false) {
+      if (!isAuthenticated || isFetchingLiveFeed || !navigator.onLine) return;
+      isFetchingLiveFeed = true;
+
+      const icon = document.getElementById("liveRefreshIcon");
+      const updEl = document.getElementById("liveLastUpdate");
+      if (icon && isManualClick) icon.classList.add("fa-spin");
+
+      try {
+        const todayDate = getTodayWibDateStr();
+        const startWib = `${todayDate}T00:00:00+07:00`;
+        const endWib = `${todayDate}T23:59:59.999+07:00`;
+
+        const { data: logs, error } = await sb
+          .from("scan_logs")
+          .select("*")
+          .gte("created_at", startWib)
+          .lte("created_at", endWib)
+          .order("created_at", { ascending: false })
+          .limit(60);
+
+        if (error) {
+          throw new Error(error.message);
+        }
+
+        const safeLogs = Array.isArray(logs) ? logs : [];
+        let rejectedCount = 0;
+
+        const unknownIds = [...new Set(
+          safeLogs
+            .map(r => String(r.id_user || "").trim().toUpperCase())
+            .filter(id => id && (!getCachedUserProfile(id) || !getCachedUserProfile(id).foto_url))
+        )];
+
+        if (unknownIds.length > 0) {
+          const userRes = await sb
+            .from("users_public")
+            .select("id_user, nama, kelas_jabatan, foto_url")
+            .in("id_user", unknownIds);
+
+          const uData = userRes.data;
+          if (!userRes.error && Array.isArray(uData)) {
+            uData.forEach(u => {
+              if (u.id_user && u.nama) {
+                saveCachedUserProfile(u.id_user, u.nama, u.kelas_jabatan, u.role, u.foto_url || "");
+              }
+            });
+          }
+        }
+
+        const existingLocalMap = new Map(sessionLogs.map(x => [x.id, x]));
+
+        const mappedRemoteLogs = safeLogs.map(row => {
+          const idUser = String(row.id_user || "").trim();
+          const modeUpper = String(row.mode || "IN").toUpperCase() === "OUT" ? "OUT" : "IN";
+          const metodeStr = String(row.metode || "Scanner USB HID");
+          const slotNorm = detectSourceTypeFromMetode(metodeStr);
+          const timeStr = formatIsoTimeWib(row.created_at);
+          const prof = getCachedUserProfile(idUser);
+          const displayName = formatUserDisplay(idUser, prof);
+          const fotoUrl = normalizePhotoUrl(prof?.foto_url || "");
+
+          if (idUser) {
+            markAttendedToday(idUser, modeUpper, timeStr, todayDate);
+          }
+
+          const gasStatus = String(row.gas_status || row.sync_status || "").toUpperCase();
+          const isFailedGas = gasStatus === "GAS_REJECTED" || gasStatus === "FAILED";
+          if (isFailedGas) rejectedCount++;
+
+          const serverStatus = String(row.status || "");
+          const alasanStr = String(row.alasan || "").trim();
+          const isLate = Boolean(
+            row.is_late ||
+            serverStatus.toUpperCase().includes("TERLAMBAT") ||
+            alasanStr.toUpperCase().includes("TERLAMBAT") ||
+            checkLateStatus(modeUpper, timeStr, prof, idUser).isLate
+          );
+
+          const statusText = isFailedGas
+            ? "GAS_REJECTED"
+            : isLate
+              ? "TERLAMBAT"
+              : modeUpper === "OUT"
+                ? (alasanStr && !alasanStr.toUpperCase().includes("LUPA KARTU") && !alasanStr.toUpperCase().includes("SCAN WAJAH") ? "PULANG AWAL" : "PULANG")
+                : "MASUK";
+
+          const msgText = alasanStr
+            ? `${modeUpper === "OUT" ? "Pulang" : "Masuk"} • ${alasanStr} • ${metodeStr}`
+            : `Presensi ${modeUpper === "OUT" ? "PULANG" : "MASUK"} • ${metodeStr}`;
+
+          const remoteId = `sb_${row.id || (idUser + "_" + modeUpper + "_" + row.created_at)}`;
+          const prevItem = existingLocalMap.get(remoteId);
+
+          return {
+            id: remoteId,
+            time: timeStr,
+            name: displayName,
+            msg: msgText,
+            ok: !isFailedGas,
+            statusText,
+            rawCode: idUser,
+            scannerSlot: slotNorm,
+            mode: modeUpper,
+            fotoUrl,
+            isOptimistic: false,
+            isFailedGas,
+            isNew: !prevItem
+          };
+        });
+
+        failedGasCountToday = rejectedCount;
+        updateRetryGasButtonUI();
+
+        const remoteKeySet = new Set(
+          mappedRemoteLogs.map(r => `${String(r.rawCode || "").toUpperCase()}_${r.mode}_${r.time}`)
+        );
+
+        const pendingOptimistic = sessionLogs.filter(item => {
+          if (!item.isOptimistic && !String(item.id || "").startsWith("dev_")) return false;
+          if (String(item.id || "").startsWith("dev_")) return true;
+          const k = `${String(item.rawCode || "").toUpperCase()}_${item.mode}_${item.time}`;
+          return !remoteKeySet.has(k);
+        });
+
+        sessionLogs = [...pendingOptimistic, ...mappedRemoteLogs].slice(0, 100);
+        renderHistoryList();
+
+        if (updEl) {
+          const p = getWibNowParts();
+          updEl.textContent = `Live ${p.hour}:${p.minute}:${p.second}`;
+        }
+      } catch (e) {
+        if (updEl) {
+          updEl.textContent = "Gangguan Live Feed";
+        }
+      } finally {
+        if (icon) icon.classList.remove("fa-spin");
+        isFetchingLiveFeed = false;
+      }
+    }
+
+    /* ================= MODE UJI COBA DEV (ON/OFF KHUSUS ADMIN) ================= */
+
     function isDevScanTestEnabled() {
       try {
-        return localStorage.getItem(DEV_SCAN_TEST_MODE_KEY) === "1";
+        return localStorage.getItem(DEV_SCAN_TEST_MODE_KEY) === "ON";
       } catch (e) {
         return false;
       }
     }
 
     function setDevScanTestMode(enable) {
-      if (!isAdminSession()) {
+      if (enable && !isAdminSession()) {
         denyNonAdminAccess("Mode Uji Coba Dev");
         return;
       }
       try {
-        localStorage.setItem(DEV_SCAN_TEST_MODE_KEY, enable ? "1" : "0");
+        localStorage.setItem(DEV_SCAN_TEST_MODE_KEY, enable ? "ON" : "OFF");
       } catch (e) {}
       syncDevScanTestPanelVisibility();
-      renderHistoryList();
+      if (typeof renderHistoryList === "function") {
+        renderHistoryList();
+      }
+      keepScannerInputFocused();
     }
 
     function toggleDevScanTestMode() {
+      if (!isAdminSession()) {
+        denyNonAdminAccess("Mode Uji Coba Dev");
+        return;
+      }
       setDevScanTestMode(!isDevScanTestEnabled());
     }
 
     function syncDevScanTestPanelVisibility() {
       const panel = document.getElementById("devScanTestPanel");
       const btnToggle = document.getElementById("btnToggleDevMode");
-      const label = document.getElementById("devModeBtnLabel");
+      const lblToggle = document.getElementById("devModeBtnLabel");
       const btnResetHeader = document.getElementById("btnResetAbsenHeader");
 
-      const showDev = isAdminSession() && isDevScanTestEnabled();
+      const admin = isAuthenticated && isAdminSession();
+      const devOn = admin && isDevScanTestEnabled();
 
       if (panel) {
-        panel.style.display = showDev ? "block" : "none";
+        panel.style.display = devOn ? "block" : "none";
       }
+
       if (btnResetHeader) {
-        btnResetHeader.classList.toggle("hidden", !showDev);
+        btnResetHeader.classList.toggle("hidden", !devOn);
+        btnResetHeader.classList.toggle("inline-flex", devOn);
       }
-      if (btnToggle && label) {
-        if (showDev) {
-          btnToggle.className = "min-h-[36px] px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 active:scale-95 border border-amber-500/50 text-amber-300 text-xs font-extrabold inline-flex items-center gap-1.5 transition";
-          label.textContent = "Dev: ON";
+
+      if (btnToggle) {
+        if (!admin) {
+          btnToggle.classList.add("hidden");
+          btnToggle.classList.remove("inline-flex");
         } else {
-          btnToggle.className = "min-h-[36px] px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-xl bg-slate-800 hover:bg-amber-500/20 active:scale-95 border border-slate-700 text-slate-300 text-xs font-extrabold inline-flex items-center gap-1.5 transition";
-          label.textContent = "Dev: OFF";
+          btnToggle.classList.remove("hidden");
+          btnToggle.classList.add("inline-flex");
+          if (devOn) {
+            btnToggle.className = "min-h-[36px] px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 active:scale-95 border border-amber-500/60 text-amber-300 text-xs font-extrabold inline-flex items-center gap-1.5 transition";
+            if (lblToggle) lblToggle.textContent = "Dev: ON";
+          } else {
+            btnToggle.className = "min-h-[36px] px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-xl bg-slate-800 hover:bg-amber-500/20 active:scale-95 border border-slate-700 text-slate-300 text-xs font-extrabold inline-flex items-center gap-1.5 transition";
+            if (lblToggle) lblToggle.textContent = "Dev: OFF";
+          }
         }
       }
     }
 
-    function runDevTestScan(targetMode = "IN") {
-      if (!isAdminSession() || !isDevScanTestEnabled()) return;
-
-      const userInput = document.getElementById("devTestUserId");
-      const slotSelect = document.getElementById("devTestSlotSelect");
-      const backendSelect = document.getElementById("devTestBackendSelect");
-      const statusEl = document.getElementById("devScanTestStatus");
-
-      const code = cleanSingleScannedCode(userInput ? userInput.value : "");
-      if (!code) {
-        if (statusEl) statusEl.textContent = "Isi NIS / NIP uji dulu!";
-        if (userInput) userInput.focus();
+    function runDevTestScan(targetMode) {
+      if (!isAuthenticated || !isAdminSession() || !isDevScanTestEnabled()) {
+        denyNonAdminAccess("Uji Coba Scan Dev");
         return;
       }
 
-      const slotVal = slotSelect ? slotSelect.value : "HID_CR";
-      const backendMode = backendSelect ? backendSelect.value : "LOCAL_ONLY";
-      const slotMeta = getScannerSlotMeta(slotVal);
+      const inputEl = document.getElementById("devTestUserId");
+      const slotEl = document.getElementById("devTestSlotSelect");
+      const backendEl = document.getElementById("devTestBackendSelect");
+      const statusEl = document.getElementById("devScanTestStatus");
+
+      const code = cleanSingleScannedCode(inputEl ? inputEl.value : "");
+      if (!code) {
+        if (statusEl) statusEl.textContent = "Isi NIS / NIP uji dulu!";
+        if (inputEl) inputEl.focus();
+        return;
+      }
+
+      const selectedSlot = slotEl ? slotEl.value : "HID_CR";
+      const slotMeta = getScannerSlotMeta(selectedSlot);
+      const isOnlineBackend = backendEl ? backendEl.value === "ONLINE_BACKEND" : false;
+      const modeVal = targetMode === "OUT" ? "OUT" : "IN";
 
       if (statusEl) {
-        statusEl.textContent = `Menguji ${code} (${targetMode}) • ${backendMode === "ONLINE_BACKEND" ? "Online" : "Lokal"}...`;
+        statusEl.textContent = isOnlineBackend
+          ? `Uji ONLINE ${modeVal} • ${slotMeta.defaultLabel} (${code})`
+          : `Uji LOKAL ${modeVal} • ${slotMeta.defaultLabel} (${code})`;
       }
 
-      if (backendMode === "ONLINE_BACKEND") {
-        submitScanEntry(code, `${slotMeta.defaultLabel} [DEV ONLINE]`, slotVal, {
-          overrideMode: targetMode,
-          isDevTest: false,
-          customAlasan: "Uji Coba Dev (Online)"
-        });
-      } else {
-        submitScanEntry(code, `${slotMeta.defaultLabel} [LOKAL]`, slotVal, {
-          overrideMode: targetMode,
-          isDevTest: true
-        });
-      }
+      submitScanEntry(
+        code,
+        isOnlineBackend ? `Uji Dev • ${slotMeta.defaultLabel}` : `Uji Lokal • ${slotMeta.defaultLabel}`,
+        selectedSlot,
+        {
+          overrideMode: modeVal,
+          isDevTest: !isOnlineBackend,
+          customAlasan: isOnlineBackend ? "Uji Coba Admin (Online)" : ""
+        }
+      );
     }
   </script>
 </body>
