@@ -3020,7 +3020,7 @@
         ? `<span class="truncate">${escapeHtmlAttr(cleanSubText)}</span>${badgesHtml}`
         : badgesHtml;
       if (params.timeText) {
-        timeEl.textContent = params.timeText;
+        timeEl.textContent = String(params.timeText).slice(0, 5);
       }
       
       if (status === "error") {
@@ -4655,6 +4655,7 @@
       const lateInfo = checkLateStatus(effectiveMode, waktuScan, cachedProfile, cleanCode);
 
       if ((!isManualEntry || isDevTest) && isHidSlot) {
+        const initialSyncStatus = isDevTest ? "OK" : (navigator.onLine ? "PENDING" : "OFFLINE");
         updateHidStatusCard({
           rawCode: cleanCode,
           scannerSlot: resolvedSource,
@@ -4664,6 +4665,8 @@
             : (lateInfo.isLate ? `TERLAMBAT (${slotMeta.suffixText})` : `${slotMeta.suffixText} • ${modeLabel}`),
           title: displayNameMain,
           subtitle: displaySubInfo,
+          gsheetStatus: initialSyncStatus,
+          tgStatus: initialSyncStatus,
           timeText: timeNow,
           incrementCount: true
         });
@@ -5777,6 +5780,8 @@
               badgeText: latest.badge || "TERAKHIR",
               title: latest.title,
               subtitle: latest.detail,
+              gsheetStatus: latest.gsheetStatus || "PENDING",
+              tgStatus: latest.tgStatus || "PENDING",
               timeText: latest.time,
               incrementCount: false
             });
