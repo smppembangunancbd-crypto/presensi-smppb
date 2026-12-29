@@ -1315,8 +1315,9 @@
       const runTick = async () => {
         if (!modal || modal.classList.contains("hidden")) return;
         const enrollPanel = document.getElementById("faceEnrollPanel");
-        if (enrollPanel && !enrollPanel.classList.contains("hidden")) return;
-
+        const enrollPanelEl = document.getElementById("enrollPanel");
+        if (enrollPanelEl && !enrollPanelEl.classList.contains("hidden")) {
+  
         const video = document.getElementById("faceVideoPreview");
         if (!video || video.readyState < 2 || !faceModelsLoaded) {
           faceAutoScanTimer = setTimeout(runTick, 180);
