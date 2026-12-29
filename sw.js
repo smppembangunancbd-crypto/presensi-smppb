@@ -1,4 +1,4 @@
-const CACHE_NAME = "smppb-scanner-v3";
+const CACHE_NAME = "smppb-scanner-v4";
 
 const PRECACHE_ASSETS = [
   "./",
@@ -67,7 +67,14 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
 
   const url = new URL(req.url);
-  if (url.pathname.includes("/ortu/")) return;
+  // Jangan intersep halaman /admin/, /ortu/, atau protocol http
+  if (
+    url.pathname.includes("/ortu/") ||
+    url.pathname.includes("/admin") ||
+    url.protocol !== self.location.protocol
+  ) {
+    return;
+  }
 
   // Jangan mengintersep request API Supabase atau Google Apps Script
   if (
