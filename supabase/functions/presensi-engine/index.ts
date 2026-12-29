@@ -852,6 +852,165 @@ async function loadScheduleFromSupabase(
   return bundle;
 }
 
+async function resolveScheduleFromSupabase(
+  tanggalIso: string
+): Promise<GasScheduleBundle> {
+  const safeDate =
+    tanggalIso && /^\d{4}-\d{2}-\d{2}$/.test(tanggalIso)
+      ? tanggalIso
+      : getWibTimestamp().tanggalIso;
+
+  // Hitung hari ISO (1 = Senin ... 7 = Minggu)
+  const jsDay = new Date(`${safeDate}T00:00:00+07:00`).getDay();
+  const hariIso = jsDay === 0 ? 7 : jsDay;
+
+  const bundle: GasScheduleBundle = {
+    fetchedAt: Date.now(),
+    tanggalIso: safeDate,
+    siswa: null,
+    guru: null,
+    kepsek: null,
+    userSchedules: {},
+    pulangAwalMap: {},
+    globalPulangAwalReason: "",
+    globalPulangAwalJam: "",
+  };
+
+  // Ambil 4 tabel jadwal sekaligus secara paralel
+  const [liburRes, hteRes, mingguanRes, pulangAwalRes] = await Promise.all([
+    supabase
+      .from("hari_libur")
+      .select("keterangan")
+      .eq("tanggal", safeDate)
+      .maybeSingle(),
+    supabase
+      .from("hari_tidak_efektif")
+      .select("target, keterangan")
+      .lte("tanggal_mulai", safeDate)
+      .gte("tanggal_selesai", safeDate),
+    supabase
+      .from("jadwal_mingguan")
+      .select("*")
+      .eq("hari", hariIso),
+    supabase
+      .from("jadwal_pulang_awal")
+      .select("target_key, jam_pulang, alasan")
+      .eq("tanggal", safeDate),
+  ]);
+
+  const liburData = liburRes.data;
+  const hteList = hteRes.data || [];
+  const mingguanList = mingguanRes.data || [];
+  const pulangAwalList = pulangAwalRes.data || [];
+
+  // 1. Cek apakah hari ini Libur Nasional / Tanggal Merah
+  const isTanggalMerah = Boolean(liburData);
+  const alasanLibur = liburData?.keterangan || "Hari Libur Nasional";
+
+  // 2. Cek apakah ada Hari Tidak Efektif untuk SEMUA / SISWA / GURU
+  let hteSemua = "";
+  let hteSiswa = "";
+  let hteGuru = "";
+  for (const row of hteList) {
+    const targets: string[] = (row.target || []).map((t: string) =>
+      String(t || "").trim().toUpperCase()
+    );
+    const ket = String(row.keterangan || "Hari Tidak Efektif").trim();
+    if (targets.includes("SEMUA")) hteSemua = ket;
+    if (targets.includes("SISWA")) hteSiswa = ket;
+    if (targets.includes("GURU") || targets.includes("TENDIK")) hteGuru = ket;
+  }
+
+  // 3. Map jadwal_mingguan ke format ScheduleEntry
+  for (const row of mingguanList) {
+    const key = String(row.target_key || "").trim().toUpperCase();
+    if (!key) continue;
+    const entry: ScheduleEntry = {
+      jamMasuk: normalizeTimeColon(row.jam_masuk) || "07:00",
+      toleransi: key === "SISWA" ? 0 : Number(row.toleransi ?? TOLERANSI_MENIT),
+      jamPulang: normalizeTimeColon(row.jam_pulang) || "14:00",
+      statusHari: row.status_hari === "Libur" ? "Libur" : "Aktif",
+      isPulangAwal: false,
+      alasanPulangAwal: "",
+    };
+
+    if (key === "SISWA") bundle.siswa = entry;
+    else if (key === "GURU" || key === "TENDIK") bundle.guru = entry;
+    else if (key === "KEPSEK" || key === "KEPALA_SEKOLAH") bundle.kepsek = entry;
+    else bundle.userSchedules[key] = entry;
+  }
+
+  // Pastikan fallback default ada jika tabel belum terisi
+  const defaultPulang = hariIso === 5 ? "10:30" : "13:30";
+  const defaultStatus = hariIso === 6 || hariIso === 7 ? "Libur" : "Aktif";
+  if (!bundle.siswa) {
+    bundle.siswa = {
+      jamMasuk: "07:00",
+      toleransi: 0,
+      jamPulang: defaultPulang,
+      statusHari: defaultStatus,
+      isPulangAwal: false,
+      alasanPulangAwal: "",
+    };
+  }
+  if (!bundle.guru) {
+    bundle.guru = {
+      jamMasuk: "07:00",
+      toleransi: TOLERANSI_MENIT,
+      jamPulang: defaultPulang,
+      statusHari: defaultStatus,
+      isPulangAwal: false,
+      alasanPulangAwal: "",
+    };
+  }
+
+  // 4. Terapkan status Libur dari hari_libur atau hari_tidak_efektif
+  if (isTanggalMerah || hteSemua) {
+    const reason = isTanggalMerah ? alasanLibur : hteSemua;
+    bundle.siswa.statusHari = "Libur";
+    bundle.guru.statusHari = "Libur";
+    if (bundle.kepsek) bundle.kepsek.statusHari = "Libur";
+    for (const k of Object.keys(bundle.userSchedules)) {
+      bundle.userSchedules[k].statusHari = "Libur";
+    }
+    bundle.globalPulangAwalReason = "";
+    void reason;
+  } else {
+    if (hteSiswa) bundle.siswa.statusHari = "Libur";
+    if (hteGuru) {
+      bundle.guru.statusHari = "Libur";
+      if (bundle.kepsek) bundle.kepsek.statusHari = "Libur";
+    }
+  }
+
+  // 5. Terapkan jadwal_pulang_awal jika hari ini Aktif
+  for (const pa of pulangAwalList) {
+    const key = String(pa.target_key || "SISWA").trim().toUpperCase();
+    const jamPa = normalizeTimeColon(pa.jam_pulang);
+    const alasanPa = sanitizePulangAwalReason(pa.alasan || "Pulang Lebih Awal");
+    if (!alasanPa) continue;
+
+    if (key === "SISWA" || key === "SEMUA") {
+      if (bundle.siswa.statusHari !== "Libur") {
+        if (jamPa) bundle.siswa.jamPulang = jamPa;
+        bundle.siswa.isPulangAwal = true;
+        bundle.siswa.alasanPulangAwal = alasanPa;
+        bundle.globalPulangAwalReason = alasanPa;
+        bundle.globalPulangAwalJam = jamPa;
+      }
+    } else {
+      bundle.pulangAwalMap[key] = alasanPa;
+      if (bundle.userSchedules[key] && bundle.userSchedules[key].statusHari !== "Libur") {
+        if (jamPa) bundle.userSchedules[key].jamPulang = jamPa;
+        bundle.userSchedules[key].isPulangAwal = true;
+        bundle.userSchedules[key].alasanPulangAwal = alasanPa;
+      }
+    }
+  }
+
+  return bundle;
+}
+
 async function fetchScheduleFromGas(
   forceRefresh = false,
   tanggalIso = ""
@@ -866,135 +1025,9 @@ async function fetchScheduleFromGas(
     return cachedGasSchedule;
   }
 
-  let dbBundle: GasScheduleBundle | null = null;
-  if (!forceRefresh && tanggalIso) {
-    dbBundle = await loadScheduleFromSupabase(tanggalIso);
-    if (
-      dbBundle &&
-      (dbBundle.siswa ||
-        dbBundle.guru ||
-        Object.keys(dbBundle.userSchedules).length > 0) &&
-      dbBundle.globalPulangAwalReason
-    ) {
-      cachedGasSchedule = dbBundle;
-      return dbBundle;
-    }
-  }
-
-  if (GAS_WEBAPP_URL.startsWith("http")) {
-    for (const actionName of ["liveFeed", "getSchedule"]) {
-      try {
-        const sep = GAS_WEBAPP_URL.includes("?") ? "&" : "?";
-        const controller = new AbortController();
-        const timeoutId = setTimeout(
-          () => controller.abort(),
-          GAS_SCHEDULE_TIMEOUT_MS
-        );
-        const dateParam = tanggalIso
-          ? `&tanggal=${encodeURIComponent(tanggalIso)}`
-          : "";
-
-        const res = await fetch(
-          `${GAS_WEBAPP_URL}${sep}action=${encodeURIComponent(actionName)}${dateParam}`,
-          { method: "GET", redirect: "follow", signal: controller.signal }
-        );
-        clearTimeout(timeoutId);
-
-        if (!res.ok) continue;
-        const json = await res.json();
-        if (!json || json.success === false) continue;
-
-        const root =
-          json.data && typeof json.data === "object" ? json.data : json;
-        const sched =
-          root.schedule && typeof root.schedule === "object"
-            ? root.schedule
-            : root;
-
-        const siswaSched = (sched.siswa ||
-          json.schedule ||
-          json.siswaSchedule ||
-          null) as ScheduleEntry | null;
-        const guruSched = (sched.guru ||
-          json.guruSchedule ||
-          json.todayGuruScheduleConfig ||
-          null) as ScheduleEntry | null;
-        const kepsekSched = (sched.kepsek ||
-          json.kepsekSchedule ||
-          json.kepalaSekolahSchedule ||
-          null) as ScheduleEntry | null;
-
-        const mergedUsers = {
-          ...normalizeUserScheduleMap(json.guruSchedules),
-          ...normalizeUserScheduleMap(json.userSchedules),
-          ...normalizeUserScheduleMap(json.todayUserSchedulesMap),
-          ...normalizeUserScheduleMap(sched.byUserId),
-        };
-        const mergedPulangAwal = {
-          ...normalizePulangAwalMap(json.pulangAwal),
-          ...normalizePulangAwalMap(json.pulangAwalList),
-          ...normalizePulangAwalMap(json.izinPulangAwal),
-          ...normalizePulangAwalMap(root.pulangAwal),
-          ...normalizePulangAwalMap(root.pulangAwalList),
-          ...normalizePulangAwalMap(root.izinPulangAwal),
-        };
-
-        const globalPaReason = sanitizePulangAwalReason(
-          siswaSched?.alasanPulangAwal ||
-            guruSched?.alasanPulangAwal ||
-            json.alasanPulangAwal ||
-            root.alasanPulangAwal ||
-            ""
-        );
-        const isGlobalPa =
-          Boolean(siswaSched?.isPulangAwal) ||
-          Boolean(guruSched?.isPulangAwal) ||
-          Boolean(json.isPulangAwal) ||
-          Boolean(globalPaReason);
-
-        if (
-          siswaSched ||
-          guruSched ||
-          kepsekSched ||
-          Object.keys(mergedUsers).length > 0 ||
-          Object.keys(mergedPulangAwal).length > 0 ||
-          globalPaReason
-        ) {
-          cachedGasSchedule = {
-            fetchedAt: Date.now(),
-            tanggalIso,
-            siswa: dbBundle?.siswa || siswaSched,
-            guru: dbBundle?.guru || guruSched,
-            kepsek: dbBundle?.kepsek || kepsekSched,
-            userSchedules: {
-              ...mergedUsers,
-              ...(dbBundle?.userSchedules || {}),
-            },
-            pulangAwalMap: mergedPulangAwal,
-            globalPulangAwalReason: globalPaReason,
-            globalPulangAwalJam: isGlobalPa
-              ? normalizeTimeColon(
-                  siswaSched?.jamPulang || guruSched?.jamPulang || ""
-                )
-              : "",
-          };
-
-          if (tanggalIso && (forceRefresh || !dbBundle || globalPaReason)) {
-            runInBackground(
-              persistScheduleToSupabase(tanggalIso, cachedGasSchedule)
-            );
-          }
-          return cachedGasSchedule;
-        }
-      } catch (_) {}
-    }
-  }
-
-  if (dbBundle) {
-    cachedGasSchedule = dbBundle;
-    return dbBundle;
-  }
-  return cachedGasSchedule;
+  const freshBundle = await resolveScheduleFromSupabase(tanggalIso);
+  cachedGasSchedule = freshBundle;
+  return freshBundle;
 }
 
 function getEffectiveEntryForUser(params: {
@@ -1810,13 +1843,17 @@ Deno.serve(async (req: Request) => {
       const { tanggalIso: todayWib } = getWibTimestamp();
       const targetDateIso = normalizeDateToIso(payload.tanggal, todayWib);
       cachedGasSchedule.fetchedAt = 0;
-      const freshBundle = await fetchScheduleFromGas(true, targetDateIso);
-      await persistScheduleToSupabase(targetDateIso, freshBundle);
+      const freshBundle = await resolveScheduleFromSupabase(targetDateIso);
+      cachedGasSchedule = freshBundle;
 
       return new Response(
         JSON.stringify({
           success: true,
+          source: "supabase_4_tables",
           tanggal: targetDateIso,
+          status_siswa: freshBundle.siswa?.statusHari || "Aktif",
+          jam_masuk_siswa: freshBundle.siswa?.jamMasuk || "07:00",
+          jam_pulang_siswa: freshBundle.siswa?.jamPulang || "13:30",
           pulang_awal_alasan: freshBundle.globalPulangAwalReason || null,
           total_user_schedules: Object.keys(freshBundle.userSchedules).length,
         }),
