@@ -3865,16 +3865,81 @@
     }
 
     function openSyncPhotoModal() { const m = document.getElementById("modalSyncPhoto"); m.classList.remove("hidden"); m.classList.add("flex"); }
-    function executeUploadPhotosToSupabase() {
-      const folderInput = document.getElementById("syncDriveFolderIdInput").value.trim();
-      if (!folderInput) { showToast("Tempelkan Link Folder atau ID Folder Google Drive!", "error"); return; }
+    async function executeUploadPhotosToSupabase() {
+      const fileInput = document.getElementById("syncSupabaseFilesInput");
+      if (!fileInput) {
+        showToast("Elemen input file (#syncSupabaseFilesInput) tidak ditemukan di HTML!", "error");
+        return;
+      }
+
+      const files = Array.from(fileInput.files || []);
+      if (!files.length) {
+        showToast("Pilih minimal 1 file foto terlebih dahulu!", "error");
+        return;
+      }
+
       const btn = document.getElementById("btnExecuteSyncPhoto");
-      btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyinkronkan...';
-      google.script.run.withSuccessHandler(function(res) {
-        btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-rotate mr-1"></i> Mulai Sinkronisasi Foto';
-        showToast(res ? res.message : "Sinkronisasi selesai.", res && res.success ? "success" : "error");
-        closeModal("modalSyncPhoto"); loadAdminDashboard();
-      }).syncPhotosFromDriveFolder(folderInput);
+      const progressEl = document.getElementById("syncPhotoProgressText");
+      const BUCKET = "foto-profil";
+
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Mengunggah...';
+      }
+      if (progressEl) progressEl.classList.remove("hidden");
+
+      let sukses = 0, gagal = 0, tidakCocok = 0;
+
+      const validIds = new Set();
+      if (adminDataCache) {
+        (adminDataCache.siswaList || []).forEach(s => validIds.add(String(s.nis).trim()));
+        (adminDataCache.guruList || []).forEach(g => validIds.add(String(g.nip).trim()));
+      }
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const idUser = file.name.replace(/\.[^/.]+$/, "").trim();
+        const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+        const filePath = `${idUser}.${ext}`;
+
+        if (progressEl) progressEl.textContent = `Memproses ${i + 1} dari ${files.length}: ${file.name}...`;
+
+        try {
+          const { error: uploadErr } = await sb.storage
+            .from(BUCKET)
+            .upload(filePath, file, { upsert: true, contentType: file.type || "image/jpeg" });
+          if (uploadErr) throw uploadErr;
+
+          const { data: pubData } = sb.storage.from(BUCKET).getPublicUrl(filePath);
+          const publicUrl = `${pubData.publicUrl}?v=${Date.now()}`;
+
+          if (validIds.size === 0 || validIds.has(idUser)) {
+            const { error: dbErr } = await sb
+              .from("users")
+              .update({ foto_url: publicUrl })
+              .eq("id_user", idUser);
+            if (dbErr) throw dbErr;
+            sukses++;
+          } else {
+            tidakCocok++;
+          }
+        } catch (err) {
+          console.error(`Gagal upload ${file.name}:`, err);
+          gagal++;
+        }
+      }
+
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up mr-1"></i> Mulai Upload & Sinkron';
+      }
+      if (progressEl) {
+        progressEl.textContent = `Selesai! Berhasil: ${sukses}, Gagal: ${gagal}, ID tidak ditemukan: ${tidakCocok}`;
+      }
+      showToast(`Sinkronisasi selesai (${sukses} foto berhasil diunggah).`, sukses > 0 ? "success" : "error");
+
+      fileInput.value = "";
+      if (sukses > 0) loadAdminDashboard();
     }
 
     function generateIdCardsPreview() {
