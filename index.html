@@ -954,9 +954,17 @@
       try {
         const raw = localStorage.getItem(FACE_DESCRIPTORS_CACHE_KEY);
         const parsed = raw ? JSON.parse(raw) : {};
+        const normalized = {};
         if (parsed && typeof parsed === "object") {
-          faceDescriptorsCache = parsed;
+          Object.entries(parsed).forEach(([id, val]) => {
+            if (Array.isArray(val) && val.length === 128) {
+              normalized[id] = val;
+            } else if (val && Array.isArray(val.descriptor) && val.descriptor.length === 128) {
+              normalized[id] = val.descriptor;
+            }
+          });
         }
+        faceDescriptorsCache = normalized;
       } catch (e) {
         faceDescriptorsCache = {};
       }
@@ -1058,7 +1066,7 @@
       });
     }
 
-        /**
+    /**
      * Helper: Memuat gambar dengan aman dari error CORS & tainted canvas
      */
     async function loadImageCorsSafe(url) {
@@ -1143,7 +1151,7 @@
       }
     
       // 2. Muat cache descriptor yang sudah tersimpan di localStorage (1x baca)
-      const CACHE_KEY = "absensi_face_descriptors_v2";
+      const CACHE_KEY = FACE_DESCRIPTORS_CACHE_KEY;
       let cachedMap = {};
       if (!forceRefresh) {
         try {
@@ -1214,26 +1222,28 @@
         }
       }
     
-      // 3. Simpan cache descriptor ke localStorage HANYA 1 KALI setelah loop selesai
+      // 3. Perbarui memori & simpan cache descriptor ke localStorage
+      if (typeof window !== "undefined") {
+        window.__faceDescriptorsCache = results;
+      }
+
+      const cleanCacheMap = {};
+      results.forEach(item => {
+        cleanCacheMap[item.id_user] = Array.from(item.descriptor);
+      });
+      faceDescriptorsCache = cleanCacheMap;
+
       try {
         localStorage.setItem(CACHE_KEY, JSON.stringify(cachedMap));
       } catch (storageErr) {
         console.warn("[FaceSync] Cache localStorage penuh, descriptor tetap aktif di memori:", storageErr.message);
       }
-    
+
       console.info(
         `[FaceSync] Selesai. Total aktif: ${results.length} | Baru diekstrak: ${updatedCount} | Gagal: ${failedCount}`
       );
-    
-      // Perbarui variabel global faceMatcher / daftar descriptor jika dipakai di kode Anda
-      if (typeof window !== "undefined") {
-        window.__faceDescriptorsCache = results;
-      }
-    
-      results.forEach(item => {
-        faceDescriptorsCache[item.id_user] = Array.from(item.descriptor);
-      });
-      persistFaceDescriptorsCache();
+
+      updateFaceRegisteredCountUI();
       rebuildFaceFloatCache();
       return results;
     }
@@ -4673,13 +4683,17 @@
       );
 
       const logId = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
-      const historyDetail = isManualEntry
-        ? `Manual ${modeLabel} • ${alasanFinal} (${tanggalScan} ${waktuScan})`
+      const shortLabel = isManualEntry
+        ? cleanShortAlasan(alasanFinal, "Manual")
         : lateInfo.isLate
-          ? `Presensi ${modeLabel} • ${lateInfo.text || "Terlambat"} • ${resolvedSourceLabel}`
+          ? `Terlambat ${lateInfo.lateMinutes > 0 ? lateInfo.lateMinutes + "m" : ""}`.trim()
           : isPulangAwalToday
-            ? `Pulang Awal (${alasanFinal}) • ${resolvedSourceLabel}`
-            : `Presensi ${modeLabel} • ${resolvedSourceLabel} • ${isOfflineNow ? "Antrean Offline" : "Mengirim ke Supabase..."}`;
+            ? cleanShortAlasan(alasanFinal, "Pulang Awal")
+            : (resolvedSource === "FACE" ? "Lupa Kartu" : modeLabel);
+      
+      const historyDetail = isOfflineNow
+        ? `${shortLabel} • Offline ⏳`
+        : `${shortLabel} • Sheet ⏳ • Notif ⏳`;
 
       prependHistory(
         waktuScan,
@@ -5399,6 +5413,39 @@
       };
     }
 
+    function formatCompactSyncTags(gsheetStatus, tgStatus) {
+      const gs = String(gsheetStatus || "").toUpperCase();
+      const tg = String(tgStatus || "").toUpperCase();
+    
+      let sheetTag = "Sheet ⏳";
+      if (gs === "SYNCED" || gs === "SENT" || gs === "SUCCESS" || gs === "OK") {
+        sheetTag = "Sheet ✓";
+      } else if (gs === "GAS_REJECTED" || gs === "FAILED" || gs === "ERROR") {
+        sheetTag = "Sheet ✗";
+      }
+    
+      let notifTag = "Notif ⏳";
+      if (tg === "SENT" || tg === "SYNCED" || tg === "SUCCESS" || tg === "OK") {
+        notifTag = "Notif ✓";
+      } else if (tg === "FAILED" || tg === "ERROR") {
+        notifTag = "Notif ✗";
+      }
+    
+      return `${sheetTag} • ${notifTag}`;
+    }
+    
+    function cleanShortAlasan(rawText, fallbackText = "Presensi Masuk") {
+      const txt = String(rawText || "").trim();
+      if (!txt) return fallbackText;
+      // Hapus teks tambahan dalam kurung seperti "(Input ADMIN • Kelas 7A)" agar ringkas
+      const cleaned = txt
+        .replace(/\s*\(Input\s+(ADMIN|PIKET)[^)]*\)/gi, "")
+        .replace(/\s*\(Scan Wajah\)/gi, "")
+        .replace(/\s*•\s*Offline Scan.*$/gi, "")
+        .trim();
+      return cleaned || fallbackText;
+    }
+    
     function buildLiveFeedLogsFromSupabase(rows) {
       const todayDate = getTodayWibDateStr();
       let failedGasCounter = 0;
@@ -5410,7 +5457,10 @@
     
         const code = String(r.id_user || "").trim().toUpperCase();
         const gsheetStatus = String(r.gsheet_status || "").toUpperCase();
+        const tgStatus = String(r.tg_push_status || "").toUpperCase();
         if (gsheetStatus === "GAS_REJECTED") failedGasCounter++;
+    
+        const syncTags = formatCompactSyncTags(gsheetStatus, tgStatus);
     
         const cachedProf = getCachedUserProfile(code);
         const title = r.nama
@@ -5420,22 +5470,25 @@
         const hasIn = Boolean(r.jam_masuk && String(r.jam_masuk).trim() !== "-");
         const hasOut = Boolean(r.jam_pulang && String(r.jam_pulang).trim() !== "-");
     
-        // 1. LOG MASUK (selalu tampil sebagai MASUK / TERLAMBAT)
+        // 1. LOG MASUK
         if (hasIn) {
           const inTime = String(r.jam_masuk).slice(0, 5);
           const inMetode = r.metode_masuk || r.metode || "Scanner 1 (HID • CR)";
           const inSlot = detectSourceTypeFromMetode(inMetode);
-          const inMeta = getScannerSlotMeta(inSlot);
           const lateInfo = checkLateStatus("IN", inTime, cachedProf, code);
     
           if (code) markAttendedToday(code, "IN", inTime);
+    
+          const baseKet = lateInfo.isLate
+            ? `Terlambat ${lateInfo.lateMinutes > 0 ? lateInfo.lateMinutes + "m" : ""}`.trim()
+            : cleanShortAlasan(r.alasan || r.keterangan, "Masuk");
     
           expandedFeed.push({
             id: `sb_${r.id}_IN`,
             time: inTime,
             sortKey: `${rowDate}T${String(r.jam_masuk).slice(0, 8)}`,
             title,
-            detail: `${lateInfo.isLate ? lateInfo.text : (r.keterangan || r.alasan || "Presensi Masuk")}\n${inMeta.defaultLabel}`,
+            detail: `${baseKet} • ${syncTags}`,
             isOk: gsheetStatus !== "FAILED",
             badge: gsheetStatus === "GAS_REJECTED"
               ? "RETRY GAS"
@@ -5449,12 +5502,11 @@
           });
         }
     
-        // 2. LOG PULANG (selalu tampil sebagai PULANG / PULANG AWAL)
+        // 2. LOG PULANG
         if (hasOut) {
           const outTime = String(r.jam_pulang).slice(0, 5);
           const outMetode = r.metode_pulang || r.metode || "Scanner 1 (HID • CR)";
           const outSlot = detectSourceTypeFromMetode(outMetode);
-          const outMeta = getScannerSlotMeta(outSlot);
     
           if (code) markAttendedToday(code, "OUT", outTime);
     
@@ -5463,12 +5515,14 @@
             ? "RETRY GAS"
             : (isEarlyLeave ? "PULANG AWAL" : "PULANG");
     
+          const baseKet = cleanShortAlasan(r.alasan, "Pulang");
+    
           expandedFeed.push({
             id: `sb_${r.id}_OUT`,
             time: outTime,
             sortKey: `${rowDate}T${String(r.jam_pulang).slice(0, 8)}`,
             title,
-            detail: `${r.alasan || "Presensi Pulang"}\n${outMeta.defaultLabel}`,
+            detail: `${baseKet} • ${syncTags}`,
             isOk: gsheetStatus !== "FAILED",
             badge: outBadge,
             isSyncing: gsheetStatus === "GAS_REJECTED" || gsheetStatus === "PENDING" || !gsheetStatus,
@@ -5480,21 +5534,22 @@
           });
         }
     
-        // 3. Fallback jika baris lama di DB belum punya jam_masuk & jam_pulang
+        // 3. Fallback jika baris lama belum punya jam_masuk & jam_pulang
         if (!hasIn && !hasOut) {
           const dt = formatIsoToWibParts(r.created_at);
           const mode = String(r.mode || "IN").toUpperCase() === "OUT" ? "OUT" : "IN";
           const slot = detectSourceTypeFromMetode(r.metode || "");
-          const meta = getScannerSlotMeta(slot);
     
           if (code) markAttendedToday(code, mode, dt.time);
+    
+          const baseKet = cleanShortAlasan(r.alasan || r.keterangan, mode === "OUT" ? "Pulang" : "Masuk");
     
           expandedFeed.push({
             id: `sb_${r.id}_${mode}`,
             time: dt.time,
             sortKey: r.created_at,
             title,
-            detail: `${r.keterangan || r.alasan || (mode === "OUT" ? "Presensi Pulang" : "Presensi Masuk")}\n${meta.defaultLabel}`,
+            detail: `${baseKet} • ${syncTags}`,
             isOk: gsheetStatus !== "FAILED",
             badge: gsheetStatus === "GAS_REJECTED"
               ? "RETRY GAS"
@@ -5529,8 +5584,6 @@
 
       try {
         const todayDate = getTodayWibDateStr();
-        const startWib = `${todayDate}T00:00:00+07:00`;
-        const endWib = `${todayDate}T23:59:59.999+07:00`;
 
         const { data, error } = await sb
           .from("scan_logs")
@@ -5553,14 +5606,14 @@
         if (missingCodes.length > 0) {
           const userRes = await sb
             .from("users_public")
-            .select("id_user, nama, kelas_jabatan")
+            .select("id_user, nama, kelas_jabatan, peran, foto_url")
             .in("id_user", missingCodes);
 
           const profs = userRes.data;
           if (!userRes.error && Array.isArray(profs)) {
             profs.forEach(p => {
               if (p.id_user && p.nama) {
-                saveCachedUserProfile(p.id_user, p.nama, p.kelas_jabatan, p.role);
+                saveCachedUserProfile(p.id_user, p.nama, p.kelas_jabatan, p.peran || "", p.foto_url || "");
               }
             });
             serverLogs.forEach(l => {
