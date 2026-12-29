@@ -1902,15 +1902,32 @@
           saveDb(db);
           return { success: true, message: "Seluruh data Time Log (" + count + " baris) berhasil dihapus." };
         },
-        loginAdmin: function(user, pass) {
-          const db = getDb();
-          if (user === (db.settings.ADMIN_USER || "admin") && pass === (db.settings.ADMIN_PASS || "admin123")) {
-            return { success: true, user: { username: user, nama: "Administrator SMP Pembangunan", role: "Admin" } };
+        loginAdmin: async function(user, pass) {
+          const raw = String(user || "").trim();
+          const email = raw.includes("@") ? raw : (raw + "@smppb.sch.id");
+
+          const { data, error } = await sb.auth.signInWithPassword({
+            email: email,
+            password: String(pass || "")
+          });
+
+          if (error || !data.user) {
+            return { success: false, message: "Username/email atau password salah!" };
           }
-          if (user === "piket" && (pass === "piket123" || pass === (db.settings.PIKET_PASS || "piket123"))) {
-            return { success: true, user: { username: user, nama: "Petugas Piket", role: "Piket" } };
-          }
-          return { success: false, message: "Username atau password salah!" };
+
+          const rawRole = String(data.user.app_metadata?.role || "piket").toLowerCase();
+          const role = rawRole === "admin" ? "Admin" : "Piket";
+          const nama = role === "Admin" ? "Administrator SMP Pembangunan" : "Petugas Piket";
+
+          return {
+            success: true,
+            user: {
+              username: raw,
+              email: data.user.email,
+              nama: nama,
+              role: role
+            }
+          };
         },
         // --- AMBIL DATA DASHBOARD + LOG scan_logs HARI INI + MASTER + JADWAL ---
         getAdminDashboardData: async function() {
@@ -2433,9 +2450,22 @@
 
       loadKioskData();
       startRealtimeAutoSync();
-      if (sessionStorage.getItem("smp_admin_user")) {
-        showLoggedInAdmin(JSON.parse(sessionStorage.getItem("smp_admin_user")));
-      }
+      sb.auth.getSession().then(function({ data: { session } }) {
+        if (session && session.user) {
+          const rawRole = String(session.user.app_metadata?.role || "piket").toLowerCase();
+          const role = rawRole === "admin" ? "Admin" : "Piket";
+          const userObj = {
+            username: session.user.email.split("@")[0],
+            email: session.user.email,
+            nama: role === "Admin" ? "Administrator SMP Pembangunan" : "Petugas Piket",
+            role: role
+          };
+          sessionStorage.setItem("smp_admin_user", JSON.stringify(userObj));
+          showLoggedInAdmin(userObj);
+        } else {
+          sessionStorage.removeItem("smp_admin_user");
+        }
+      });
     });
 
     // === PENGATUR TEMA DARK / LIGHT ===
@@ -2883,6 +2913,7 @@
     }
 
     function logoutAdmin() {
+      await sb.auth.signOut();
       sessionStorage.removeItem("smp_admin_user");
       document.getElementById("adminLoginBox").classList.remove("hidden");
       document.getElementById("adminDashboardContent").classList.add("hidden");
