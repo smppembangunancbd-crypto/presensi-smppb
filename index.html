@@ -5328,12 +5328,10 @@
         const upperStatus = String(r.status_kehadiran || "").toUpperCase();
         if (prev.jam_masuk && prev.jam_pulang) {
           prev.status_kehadiran = "HADIR";
-        } else if (upperStatus === "HADIR") {
-          prev.status_kehadiran = "HADIR";
         } else if (prev.jam_pulang || upperStatus === "PULANG" || upperStatus === "PULANG AWAL") {
           prev.status_kehadiran = upperStatus || "PULANG";
         } else {
-          prev.status_kehadiran = upperStatus || "MASUK";
+          prev.status_kehadiran = upperStatus === "TERLAMBAT" ? "TERLAMBAT" : "MASUK";
         }
     
         if (r.created_at && (!prev.created_at || r.created_at > prev.created_at)) {
@@ -5536,10 +5534,9 @@
 
         const { data, error } = await sb
           .from("scan_logs")
-          .select("id, id_user, mode, metode, alasan, status_kehadiran, keterangan, gsheet_status, tg_push_status, created_at")
-          .gte("created_at", startWib)
-          .lte("created_at", endWib)
-          .order("created_at", { ascending: false })
+          .select("id, id_user, tanggal, nama, kelas_jabatan, mode, metode, jam_masuk, jam_pulang, metode_masuk, metode_pulang, alasan, status_kehadiran, keterangan, gsheet_status, tg_push_status, created_at")
+          .eq("tanggal", todayDate)
+          .order("updated_at", { ascending: false })
           .limit(100);
 
         if (error) {
