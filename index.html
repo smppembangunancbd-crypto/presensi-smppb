@@ -1178,6 +1178,7 @@
 
       const runTick = async () => {
         if (!modal || modal.classList.contains("hidden")) return;
+        const enrollPanel = document.getElementById("faceEnrollPanel");
         if (enrollPanel && !enrollPanel.classList.contains("hidden")) return;
 
         const video = document.getElementById("faceVideoPreview");
@@ -4610,6 +4611,11 @@
                 statusKehadiranVal = "PULANG AWAL";
               }
               
+              const keteranganParts = [];
+              if (job.alasan) keteranganParts.push(job.alasan);
+              if (job.isLate && job.lateText) keteranganParts.push(job.lateText);
+              if (job.isOfflineScan) keteranganParts.push(`Offline Scan (${job.tanggalScan} ${job.waktuScan} WIB)`);
+              
               const insertPayload = {
                 id_user: job.code,
                 tanggal: job.tanggalScan || getTodayWibDateStr(),
@@ -5156,6 +5162,88 @@
       badge.textContent = badgeText;
       t.textContent = title;
       d.textContent = desc;
+    }
+
+    function getDailyFeedKey(row = {}) {
+      const idUser = String(row.id_user ?? row.code ?? "").trim().toUpperCase();
+      const tanggal = String(row.tanggal ?? row.tanggalScan ?? "")
+        .trim()
+        .slice(0, 10);
+      return idUser && tanggal ? `${idUser}_${tanggal}` : String(row.id ?? row.logId ?? "");
+    }
+    
+    function collapseDailyFeedLogs(rows = []) {
+      const map = new Map();
+    
+      for (const r of rows) {
+        const idUser = String(r.id_user ?? r.code ?? "").trim().toUpperCase();
+        const tanggal = String(r.tanggal ?? r.tanggalScan ?? "")
+          .trim()
+          .slice(0, 10);
+        if (!idUser || !tanggal) continue;
+    
+        const key = `${idUser}_${tanggal}`;
+        const prev = map.get(key) || {
+          key,
+          id: r.id || r.logId || key,
+          logId: r.logId || r.id || key,
+          id_user: idUser,
+          code: idUser,
+          tanggal,
+          tanggalScan: tanggal,
+          nama: r.nama || r.title || idUser,
+          kelas_jabatan: r.kelas_jabatan || "",
+          jam_masuk: null,
+          jam_pulang: null,
+          status_kehadiran: "MASUK",
+          metode: r.metode || r.sourceLabel || "",
+          keterangan: "",
+          gsheet_status: r.gsheet_status || "PENDING",
+          created_at: r.created_at || "",
+        };
+    
+        const jamMasuk = r.jam_masuk || (r.mode === "IN" ? (r.waktuScan || null) : null);
+        const jamPulang = r.jam_pulang || (r.mode === "OUT" ? (r.waktuScan || null) : null);
+    
+        prev.nama = (prev.nama && prev.nama !== idUser) ? prev.nama : (r.nama || prev.nama);
+        prev.kelas_jabatan = prev.kelas_jabatan || r.kelas_jabatan || "";
+        prev.jam_masuk = prev.jam_masuk || jamMasuk;
+        prev.jam_pulang = jamPulang || prev.jam_pulang;
+        prev.metode = r.metode || prev.metode;
+        prev.gsheet_status = r.gsheet_status || prev.gsheet_status;
+    
+        if (r.keterangan) {
+          const mergedKet = new Set(
+            `${prev.keterangan} • ${r.keterangan}`
+              .split("•")
+              .map((s) => s.trim())
+              .filter(Boolean)
+          );
+          prev.keterangan = [...mergedKet].join(" • ");
+        }
+    
+        const upperStatus = String(r.status_kehadiran || "").toUpperCase();
+        if (prev.jam_masuk && prev.jam_pulang) {
+          prev.status_kehadiran = "HADIR";
+        } else if (upperStatus === "HADIR") {
+          prev.status_kehadiran = "HADIR";
+        } else if (prev.jam_pulang || upperStatus === "PULANG" || upperStatus === "PULANG AWAL") {
+          prev.status_kehadiran = upperStatus || "PULANG";
+        } else {
+          prev.status_kehadiran = upperStatus || "MASUK";
+        }
+    
+        if (r.created_at && (!prev.created_at || r.created_at > prev.created_at)) {
+          prev.created_at = r.created_at;
+          prev.id = r.id || prev.id;
+        }
+    
+        map.set(key, prev);
+      }
+    
+      return [...map.values()].sort((a, b) =>
+        String(b.created_at || "").localeCompare(String(a.created_at || ""))
+      );
     }
 
     function prependHistory(time, title, detail, isOk, id = "", badge = "", rawCode = "", scannerSlot = "HID_CR", mode = "IN") {
