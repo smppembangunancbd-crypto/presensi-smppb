@@ -5417,10 +5417,10 @@
           ? (r.kelas_jabatan ? `${r.nama} (${r.kelas_jabatan})` : r.nama)
           : formatUserDisplay(code, cachedProf);
     
-        const hasIn = Boolean(r.jam_masuk);
-        const hasOut = Boolean(r.jam_pulang);
+        const hasIn = Boolean(r.jam_masuk && String(r.jam_masuk).trim() !== "-");
+        const hasOut = Boolean(r.jam_pulang && String(r.jam_pulang).trim() !== "-");
     
-        // 1. Baris IN (selalu tampil sebagai MASUK atau TERLAMBAT)
+        // 1. LOG MASUK (selalu tampil sebagai MASUK / TERLAMBAT)
         if (hasIn) {
           const inTime = String(r.jam_masuk).slice(0, 5);
           const inMetode = r.metode_masuk || r.metode || "Scanner 1 (HID • CR)";
@@ -5449,7 +5449,7 @@
           });
         }
     
-        // 2. Baris OUT (jika sudah ada jam_masuk, badge utama jadi HADIR dengan keterangan Pulang)
+        // 2. LOG PULANG (selalu tampil sebagai PULANG / PULANG AWAL)
         if (hasOut) {
           const outTime = String(r.jam_pulang).slice(0, 5);
           const outMetode = r.metode_pulang || r.metode || "Scanner 1 (HID • CR)";
@@ -5461,16 +5461,14 @@
           const isEarlyLeave = !hasIn && Boolean(r.alasan) && outSlot !== "FACE";
           const outBadge = gsheetStatus === "GAS_REJECTED"
             ? "RETRY GAS"
-            : (hasIn ? "HADIR" : (isEarlyLeave ? "PULANG AWAL" : "PULANG"));
-    
-          const outSubLabel = isEarlyLeave ? "(Pulang Awal)" : "(Pulang)";
+            : (isEarlyLeave ? "PULANG AWAL" : "PULANG");
     
           expandedFeed.push({
             id: `sb_${r.id}_OUT`,
             time: outTime,
             sortKey: `${rowDate}T${String(r.jam_pulang).slice(0, 8)}`,
             title,
-            detail: `${r.alasan || "Presensi Pulang"} ${outSubLabel}\n${outMeta.defaultLabel}`,
+            detail: `${r.alasan || "Presensi Pulang"}\n${outMeta.defaultLabel}`,
             isOk: gsheetStatus !== "FAILED",
             badge: outBadge,
             isSyncing: gsheetStatus === "GAS_REJECTED" || gsheetStatus === "PENDING" || !gsheetStatus,
@@ -5482,7 +5480,7 @@
           });
         }
     
-        // 3. Fallback jika baris lama belum punya jam_masuk / jam_pulang
+        // 3. Fallback jika baris lama di DB belum punya jam_masuk & jam_pulang
         if (!hasIn && !hasOut) {
           const dt = formatIsoToWibParts(r.created_at);
           const mode = String(r.mode || "IN").toUpperCase() === "OUT" ? "OUT" : "IN";
@@ -5500,7 +5498,7 @@
             isOk: gsheetStatus !== "FAILED",
             badge: gsheetStatus === "GAS_REJECTED"
               ? "RETRY GAS"
-              : (String(r.status_kehadiran || "").toUpperCase() || mode),
+              : (mode === "OUT" ? "PULANG" : "MASUK"),
             isSyncing: gsheetStatus === "GAS_REJECTED" || gsheetStatus === "PENDING" || !gsheetStatus,
             isOptimistic: false,
             rawCode: code,
