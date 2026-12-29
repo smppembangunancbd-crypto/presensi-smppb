@@ -3020,8 +3020,6 @@
         ? `<span class="truncate">${escapeHtmlAttr(cleanSubText)}</span>${badgesHtml}`
         : badgesHtml;
       if (params.timeText) timeEl.textContent = params.timeText;
-        timeEl.textContent = params.timeText;
-      }
 
       if (status === "error") {
         card.className = "bg-rose-950/50 border-2 border-rose-500/80 rounded-2xl p-3 sm:p-3.5 space-y-2 transition-all shadow-lg shadow-rose-500/10";
@@ -5645,10 +5643,12 @@
             time: outTime,
             sortKey: `${rowDate}T${String(r.jam_pulang).slice(0, 8)}`,
             title,
-            detail: `${baseKet} • ${syncTags}`,
-            isOk: gsheetStatus !== "FAILED",
+            detail: baseKet,
+            gsheetStatus: outSheetStatus,
+            tgStatus: outTgStatus,
+            isOk: outSheetStatus !== "FAILED",
             badge: outBadge,
-            isSyncing: gsheetStatus === "GAS_REJECTED" || gsheetStatus === "PENDING" || !gsheetStatus,
+            isSyncing: outSheetStatus === "GAS_REJECTED" || outSheetStatus === "PENDING" || !outSheetStatus,
             isOptimistic: false,
             rawCode: code,
             mode: "OUT",
@@ -5672,7 +5672,9 @@
             time: dt.time,
             sortKey: r.created_at,
             title,
-            detail: `${baseKet} • ${syncTags}`,
+            detail: baseKet,
+            gsheetStatus,
+            tgStatus,
             isOk: gsheetStatus !== "FAILED",
             badge: gsheetStatus === "GAS_REJECTED"
               ? "RETRY GAS"
@@ -5690,6 +5692,12 @@
       failedGasCountToday = failedGasCounter;
       updateRetryGasButtonUI();
       return expandedFeed.sort((a, b) => String(b.sortKey).localeCompare(String(a.sortKey)));
+    }
+
+    function stripLegacySyncText(text) {
+      return String(text || "")
+        .replace(/\s*•\s*Sheet\s+[✓✗↻-]\s*•\s*Tele\s+[✓✗↻-]\s*•\s*Push\s+[✓✗↻-]/gi, "")
+        .trim();
     }
     
     async function fetchLiveAttendanceFeed(isManual = false) {
