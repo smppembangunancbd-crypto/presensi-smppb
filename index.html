@@ -5035,30 +5035,9 @@
       }
 
       if (badgeIconWrap) {
-        if (hasPhoto) {
-          const cleanGlyphClass = String(icon.className || "fa-solid fa-check").replace(/\bhidden\b/g, "").trim();
-          badgeIconWrap.innerHTML = `<i class="${cleanGlyphClass}"></i>`;
-
-          let badgeColorCls = "bg-emerald-500 text-slate-950";
-          if (item.kind === "error") {
-            badgeColorCls = "bg-rose-500 text-white";
-          } else if (item.isLate || (item.mode === "OUT" && item.isPulangAwal) || slotMeta.code === "MANUAL") {
-            badgeColorCls = "bg-amber-500 text-slate-950";
-          } else if (item.mode === "OUT") {
-            badgeColorCls = "bg-blue-500 text-white";
-          } else if (slotMeta.code === "FACE") {
-            badgeColorCls = "bg-fuchsia-500 text-white";
-          } else if (isCenterSlot) {
-            badgeColorCls = "bg-purple-500 text-white";
-          } else if (cardSlotKey === "HID_TAB") {
-            badgeColorCls = "bg-cyan-500 text-slate-950";
-          }
-
-          badgeIconWrap.className = `absolute -bottom-1 -right-1 w-8 h-8 rounded-full ${badgeColorCls} border-2 border-slate-900 flex items-center justify-center text-sm shadow-lg`;
-          badgeIconWrap.classList.remove("hidden");
-        } else {
-          badgeIconWrap.classList.add("hidden");
-        }
+        badgeIconWrap.innerHTML = "";
+        badgeIconWrap.classList.add("hidden");
+        badgeIconWrap.style.display = "none";
       }
 
       clearSlotTimers(cardSlotKey);
