@@ -1503,19 +1503,58 @@
           if (pa) { sch.jamPulang = pa.jamPulang; sch.isPulangAwal = true; sch.alasanPulangAwal = pa.alasan; }
           return { settings: db.settings, todaySchedule: sch, directory: directory, recentScans: recentScans };
         },
+        // Helper: Petakan baris tabel izin_sakit ke format log seragam
+        mapIzinSakitToLog_: function(row, fallbackDate) {
+          const tgl = row.tanggal || (row.created_at ? row.created_at.slice(0, 10) : fallbackDate);
+          const waktu = row.created_at
+            ? new Date(row.created_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", hour12: false }).replace(".", ":")
+            : "-";
+          const statusVal = row.status_kehadiran || row.jenis || row.status || "Izin";
+          return {
+            idAbsen: row.id ? ("IZIN_" + row.id) : ("IZIN_" + (row.id_user || "") + "_" + tgl),
+            tanggal: tgl,
+            idUser: row.id_user || row.user_id || "",
+            nama: row.nama || "-",
+            peran: row.peran || "Siswa",
+            kelasJabatan: row.kelas_jabatan || "-",
+            jamMasuk: "-",
+            jamPulang: "-",
+            status: statusVal,
+            status_kehadiran: statusVal,
+            metode: "Izin/Sakit",
+            keterangan: row.keterangan || "-",
+            createdAtSort: row.created_at || (tgl + "T00:00:00+07:00"),
+            waktuIzin: waktu
+          };
+        },
+
         getFastLiveFeed: async function() {
           try {
             const todayLocal = getTodayLocalDate();
             const { start, end } = getWibDayRange(todayLocal);
-            const { data, error } = await sb
-              .from("scan_logs")
-              .select("*")
-              .gte("created_at", start)
-              .lte("created_at", end)
-              .order("created_at", { ascending: false })
-              .limit(30);
-            if (error) { console.error("Gagal load getFastLiveFeed:", error); return { success: false, recentScans: [] }; }
-            const recentScans = (data || []).map(row => ({
+
+            const [
+              { data: scanData, error: scanErr },
+              { data: izinData, error: izinErr }
+            ] = await Promise.all([
+              sb.from("scan_logs")
+                .select("*")
+                .gte("created_at", start)
+                .lte("created_at", end)
+                .order("created_at", { ascending: false })
+                .limit(50),
+              sb.from("izin_sakit")
+                .select("*")
+                .gte("created_at", start)
+                .lte("created_at", end)
+                .order("created_at", { ascending: false })
+                .limit(50)
+            ]);
+
+            if (scanErr) console.error("Gagal load scan_logs (live):", scanErr);
+            if (izinErr) console.error("Gagal load izin_sakit (live):", izinErr);
+
+            const scanLogs = (scanData || []).map(row => ({
               idAbsen: row.id_absen || row.id || "",
               tanggal: row.created_at ? row.created_at.slice(0, 10) : todayLocal,
               idUser: row.id_user || row.user_id || "",
@@ -1525,10 +1564,19 @@
               jamMasuk: row.jam_masuk || row.waktu_masuk || "-",
               jamPulang: row.jam_pulang || row.waktu_pulang || "-",
               status: row.status_kehadiran || row.status || "Hadir",
+              status_kehadiran: row.status_kehadiran || row.status || "Hadir",
               metode: row.metode || "-",
-              keterangan: row.keterangan || "-"
+              keterangan: row.keterangan || "-",
+              createdAtSort: row.created_at || ""
             }));
-            return { success: true, recentScans: recentScans };
+
+            const izinLogs = (izinData || []).map(row => handlers.mapIzinSakitToLog_(row, todayLocal));
+
+            const combined = scanLogs.concat(izinLogs).sort((a, b) => {
+              return String(b.createdAtSort || "").localeCompare(String(a.createdAtSort || ""));
+            });
+
+            return { success: true, recentScans: combined };
           } catch (err) {
             console.error("Error getFastLiveFeed:", err);
             return { success: false, recentScans: [] };
@@ -1739,6 +1787,7 @@
             const [
               { data: usersData, error: usersError },
               { data: logsData, error: logsError },
+              { data: izinSakitData, error: izinSakitError },
               { data: manualData, error: manualError },
               { data: jmData, error: jmError },
               { data: liburData, error: liburError },
@@ -1753,6 +1802,11 @@
                 .gte("created_at", start)
                 .lte("created_at", end)
                 .order("created_at", { ascending: false }),
+              sb.from("izin_sakit")
+                .select("*")
+                .gte("created_at", start)
+                .lte("created_at", end)
+                .order("created_at", { ascending: false }),
               sb.from("scan_logs")
                 .select("*")
                 .in("metode", ["Manual Piket", "Darurat Massal"])
@@ -1763,6 +1817,8 @@
               sb.from("hari_tidak_efektif").select("*").order("tanggal_mulai", { ascending: false }),
               sb.from("jadwal_pulang_awal").select("*").order("tanggal", { ascending: false })
             ]);
+
+            if (izinSakitError) console.error("Gagal load izin_sakit:", izinSakitError);
 
             if (usersError) console.error("Gagal load users:", usersError);
             if (logsError) console.error("Gagal load scan_logs:", logsError);
@@ -1814,13 +1870,18 @@
               jamMasuk: row.jam_masuk || row.waktu_masuk || "-",
               jamPulang: row.jam_pulang || row.waktu_pulang || "-",
               status: row.status_kehadiran || row.status || "Hadir",
+              status_kehadiran: row.status_kehadiran || row.status || "Hadir",
               metode: row.metode || "-",
-              keterangan: row.keterangan || "-"
+              keterangan: row.keterangan || "-",
+              createdAtSort: row.created_at || ""
             });
 
-            const recentLogs = (logsData || []).map(mapLog);
+            const scanLogsMapped = (logsData || []).map(mapLog);
+            const izinLogsMapped = (izinSakitData || []).map(row => handlers.mapIzinSakitToLog_(row, todayLocal));
+            const recentLogs = scanLogsMapped.concat(izinLogsMapped).sort((a, b) => {
+              return String(b.createdAtSort || "").localeCompare(String(a.createdAtSort || ""));
+            });
             const manualLogs = (manualData || []).map(mapLog);
-
             const NUM_TO_HARI = { 1: "Senin", 2: "Selasa", 3: "Rabu", 4: "Kamis", 5: "Jumat", 6: "Sabtu", 7: "Minggu" };
             const jadwalKategori = { Siswa: [], Tendik: [], "Kepala Sekolah": [] };
             const jadwalGuru = {};
@@ -2502,12 +2563,19 @@
         };
       }
       return {
-        idAbsen: raw.ID_Absen || raw.idAbsen || "", tanggal: normalizeDateStr(raw.Tanggal || raw.tanggal),
-        idUser: String(raw.ID_User || raw.idUser || raw.id || "").trim(), nama: String(raw.Nama || raw.nama || "-").trim(),
-        peran: String(raw.Peran || raw.peran || "").trim(), kelasJabatan: String(raw.Kelas_Jabatan || raw.kelasJabatan || raw.info || "-").trim(),
-        jamMasuk: String(raw.Jam_Masuk || raw.jamMasuk || "-").trim(), jamPulang: String(raw.Jam_Pulang || raw.jamPulang || "-").trim(),
-        status: String(raw.Status || raw.status || "Hadir").trim(), metode: String(raw.Metode || raw.metode || "-").trim(),
-        keterangan: String(raw.Keterangan || raw.keterangan || "-").trim(), noWa: String(raw.No_WA || raw.noWa || raw.noWaOrtu || "").trim()
+        idAbsen: raw.ID_Absen || raw.idAbsen || "",
+        tanggal: normalizeDateStr(raw.Tanggal || raw.tanggal),
+        idUser: String(raw.ID_User || raw.idUser || raw.id || "").trim(),
+        nama: String(raw.Nama || raw.nama || "-").trim(),
+        peran: String(raw.Peran || raw.peran || "").trim(),
+        kelasJabatan: String(raw.Kelas_Jabatan || raw.kelasJabatan || raw.info || "-").trim(),
+        jamMasuk: String(raw.Jam_Masuk || raw.jamMasuk || "-").trim(),
+        jamPulang: String(raw.Jam_Pulang || raw.jamPulang || "-").trim(),
+        status: String(raw.status_kehadiran || raw.Status || raw.status || "Hadir").trim(),
+        status_kehadiran: String(raw.status_kehadiran || raw.Status || raw.status || "Hadir").trim(),
+        metode: String(raw.Metode || raw.metode || "-").trim(),
+        keterangan: String(raw.Keterangan || raw.keterangan || "-").trim(),
+        noWa: String(raw.No_WA || raw.noWa || raw.noWaOrtu || "").trim()
       };
     }
 
@@ -2745,11 +2813,14 @@
         return;
       }
       tbody.innerHTML = normalizedLogs.map(function(s) {
+        const isIzinSakitRow = s.metode === "Izin/Sakit";
         const hasPulang = s.jamPulang && s.jamPulang !== "-";
-        const waktuDisplay = hasPulang
-          ? '<span class="text-slate-400 font-normal">M: ' + (s.jamMasuk || "-") + '</span><br><span class="text-blue-700 font-extrabold">P: ' + s.jamPulang + '</span>'
-          : '<span class="text-emerald-700 font-extrabold">M: ' + (s.jamMasuk || "-") + '</span>';
-        const stRaw = String(s.status || "Hadir").trim();
+        const waktuDisplay = isIzinSakitRow
+          ? '<span class="text-slate-500 font-bold">Pengajuan</span>'
+          : (hasPulang
+              ? '<span class="text-slate-400 font-normal">M: ' + (s.jamMasuk || "-") + '</span><br><span class="text-blue-700 font-extrabold">P: ' + s.jamPulang + '</span>'
+              : '<span class="text-emerald-700 font-extrabold">M: ' + (s.jamMasuk || "-") + '</span>');
+        const stRaw = String(s.status_kehadiran || s.status || "Hadir").trim();
         const stLow = stRaw.toLowerCase();
         let badgeColor = "bg-emerald-100 text-emerald-800";
         if (stLow.includes("terlambat")) {
