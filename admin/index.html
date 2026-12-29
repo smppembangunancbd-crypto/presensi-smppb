@@ -3672,173 +3672,221 @@
       }).getLaporanBulananPerKelas(bulan, getSelectedLaporanSheet_());
     }
 
-    function triggerPrintElement(title, containerId, tbodyId, isLandscape, isCompactDetail) {
+    function triggerPrintElement(title, containerId, bodyCheckId, isLandscape, isRekapDetail) {
       const container = document.getElementById(containerId);
-      const tbody = tbodyId ? document.getElementById(tbodyId) : (container ? container.querySelector("tbody") : null);
-      if (!container || !tbody) {
-        showToast("Elemen tabel laporan tidak ditemukan.", "error");
+      const tbody = document.getElementById(bodyCheckId);
+      if (!container || !tbody || tbody.innerText.includes("Tidak ada data") || tbody.innerText.includes("Belum ada data")) {
+        showToast("Tampilkan data terlebih dahulu sebelum mencetak.", "error");
         return;
       }
 
-      const rows = Array.from(tbody.querySelectorAll("tr"));
-      const hasValidData = rows.length > 0 && rows.some(function(tr) {
-        return tr.querySelectorAll("td").length > 2;
+      const schoolName = (typeof getSchoolNameSafe === "function" ? getSchoolNameSafe() : "SMP PEMBANGUNAN").toUpperCase();
+      const tglCetak = new Date().toLocaleString("id-ID", {
+        day: "2-digit", month: "2-digit", year: "numeric",
+        hour: "2-digit", minute: "2-digit", second: "2-digit"
       });
-      if (!hasValidData) {
-        showToast("Tidak ada data untuk dicetak pada laporan ini.", "error");
+
+      // Ambil subjudul & info sesuai jenis laporan
+      let subTitle = "";
+      let infoLine = "";
+      if (isRekapDetail) {
+        subTitle = (document.getElementById("rekapDetailTitle") || {}).textContent || "";
+        infoLine = (document.getElementById("rekapDetailInfo") || {}).textContent || "";
+      } else if (containerId === "containerRekapTotal") {
+        subTitle = (document.getElementById("rekapTotalTitle") || {}).textContent || "";
+        infoLine = (document.getElementById("rekapTotalInfo") || {}).textContent || "";
+      } else if (containerId === "containerBulananKelas") {
+        subTitle = (document.getElementById("bulananKelasSubtitle") || {}).textContent || "";
+        infoLine = (document.getElementById("bulananRataRataSekolah") || {}).textContent || "";
+      } else if (containerId === "containerRekapTidakLengkap") {
+        subTitle = (document.getElementById("tlTitle") || {}).textContent || "";
+        infoLine = (document.getElementById("tlSubtitle") || {}).textContent || "";
+      }
+
+      // Kloning tabel bersih tanpa class Tailwind / Dark Mode
+      const clone = container.cloneNode(true);
+      const tbl = clone.querySelector("table");
+      if (!tbl) {
+        showToast("Tabel laporan tidak ditemukan.", "error");
         return;
       }
 
-      const printArea = document.getElementById("printArea");
-      const schoolName = getSchoolNameSafe();
-      const pageSize = isLandscape ? "A4 landscape" : "A4 portrait";
-      const pageMargin = isCompactDetail ? "6mm" : "10mm";
+      // Bersihkan atribut class/sticky agar tidak bentrok
+      tbl.removeAttribute("class");
+      tbl.querySelectorAll("thead, tbody, tr, th, td, div, span").forEach(function(el) {
+        el.style.position = "static";
+        if (el.tagName === "TD") {
+          const txt = el.textContent.trim();
+          if (txt === "HTE") {
+            el.innerHTML = "HTE";
+            el.style.fontSize = "6.5px";
+            el.style.fontWeight = "800";
+            el.style.color = "#4338ca";
+            el.style.backgroundColor = "#eef2ff";
+            el.style.whiteSpace = "nowrap";
+            el.style.letterSpacing = "-0.02em";
+          } else if (txt === "TM") {
+            el.innerHTML = "TM";
+            el.style.fontSize = "6.8px";
+            el.style.fontWeight = "800";
+            el.style.color = "#be123c";
+            el.style.backgroundColor = "#fff1f2";
+            el.style.whiteSpace = "nowrap";
+          } else if (txt === "L") {
+            el.innerHTML = "L";
+            el.style.fontSize = "7.5px";
+            el.style.fontWeight = "700";
+            el.style.color = "#475569";
+            el.style.backgroundColor = "#f1f5f9";
+          }
+        }
+      });
 
-      const detailExtraCss = isCompactDetail ? `
-        .print-report-wrap table {
-          table-layout: fixed !important;
-          font-size: 6.5px !important;
-          line-height: 1.1 !important;
+      const printWin = window.open("", "_blank", "width=1280,height=800");
+      if (!printWin) {
+        showToast("Pop-up cetak diblokir browser. Izinkan pop-up lalu klik cetak lagi.", "error");
+        return;
+      }
+
+      const tableSpecificCss = isRekapDetail ? `
+        table { table-layout: fixed; width: 100%; font-size: 7.5px; }
+        th, td { padding: 2px 1px; text-align: center; }
+        th:nth-child(1), td:nth-child(1) { width: 22px; }
+        th:nth-child(2), td:nth-child(2) {
+          width: 155px;
+          text-align: left;
+          padding: 2px 4px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          line-height: 1.15;
         }
-        .print-report-wrap th,
-        .print-report-wrap td {
-          padding: 2px 1px !important;
-          min-width: 0 !important;
-          max-width: none !important;
-          word-wrap: break-word !important;
-          white-space: normal !important;
-          position: static !important;
-        }
-        .print-report-wrap th:first-child,
-        .print-report-wrap td:first-child {
-          width: 2.2% !important;
-          text-align: center !important;
-        }
-        .print-report-wrap th:nth-child(2),
-        .print-report-wrap td:nth-child(2) {
-          width: 14% !important;
-          text-align: left !important;
-          padding-left: 3px !important;
-          font-size: 7px !important;
-        }
-        .print-report-wrap td div {
-          font-size: 4.5px !important;
-          line-height: 1 !important;
-        }
+        th:nth-child(2) { text-align: left; }
+        th:nth-last-child(-n+7), td:nth-last-child(-n+7) { width: 22px; font-weight: 800; }
+        th:last-child, td:last-child { width: 30px; }
       ` : `
-        .print-report-wrap table {
-          font-size: 10px !important;
-          line-height: 1.3 !important;
-        }
-        .print-report-wrap th,
-        .print-report-wrap td {
-          padding: 5px 6px !important;
-          position: static !important;
-        }
+        table { width: 100%; font-size: 9.5px; }
+        th, td { padding: 4px 6px; text-align: left; }
       `;
 
-      const printStyles = `
-        <style>
-          @page {
-            size: ${pageSize};
-            margin: ${pageMargin};
-          }
-          @media print {
+      printWin.document.open();
+      printWin.document.write(`
+        <!DOCTYPE html>
+        <html lang="id">
+        <head>
+          <meta charset="UTF-8" />
+          <title>${title} - ${schoolName}</title>
+          <style>
+            @page {
+              size: A4 landscape;
+              margin: 8mm 6mm 8mm 6mm;
+            }
+            * {
+              box-sizing: border-box;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
             html, body {
-              height: auto !important;
-              min-height: 0 !important;
-              margin: 0 !important;
-              padding: 0 !important;
-              background: #ffffff !important;
-              overflow: visible !important;
+              margin: 0;
+              padding: 0;
+              background: #ffffff;
+              color: #0f172a;
+              font-family: Arial, Helvetica, sans-serif;
             }
-            body > *:not(#printArea) {
-              display: none !important;
+            .kop {
+              text-align: center;
+              border-bottom: 2px solid #0f172a;
+              padding-bottom: 6px;
+              margin-bottom: 8px;
             }
-            #printArea {
-              display: block !important;
-              position: static !important;
-              width: 100% !important;
-              margin: 0 !important;
-              padding: 0 !important;
-              visibility: visible !important;
+            .kop .school {
+              font-size: 13px;
+              font-weight: 800;
+              letter-spacing: 0.03em;
             }
-          }
-          .print-report-wrap {
-            width: 100% !important;
-            overflow: visible !important;
-          }
-          .print-report-wrap table {
-            width: 100% !important;
-            border-collapse: collapse !important;
-          }
-          .print-report-wrap thead {
-            display: table-header-group;
-          }
-          .print-report-wrap tr {
-            page-break-inside: avoid !important;
-            break-inside: avoid !important;
-          }
-          .print-report-wrap th,
-          .print-report-wrap td {
-            border: 0.5px solid #94a3b8 !important;
-          }
-          .print-report-wrap * {
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-          ${detailExtraCss}
-        </style>
-      `;
-
-      printArea.innerHTML = printStyles +
-        '<div style="font-family: sans-serif; color: #0f172a; width: 100%;">' +
-          '<div style="text-align: center; border-bottom: 2px solid #0f172a; padding-bottom: 6px; margin-bottom: 8px;">' +
-            '<h2 style="margin: 0; font-size: ' + (isCompactDetail ? '14px' : '16px') + '; text-transform: uppercase;">' + schoolName + '</h2>' +
-            '<p style="margin: 2px 0 0; font-size: ' + (isCompactDetail ? '10px' : '12px') + '; font-weight: bold;">' + title + '</p>' +
-          '</div>' +
-          '<div class="print-report-wrap">' + container.innerHTML + '</div>' +
-          '<div style="margin-top: 12px; text-align: right; font-size: 9px; page-break-inside: avoid;">' +
-            '<p style="margin:0;">Dicetak pada: ' + new Date().toLocaleString("id-ID") + '</p>' +
-          '</div>' +
-        '</div>';
-
-      printArea.classList.remove("hidden");
-      setTimeout(function() {
-        window.print();
-        printArea.classList.add("hidden");
-        printArea.innerHTML = "";
-      }, 250);
+            .kop .title {
+              font-size: 14px;
+              font-weight: 800;
+              margin: 2px 0;
+            }
+            .kop .sub {
+              font-size: 10.5px;
+              font-weight: 700;
+              color: #1e293b;
+            }
+            .kop .info {
+              font-size: 9px;
+              color: #475569;
+              margin-top: 2px;
+            }
+            table {
+              border-collapse: collapse;
+              width: 100%;
+              color: #0f172a;
+              background: #ffffff;
+            }
+            thead {
+              display: table-header-group;
+            }
+            tr {
+              page-break-inside: avoid;
+              break-inside: avoid;
+            }
+            th, td {
+              border: 1px solid #64748b;
+              vertical-align: middle;
+              color: #0f172a;
+            }
+            th {
+              background-color: #e2e8f0;
+              font-weight: 800;
+              font-size: 7.5px;
+              text-transform: uppercase;
+            }
+            .footer {
+              margin-top: 8px;
+              font-size: 8.5px;
+              color: #334155;
+            }
+            ${tableSpecificCss}
+          </style>
+        </head>
+        <body>
+          <div class="kop">
+            <div class="school">${schoolName}</div>
+            <div class="title">${title}</div>
+            ${subTitle ? `<div class="sub">${subTitle}</div>` : ""}
+            ${infoLine ? `<div class="info">${infoLine}</div>` : ""}
+          </div>
+          ${tbl.outerHTML}
+          <div class="footer">Dicetak pada: ${tglCetak}</div>
+          <script>
+            window.onload = function() {
+              setTimeout(function() {
+                window.print();
+              }, 250);
+            };
+          <\/script>
+        </body>
+        </html>
+      `);
+      printWin.document.close();
     }
 
     function printLaporanHarian() {
-      triggerPrintElement(
-        "LAPORAN REKAPITULASI ABSENSI HARIAN",
-        "containerLaporanHarian",
-        "laporanTableBody",
-        false,
-        false
-      );
+      triggerPrintElement("LAPORAN HARIAN KEHADIRAN", "containerLaporanHarian", "laporanTableBody", true, false);
     }
-
+    function printRekapTidakLengkap() {
+      triggerPrintElement("LAPORAN TIDAK ABSEN MASUK ATAU PULANG", "containerRekapTidakLengkap", "rekapTidakLengkapBody", true, false);
+    }
     function printPersentaseBulanan() {
-      triggerPrintElement(
-        "LAPORAN PERSENTASE KEHADIRAN BULANAN PER KELAS",
-        "containerBulananKelas",
-        "bulananKelasTableBody",
-        false,
-        false
-      );
+      triggerPrintElement("PERSENTASE KEHADIRAN BULANAN PER KELAS", "containerBulananKelas", "bulananKelasTableBody", true, false);
     }
-
     function printRekapBulananDetail() {
-      triggerPrintElement(
-        "REKAPITULASI KEHADIRAN BULANAN DETAIL",
-        "containerRekapDetail",
-        "rekapDetailBody",
-        true,
-        true
-      );
+      triggerPrintElement("REKAPITULASI KEHADIRAN BULANAN DETAIL", "containerRekapDetail", "rekapDetailBody", true, true);
+    }
+    function printRekapTotal() {
+      triggerPrintElement("REKAPITULASI TOTAL KEHADIRAN", "containerRekapTotal", "rekapTotalBody", true, false);
     }
     
     const DEFAULT_DAYS = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
