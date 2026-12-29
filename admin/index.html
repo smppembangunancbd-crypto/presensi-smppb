@@ -2894,24 +2894,48 @@
     }
 
     function openImportSiswaModal() { const m = document.getElementById("modalImportSiswa"); m.classList.remove("hidden"); m.classList.add("flex"); }
+
+    // 1. FUNGSI UTAMA DOWNLOAD XLSX (SheetJS) - Lebar Kolom Otomatis
     function triggerXlsxBlobDownload(aoaRows, sheetName, fileName) {
-      if (typeof XLSX === "undefined") { showToast("Library Excel (SheetJS) belum termuat.", "error"); return; }
+      if (typeof XLSX === "undefined") {
+        showToast("Library Excel (SheetJS) belum termuat.", "error");
+        return;
+      }
       const ws = XLSX.utils.aoa_to_sheet(aoaRows);
-      ws["!cols"] = aoaRows[0].map(function() { return { wch: 22 }; });
+      ws["!cols"] = aoaRows[0].map(function(_, colIdx) {
+        let maxLen = 12;
+        aoaRows.forEach(function(row) {
+          const val = row[colIdx] ? String(row[colIdx]) : "";
+          if (val.length > maxLen) maxLen = Math.min(val.length + 3, 45);
+        });
+        return { wch: maxLen };
+      });
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, sheetName);
       const wbOut = XLSX.write(wb, { bookType: "xlsx", type: "array" });
       const blob = new Blob([wbOut], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = url; a.download = fileName;
-      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
       setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
     }
 
+    // 2. DOWNLOAD TEMPLATE SISWA
     function downloadTemplateSiswaExcel() {
-      triggerXlsxBlobDownload([["NIS", "Nama", "Kelas", "No_WA_Ortu", "Status_Aktif", "QR_Code"], ["2026101", "Ahmad Fauzi", "7A", "081234567890", "Aktif", "2026101"]], "Siswa", "Template_Siswa_SMP_Pembangunan.xlsx");
+      triggerXlsxBlobDownload(
+        [
+          ["NIS", "Nama", "Kelas", "Tanggal_Lahir", "Foto_URL"],
+          ["2026101", "Ahmad Fauzi", "7A", "2012-05-14", ""]
+        ],
+        "Siswa",
+        "Template_Siswa_SMP_Pembangunan.xlsx"
+      );
     }
+
     function handleImportFilePreview(e) {
       const file = e.target.files[0];
       if (!file) return;
@@ -2934,9 +2958,19 @@
     }
 
     function openImportGuruModal() { const m = document.getElementById("modalImportGuru"); m.classList.remove("hidden"); m.classList.add("flex"); }
+
+    // 3. DOWNLOAD TEMPLATE GURU
     function downloadTemplateGuruExcel() {
-      triggerXlsxBlobDownload([["NIP", "Nama", "Jabatan", "No_WA", "Status_Aktif", "QR_Code"], ["198801012015011001", "Budi Santoso, S.Pd", "Guru Matematika", "081234567892", "Aktif", "198801012015011001"]], "Guru", "Template_Guru_SMP_Pembangunan.xlsx");
+      triggerXlsxBlobDownload(
+        [
+          ["NIP", "Nama", "Jabatan", "Tanggal_Lahir", "Foto_URL"],
+          ["198801012015011001", "Budi Santoso, S.Pd", "Guru Matematika", "1988-01-01", ""]
+        ],
+        "Guru",
+        "Template_Guru_SMP_Pembangunan.xlsx"
+      );
     }
+
     function handleImportGuruFilePreview(e) {
       const file = e.target.files[0];
       if (!file) return;
@@ -2958,16 +2992,43 @@
       google.script.run.withSuccessHandler(function(res) { closeModal("modalImportGuru"); showToast(res.message, "success"); loadAdminDashboard(); }).importGuruBulk(parsedImportGuruRows, document.getElementById("importGuruMode").value);
     }
 
+    // 4. EXPORT DATA SISWA (Sesuai Struktur Supabase)
     function exportSiswaExcel() {
-      if (!adminDataCache || !adminDataCache.siswaList || !adminDataCache.siswaList.length) { showToast("Tidak ada data siswa untuk di-export.", "error"); return; }
-      const rows = [["NIS", "Nama", "Kelas", "No_WA_Ortu", "Status_Aktif", "QR_Code"]];
-      adminDataCache.siswaList.forEach(function(s) { rows.push([s.nis, s.nama, s.kelas, s.noWaOrtu || "", s.statusAktif || "Aktif", s.qrCode || generateUniqueQrString("Siswa", s.nis)]); });
+      if (!adminDataCache || !adminDataCache.siswaList || !adminDataCache.siswaList.length) {
+        showToast("Tidak ada data siswa untuk di-export.", "error");
+        return;
+      }
+      const rows = [["NIS", "Nama", "Kelas", "Tanggal_Lahir", "Foto_URL", "QR_Code"]];
+      adminDataCache.siswaList.forEach(function(s) {
+        rows.push([
+          s.nis || "",
+          s.nama || "",
+          s.kelas || "",
+          s.tanggalLahir && s.tanggalLahir !== "-" ? s.tanggalLahir : "",
+          s.fotoUrl || "",
+          s.qrCode || generateUniqueQrString("Siswa", s.nis)
+        ]);
+      });
       triggerXlsxBlobDownload(rows, "Siswa", "Data_Siswa_SMP_Pembangunan.xlsx");
     }
+
+    // 5. EXPORT DATA GURU (Sesuai Struktur Supabase)
     function exportGuruExcel() {
-      if (!adminDataCache || !adminDataCache.guruList || !adminDataCache.guruList.length) { showToast("Tidak ada data guru untuk di-export.", "error"); return; }
-      const rows = [["NIP", "Nama", "Jabatan", "No_WA", "Status_Aktif", "QR_Code"]];
-      adminDataCache.guruList.forEach(function(g) { rows.push([g.nip, g.nama, g.jabatan || "Guru", g.noWa || "", g.statusAktif || "Aktif", g.qrCode || generateUniqueQrString("Guru", g.nip)]); });
+      if (!adminDataCache || !adminDataCache.guruList || !adminDataCache.guruList.length) {
+        showToast("Tidak ada data guru untuk di-export.", "error");
+        return;
+      }
+      const rows = [["NIP", "Nama", "Jabatan", "Tanggal_Lahir", "Foto_URL", "QR_Code"]];
+      adminDataCache.guruList.forEach(function(g) {
+        rows.push([
+          g.nip || "",
+          g.nama || "",
+          g.jabatan || "Guru",
+          g.tanggalLahir && g.tanggalLahir !== "-" ? g.tanggalLahir : "",
+          g.fotoUrl || "",
+          g.qrCode || generateUniqueQrString("Guru", g.nip)
+        ]);
+      });
       triggerXlsxBlobDownload(rows, "Guru", "Data_Guru_SMP_Pembangunan.xlsx");
     }
 
@@ -3361,38 +3422,53 @@
         headEl.innerHTML = headRow1 + headRow2;
 
         if (!userList.length) {
-          bodyEl.innerHTML = '<tr><td colspan="' + (months.length * 6 + 9) + '" class="p-6 text-center text-slate-400">Tidak ada data kehadiran pada rentang bulan tersebut.</td></tr>';
+          bodyEl.innerHTML = '<tr><td colspan="' + (months.length * 6 + 9) + '" class="p-6 text-center text-slate-400">Tidak ada data pada rentang bulan dan filter ini.</td></tr>';
           return;
         }
+
         bodyEl.innerHTML = userList.map(function(u, idx) {
-          let rowStr = '<tr><td class="p-2 border text-center font-mono">' + (idx + 1) + '</td><td class="p-2 border font-bold whitespace-nowrap">' + u.nama + '<br><span class="text-[10px] font-mono font-normal text-slate-500">' + u.idNum + ' (' + u.info + ')</span></td>';
+          let tr = '<tr><td class="p-2 border text-center font-mono">' + (idx + 1) + '</td><td class="p-2 border font-bold whitespace-nowrap">' + u.nama + '<br><span class="text-[10px] font-mono font-normal text-slate-500">' + u.idNum + ' (' + u.info + ')</span></td>';
           months.forEach(function(ym) {
-            const pm = u.perMonth[ym] || { h: 0, t: 0, dl: 0, i: 0, s: 0, a: 0 };
-            rowStr += '<td class="p-1 border text-center text-[10px]">' + pm.h + '</td><td class="p-1 border text-center text-[10px]">' + pm.t + '</td><td class="p-1 border text-center text-[10px]">' + pm.dl + '</td><td class="p-1 border text-center text-[10px]">' + pm.i + '</td><td class="p-1 border text-center text-[10px]">' + pm.s + '</td><td class="p-1 border text-center text-[10px]">' + pm.a + '</td>';
+            const mData = u.perMonth[ym] || { h: 0, t: 0, dl: 0, i: 0, s: 0, a: 0 };
+            tr += '<td class="p-1 border text-center text-[10px] text-emerald-700">' + mData.h + '</td><td class="p-1 border text-center text-[10px] text-amber-700">' + mData.t + '</td><td class="p-1 border text-center text-[10px] text-indigo-700">' + mData.dl + '</td><td class="p-1 border text-center text-[10px] text-blue-700">' + mData.i + '</td><td class="p-1 border text-center text-[10px] text-orange-700">' + mData.s + '</td><td class="p-1 border text-center text-[10px] text-rose-700">' + mData.a + '</td>';
           });
-          const tot = u.total;
-          const totalMasuk = tot.hadir + tot.terlambat + tot.dinasLuar;
-          const totalTercatat = totalMasuk + tot.izin + tot.sakit + tot.alpa;
-          const pembagi = totalHariEfektif > 0 ? totalHariEfektif : totalTercatat;
-          const pct = pembagi > 0 ? ((totalMasuk / pembagi) * 100).toFixed(1) : "0.0";
-          rowStr += '<td class="p-1.5 border text-center font-bold bg-emerald-50 text-emerald-900">' + tot.hadir + '</td><td class="p-1.5 border text-center font-bold bg-amber-50 text-amber-900">' + tot.terlambat + '</td><td class="p-1.5 border text-center font-bold bg-indigo-50 text-indigo-900">' + tot.dinasLuar + '</td><td class="p-1.5 border text-center font-bold bg-blue-50 text-blue-900">' + tot.izin + '</td><td class="p-1.5 border text-center font-bold bg-orange-50 text-orange-900">' + tot.sakit + '</td><td class="p-1.5 border text-center font-bold bg-rose-50 text-rose-900">' + tot.alpa + '</td><td class="p-1.5 border text-center font-extrabold bg-slate-100 text-slate-900">' + pct + '%</td></tr>';
-          return rowStr;
+          const tt = u.total;
+          const totalMasuk = tt.hadir + tt.terlambat + tt.dinasLuar;
+          const totalTercatat = totalMasuk + tt.izin + tt.sakit + tt.alpa;
+          const denom = totalHariEfektif > 0 ? totalHariEfektif : totalTercatat;
+          const pct = denom > 0 ? ((totalMasuk / denom) * 100).toFixed(1) : "0.0";
+          tr += '<td class="p-1.5 border text-center font-bold bg-emerald-50 text-emerald-900">' + tt.hadir + '</td><td class="p-1.5 border text-center font-bold bg-amber-50 text-amber-900">' + tt.terlambat + '</td><td class="p-1.5 border text-center font-bold bg-indigo-50 text-indigo-900">' + tt.dinasLuar + '</td><td class="p-1.5 border text-center font-bold bg-blue-50 text-blue-900">' + tt.izin + '</td><td class="p-1.5 border text-center font-bold bg-orange-50 text-orange-900">' + tt.sakit + '</td><td class="p-1.5 border text-center font-bold bg-rose-50 text-rose-900">' + tt.alpa + '</td><td class="p-1.5 border text-center font-extrabold bg-slate-100 text-slate-900">' + pct + '%</td></tr>';
+          return tr;
         }).join("");
-        showToast("Rekap total berhasil dimuat.", "success");
+        showToast("Rekap total berhasil dihitung (" + months.length + " bulan).", "success");
       });
     }
 
-    function printRekapTotal() { triggerPrintElement("REKAPITULASI TOTAL KEHADIRAN", "containerRekapTotal", "rekapTotalBody", true, false); }
-    function printRekapBulananDetail() { triggerPrintElement("REKAPITULASI DETAIL BULANAN", "containerRekapDetail", "rekapDetailBody", true, false); }
+    function printRekapTotal() {
+      const startYm = document.getElementById("repTotalStartMonth").value;
+      const endYm = document.getElementById("repTotalEndMonth").value;
+      triggerPrintElement("REKAP TOTAL KEHADIRAN (" + formatMonthLabelShort_(startYm) + " - " + formatMonthLabelShort_(endYm) + ")", "containerRekapTotal", "rekapTotalBody", false, true);
+    }
+
+    function muatDaftarTabArsip() {
+      const select = document.getElementById("repSourceSheetSelect");
+      if (!select) return;
+      google.script.run.withSuccessHandler(function(tabList) {
+        if (!Array.isArray(tabList) || !tabList.length) return;
+        const currentVal = select.value || "Absensi";
+        select.innerHTML = tabList.map(function(name) {
+          return '<option value="' + name + '">' + (name === "Absensi" ? "Absensi (Aktif)" : name) + '</option>';
+        }).join("");
+        select.value = tabList.includes(currentVal) ? currentVal : "Absensi";
+      }).getDaftarTabArsip();
+    }
 
     function fetchLaporan() {
       google.script.run.withSuccessHandler(function(rows) {
         const sortedRows = sortAbsensiLatestFirst(rows || []);
-        document.getElementById("laporanTableBody").innerHTML = sortedRows.length
-          ? sortedRows.map(function(r) {
-              return '<tr><td class="p-2.5">' + r.tanggal + '</td><td class="p-2.5 font-mono">' + r.idUser + '</td><td class="p-2.5 font-bold">' + r.nama + '</td><td class="p-2.5">' + r.kelasJabatan + '</td><td class="p-2.5 font-mono">' + r.jamMasuk + '</td><td class="p-2.5 font-mono">' + r.jamPulang + '</td><td class="p-2.5 font-bold">' + r.status + '</td><td class="p-2.5">' + r.metode + '</td></tr>';
-            }).join("")
-          : '<tr><td colspan="8" class="p-5 text-center text-slate-400">Tidak ada data.</td></tr>';
+        document.getElementById("laporanTableBody").innerHTML = sortedRows.map(function(r) {
+          return '<tr><td class="p-2.5">' + r.tanggal + '</td><td class="p-2.5 font-mono">' + r.idUser + '</td><td class="p-2.5 font-bold">' + r.nama + '</td><td class="p-2.5">' + r.peran + ' (' + r.kelasJabatan + ')</td><td class="p-2.5 font-mono">' + r.jamMasuk + '</td><td class="p-2.5 font-mono">' + r.jamPulang + '</td><td class="p-2.5 font-bold">' + r.status + '</td><td class="p-2.5">' + r.metode + '</td></tr>';
+        }).join("");
       }).getRekapLaporan({
         startDate: document.getElementById("repStartDate").value,
         endDate: document.getElementById("repEndDate").value,
@@ -3404,324 +3480,171 @@
     }
 
     function fetchLaporanBulananKelas() {
-      google.script.run.withSuccessHandler(function(data) {
-        currentBulananKelasData = data;
-        document.getElementById("bulananKelasSubtitle").textContent = "Periode: " + data.bulanTahun + " (" + data.hariEfektif + " Hari Efektif)";
-        document.getElementById("bulananRataRataSekolah").textContent = data.rataRataSekolah + "%";
-        document.getElementById("bulananKelasTableBody").innerHTML = data.rows.map(function(r) {
-          return '<tr><td class="p-2.5 font-bold">' + r.kelas + '</td><td class="p-2.5 text-center">' + r.jumlahSiswa + '</td><td class="p-2.5 text-center text-emerald-700 font-bold">' + r.hadir + '</td><td class="p-2.5 text-center text-amber-700 font-bold">' + r.terlambat + '</td><td class="p-2.5 text-center text-blue-700 font-bold">' + r.izin + '</td><td class="p-2.5 text-center text-orange-700 font-bold">' + r.sakit + '</td><td class="p-2.5 text-center text-rose-700 font-bold">' + r.alpa + '</td><td class="p-2.5 text-center font-extrabold">' + r.persentaseHadir + '%</td></tr>';
+      google.script.run.withSuccessHandler(function(res) {
+        currentBulananKelasData = res;
+        document.getElementById("bulananKelasSubtitle").textContent = "Periode: " + res.bulanTahun + " (" + res.hariEfektif + " Hari Efektif)";
+        document.getElementById("bulananRataRataSekolah").textContent = "Rata-rata: " + res.rataRataSekolah + "%";
+        document.getElementById("bulananKelasTableBody").innerHTML = res.rows.map(function(r) {
+          return '<tr><td class="p-2.5 font-bold">' + r.kelas + '</td><td class="p-2.5 text-center">' + r.jumlahSiswa + '</td><td class="p-2.5 text-center">' + r.hadir + '</td><td class="p-2.5 text-center">' + r.terlambat + '</td><td class="p-2.5 text-center">' + r.izin + '</td><td class="p-2.5 text-center">' + r.sakit + '</td><td class="p-2.5 text-center">' + r.alpa + '</td><td class="p-2.5 text-center font-extrabold">' + r.persentaseHadir + '%</td></tr>';
         }).join("");
       }).getLaporanBulananPerKelas(document.getElementById("repBulanKelasInput").value, getSelectedLaporanSheet_());
     }
 
-    function buildStandardPrintHeader(title, subtitle) {
-      return '<div style="text-align:center; border-bottom:2.5px solid #0f172a; padding-bottom:10px; margin-bottom:14px;"><h2 style="margin:0; font-size:17px; font-weight:800; color:#0f172a; text-transform:uppercase;">' + title + '</h2><h3 style="margin:2px 0 0; font-size:14px; font-weight:700; color:#059669;">' + getSchoolNameSafe() + '</h3>' + (subtitle ? '<p style="margin:4px 0 0; font-size:11px; color:#475569;">' + subtitle + '</p>' : '') + '</div>';
-    }
+    function printLaporanHarian() { triggerPrintElement("LAPORAN HARIAN ABSENSI", "containerLaporanHarian", "laporanTableBody", false, false); }
+    function printPersentaseBulanan() { triggerPrintElement("REKAPITULASI PERSENTASE KEHADIRAN PER KELAS", "containerBulananKelas", "bulananKelasTableBody", false, false); }
+    function printRekapBulananDetail() { triggerPrintElement("REKAPITULASI DETAIL BULANAN", "containerRekapDetail", "rekapDetailBody", true, true); }
 
-    function triggerPrintElement(title, containerId, bodyCheckId, isLandscape, isRekapBulananDetail) {
-      const targetBody = document.getElementById(bodyCheckId);
-      if (targetBody && (targetBody.innerText.includes("Belum ada data") || targetBody.innerText.includes("Tidak ada data") || targetBody.innerText.includes("Klik tombol"))) {
-        showToast("Tampilkan data terlebih dahulu sebelum mencetak.", "error");
-        return;
-      }
+    function triggerPrintElement(titleText, containerId, tbodyId, isDetailLandscape, isLandscapeOverride) {
       const container = document.getElementById(containerId);
-      if (!container) return;
+      const tbody = document.getElementById(tbodyId);
+      if (!container || !tbody || !tbody.innerHTML.trim()) { showToast("Belum ada data untuk dicetak. Silakan tampilkan data terlebih dahulu.", "error"); return; }
+
+      const oldStyle = document.getElementById("dynamicPrintPageStyle");
+      if (oldStyle) oldStyle.remove();
+      const useLandscape = Boolean(isDetailLandscape || isLandscapeOverride);
+      const pageStyle = document.createElement("style");
+      pageStyle.id = "dynamicPrintPageStyle";
+      pageStyle.textContent = '@media print { @page { size: A4 ' + (useLandscape ? 'landscape' : 'portrait') + '; margin: ' + (useLandscape ? '8mm' : '12mm') + '; } .print-landscape-wrap table { width: 100% !important; border-collapse: collapse !important; table-layout: auto !important; } .print-landscape-wrap th, .print-landscape-wrap td { font-size: ' + (isDetailLandscape ? '8px' : '9px') + ' !important; padding: 2px 3px !important; border: 1px solid #94a3b8 !important; white-space: nowrap !important; } .print-landscape-wrap th.sticky, .print-landscape-wrap td.sticky { position: static !important; } }';
+      document.head.appendChild(pageStyle);
+
       const printArea = document.getElementById("printArea");
-      const nowStr = new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
-      let subtitle = "Dicetak pada: " + nowStr;
-      if (isRekapBulananDetail) {
-        subtitle = (document.getElementById("rekapDetailInfo") ? document.getElementById("rekapDetailInfo").textContent : "") + " | Dicetak: " + nowStr;
-      } else if (containerId === "containerRekapTotal") {
-        subtitle = (document.getElementById("rekapTotalInfo") ? document.getElementById("rekapTotalInfo").textContent : "") + " | Dicetak: " + nowStr;
-      } else if (containerId === "containerLaporanHarian") {
-        subtitle = "Periode: " + document.getElementById("repStartDate").value + " s/d " + document.getElementById("repEndDate").value + " | Dicetak: " + nowStr;
-      } else if (containerId === "containerBulananKelas") {
-        subtitle = (document.getElementById("bulananKelasSubtitle") ? document.getElementById("bulananKelasSubtitle").textContent : "") + " | Rata-rata Sekolah: " + (document.getElementById("bulananRataRataSekolah") ? document.getElementById("bulananRataRataSekolah").textContent : "0%");
-      }
-
-      const cloned = container.cloneNode(true);
-      const compactTdPadding = isRekapBulananDetail ? "2px 2px" : "4px 6px";
-      const compactFontSize = isRekapBulananDetail ? "8px" : "10px";
-      cloned.querySelectorAll("table").forEach(function(tbl) { tbl.style.width = "100%"; tbl.style.borderCollapse = "collapse"; tbl.style.fontSize = compactFontSize; });
-      cloned.querySelectorAll("th, td").forEach(function(cell) { cell.style.border = "1px solid #cbd5e1"; cell.style.padding = compactTdPadding; });
-
-      let pageStyleTag = document.getElementById("dynamicPrintPageStyle");
-      if (!pageStyleTag) { pageStyleTag = document.createElement("style"); pageStyleTag.id = "dynamicPrintPageStyle"; document.head.appendChild(pageStyleTag); }
-      pageStyleTag.textContent = isLandscape ? "@media print { @page { size: A4 landscape; margin: 8mm; } }" : "@media print { @page { size: A4 portrait; margin: 10mm; } }";
-
-      printArea.innerHTML = buildStandardPrintHeader(title, subtitle) + cloned.innerHTML;
+      printArea.innerHTML = '<div class="' + (useLandscape ? "print-landscape-wrap" : "") + '" style="font-family:sans-serif; color:#0f172a;"><h2 style="text-align:center;font-weight:900;font-size:15px;margin:0;">' + titleText + '</h2><h3 style="text-align:center;font-size:12px;margin:4px 0 12px 0;color:#475569;">' + getSchoolNameSafe() + '</h3><div>' + container.innerHTML + '</div><div style="text-align:right;font-size:9px;margin-top:12px;color:#64748b;">Dicetak pada: ' + new Date().toLocaleString("id-ID") + '</div></div>';
       printArea.classList.remove("hidden");
-      setTimeout(function() { window.print(); printArea.classList.add("hidden"); }, 300);
+      window.print();
+      setTimeout(function() {
+        printArea.classList.add("hidden");
+        const s = document.getElementById("dynamicPrintPageStyle");
+        if (s) s.remove();
+      }, 600);
     }
 
-    function printLaporanHarian() { triggerPrintElement("LAPORAN HARIAN ABSENSI", "containerLaporanHarian", "laporanTableBody", true, false); }
-    function printPersentaseBulanan() { triggerPrintElement("LAPORAN PERSENTASE KEHADIRAN PER KELAS", "containerBulananKelas", "bulananKelasTableBody", false, false); }
-
-    const HARI_URUT_LIST = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
+    const HARI_ORDER = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
     let jadwalKategoriCache = { Siswa: [], Tendik: [], "Kepala Sekolah": [] };
     let jadwalGuruCache = {};
-    let currentSelectedGuruNip = "";
+    let activeGuruScheduleNip = "";
 
-    function getDefaultJadwalRows_(isSiswaLocked) {
-      return HARI_URUT_LIST.map(function(h) {
-        return { hari: h, jamMasuk: h === "Minggu" ? "00:00" : "07:00", toleransi: isSiswaLocked ? 0 : (h === "Minggu" ? 0 : 15), jamPulang: h === "Minggu" ? "00:00" : (h === "Jumat" ? "11:30" : (h === "Sabtu" ? "12:30" : "14:00")), statusHari: h === "Minggu" ? "Libur" : "Aktif" };
+    function makeDefaultHariRows_(toleransiVal, defaultStatusSabtu) {
+      return HARI_ORDER.map(function(h) {
+        let status = "Aktif", jm = "07:00", jp = "14:00";
+        if (h === "Jumat") jp = "11:30";
+        if (h === "Sabtu") { status = defaultStatusSabtu || "Aktif"; jp = "12:30"; }
+        if (h === "Minggu") { status = "Libur"; jm = "00:00"; jp = "00:00"; }
+        return { hari: h, jamMasuk: jm, toleransi: toleransiVal, jamPulang: jp, statusHari: status };
       });
     }
 
     function switchScheduleRoleTab(role) {
       document.querySelectorAll(".sch-role-panel").forEach(function(p) { p.classList.add("hidden"); });
       document.querySelectorAll(".sch-role-btn").forEach(function(b) { b.className = "sch-role-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600"; });
-      const activePanel = document.getElementById("sch-panel-" + role);
-      const activeBtn = document.getElementById("sch-tab-" + role);
-      if (activePanel) activePanel.classList.remove("hidden");
-      if (activeBtn) activeBtn.className = "sch-role-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow";
-      if (role === "Tendik") { syncCurrentDomToCache_(); renderScheduleTableRows_("jadwalTendikBody", jadwalKategoriCache.Tendik, false, "Tendik"); }
+      const panel = document.getElementById("sch-panel-" + role);
+      const btn = document.getElementById("sch-tab-" + role);
+      if (panel) panel.classList.remove("hidden");
+      if (btn) btn.className = "sch-role-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow";
+      if (role === "Guru") renderGuruSchedulePickerOptions();
     }
 
-    function renderScheduleTableRows_(tbodyId, rows, lockToleransiZero, modeType) {
+    function populateSettingsForm(settings, jadwalHarian, jadwalKategori, jadwalGuru) {
+      if (settings && document.getElementById("setTanggalMerah")) document.getElementById("setTanggalMerah").value = settings.TANGGAL_MERAH || "";
+      const fallback = (jadwalHarian && jadwalHarian.length) ? jadwalHarian : makeDefaultHariRows_(0, "Aktif");
+      jadwalKategoriCache = {
+        Siswa: (jadwalKategori && jadwalKategori.Siswa && jadwalKategori.Siswa.length) ? jadwalKategori.Siswa : JSON.parse(JSON.stringify(fallback)).map(function(r) { r.toleransi = 0; return r; }),
+        Tendik: (jadwalKategori && jadwalKategori.Tendik && jadwalKategori.Tendik.length) ? jadwalKategori.Tendik : JSON.parse(JSON.stringify(fallback)).map(function(r) { r.toleransi = Number(r.toleransi || 15); return r; }),
+        "Kepala Sekolah": (jadwalKategori && jadwalKategori["Kepala Sekolah"] && jadwalKategori["Kepala Sekolah"].length) ? jadwalKategori["Kepala Sekolah"] : JSON.parse(JSON.stringify(fallback)).map(function(r) { r.toleransi = Number(r.toleransi || 15); return r; })
+      };
+      jadwalGuruCache = jadwalGuru && typeof jadwalGuru === "object" ? JSON.parse(JSON.stringify(jadwalGuru)) : {};
+
+      renderRoleScheduleRows("jadwalSiswaBody", jadwalKategoriCache.Siswa, "Siswa");
+      renderRoleScheduleRows("jadwalTendikBody", jadwalKategoriCache.Tendik, "Tendik");
+      renderRoleScheduleRows("jadwalKepsekBody", jadwalKategoriCache["Kepala Sekolah"], "Kepala Sekolah");
+      renderGuruSchedulePickerOptions();
+    }
+
+    function renderRoleScheduleRows(tbodyId, rows, roleType) {
       const tbody = document.getElementById(tbodyId);
       if (!tbody) return;
-      const isTendikMode = modeType === "Tendik";
-      const siswaRows = jadwalKategoriCache.Siswa || [];
+      const isSiswa = roleType === "Siswa", isTendik = roleType === "Tendik";
       tbody.innerHTML = rows.map(function(j, idx) {
-        const siswaRow = siswaRows[idx] || j;
-        const statusDisplay = isTendikMode ? (siswaRow.statusHari || "Aktif") : (j.statusHari || "Aktif");
-        const masukDisplay = isTendikMode ? (siswaRow.jamMasuk || "07:00") : (j.jamMasuk || "07:00");
-        const pulangDisplay = isTendikMode ? (siswaRow.jamPulang || "14:00") : (j.jamPulang || "14:00");
-        const statusHtml = isTendikMode
-          ? '<span class="px-2 py-1 rounded-lg bg-slate-100 border text-[11px] font-bold text-slate-600 inline-block"><i class="fa-solid fa-link mr-1 text-sky-600"></i>' + statusDisplay + ' (Siswa)</span>'
-          : '<select data-hari="' + j.hari + '" class="sch-status px-2 py-1 rounded border text-xs"><option value="Aktif" ' + (j.statusHari === "Aktif" ? "selected" : "") + '>Aktif</option><option value="Libur" ' + (j.statusHari === "Libur" ? "selected" : "") + '>Libur</option></select>';
-        const masukHtml = isTendikMode
-          ? '<span class="px-2.5 py-1 rounded-lg bg-slate-100 border font-mono text-xs text-slate-600 inline-block">' + masukDisplay + '</span>'
-          : '<input type="time" data-hari="' + j.hari + '" class="sch-masuk px-2 py-1 rounded border text-xs" value="' + masukDisplay + '" />';
-        const pulangHtml = isTendikMode
-          ? '<span class="px-2.5 py-1 rounded-lg bg-slate-100 border font-mono text-xs text-slate-600 inline-block">' + pulangDisplay + '</span>'
-          : '<input type="time" data-hari="' + j.hari + '" class="sch-pulang px-2 py-1 rounded border text-xs" value="' + pulangDisplay + '" />';
-        const tolHtml = lockToleransiZero
-          ? '<span class="px-2 py-1 rounded bg-slate-100 border font-bold text-slate-500 inline-block w-16 text-center">0 mnt</span><input type="hidden" data-hari="' + j.hari + '" class="sch-tol" value="0" />'
-          : '<input type="number" min="0" data-hari="' + j.hari + '" class="sch-tol w-16 px-2 py-1 rounded border text-xs font-bold text-sky-700" value="' + (j.toleransi !== undefined ? j.toleransi : 15) + '" /> <span class="text-[10px] text-slate-400">mnt</span>';
-        return '<tr class="border-b"><td class="p-2 font-bold w-24">' + j.hari + '</td><td class="p-2">' + statusHtml + '</td><td class="p-2"><span class="text-[10px] text-slate-400 mr-1">Masuk:</span>' + masukHtml + '</td><td class="p-2"><span class="text-[10px] text-slate-400 mr-1">Tol:</span>' + tolHtml + '</td><td class="p-2"><span class="text-[10px] text-slate-400 mr-1">Pulang:</span>' + pulangHtml + '</td></tr>';
+        const siswaRef = (jadwalKategoriCache.Siswa && jadwalKategoriCache.Siswa[idx]) ? jadwalKategoriCache.Siswa[idx] : j;
+        const valMasuk = isTendik ? (siswaRef.jamMasuk || "07:00") : (j.jamMasuk || "07:00");
+        const valPulang = isTendik ? (siswaRef.jamPulang || "14:00") : (j.jamPulang || "14:00");
+        const valStatus = isTendik ? (siswaRef.statusHari || "Aktif") : (j.statusHari || "Aktif");
+        const disAttr = isTendik ? 'disabled title="Otomatis mengikuti jadwal Siswa"' : '';
+        const disCls = isTendik ? ' bg-slate-100 text-slate-500 cursor-not-allowed' : '';
+        return '<tr class="border-b last:border-b-0" data-role="' + roleType + '" data-hari="' + j.hari + '">' +
+          '<td class="p-2.5 font-bold w-28">' + j.hari + '</td>' +
+          '<td class="p-2.5"><label class="text-[10px] text-slate-400 block">Masuk</label><input type="time" value="' + valMasuk + '" ' + disAttr + ' onchange="syncRoleScheduleRow(\'' + roleType + '\', ' + idx + ', \'jamMasuk\', this.value)" class="px-2 py-1 border rounded text-xs' + disCls + '" /></td>' +
+          '<td class="p-2.5"><label class="text-[10px] text-slate-400 block">Toleransi (mnt)</label>' + (isSiswa ? '<input type="number" value="0" disabled class="w-16 px-2 py-1 border rounded text-xs bg-slate-100 text-slate-400 font-bold" />' : '<input type="number" min="0" value="' + (j.toleransi || 0) + '" onchange="syncRoleScheduleRow(\'' + roleType + '\', ' + idx + ', \'toleransi\', Number(this.value))" class="w-16 px-2 py-1 border rounded text-xs font-bold text-indigo-700" />') + '</td>' +
+          '<td class="p-2.5"><label class="text-[10px] text-slate-400 block">Pulang</label><input type="time" value="' + valPulang + '" ' + disAttr + ' onchange="syncRoleScheduleRow(\'' + roleType + '\', ' + idx + ', \'jamPulang\', this.value)" class="px-2 py-1 border rounded text-xs' + disCls + '" /></td>' +
+          '<td class="p-2.5"><label class="text-[10px] text-slate-400 block">Status</label><select ' + disAttr + ' onchange="syncRoleScheduleRow(\'' + roleType + '\', ' + idx + ', \'statusHari\', this.value)" class="px-2 py-1 border rounded text-xs font-semibold' + disCls + '"><option value="Aktif" ' + (valStatus === "Aktif" ? "selected" : "") + '>Aktif</option><option value="Libur" ' + (valStatus === "Libur" ? "selected" : "") + '>Libur</option></select></td></tr>';
       }).join("");
     }
 
-    function readScheduleTableRows_(tbodyId, isSiswaLocked, isTendikMode) {
-      const tbody = document.getElementById(tbodyId);
-      if (!tbody) return getDefaultJadwalRows_(isSiswaLocked);
-      const siswaRows = jadwalKategoriCache.Siswa || getDefaultJadwalRows_(true);
-      const rows = [];
-      tbody.querySelectorAll("tr").forEach(function(tr, idx) {
-        const tolEl = tr.querySelector(".sch-tol");
-        if (isTendikMode) {
-          const base = siswaRows[idx] || { hari: HARI_URUT_LIST[idx], jamMasuk: "07:00", jamPulang: "14:00", statusHari: "Aktif" };
-          rows.push({ hari: base.hari, statusHari: base.statusHari || "Aktif", jamMasuk: base.jamMasuk || "07:00", toleransi: tolEl ? (Number(tolEl.value) || 0) : 15, jamPulang: base.jamPulang || "14:00" });
-          return;
+    function syncRoleScheduleRow(roleType, idx, field, val) {
+      if (roleType === "Tendik" && field !== "toleransi") return;
+      if (roleType === "Guru") {
+        if (!activeGuruScheduleNip) return;
+        if (!jadwalGuruCache[activeGuruScheduleNip]) jadwalGuruCache[activeGuruScheduleNip] = makeDefaultHariRows_(15, "Aktif");
+        jadwalGuruCache[activeGuruScheduleNip][idx][field] = val;
+      } else if (jadwalKategoriCache[roleType] && jadwalKategoriCache[roleType][idx]) {
+        jadwalKategoriCache[roleType][idx][field] = val;
+        if (roleType === "Siswa" && field !== "toleransi") {
+          if (jadwalKategoriCache.Tendik && jadwalKategoriCache.Tendik[idx]) jadwalKategoriCache.Tendik[idx][field] = val;
+          renderRoleScheduleRows("jadwalTendikBody", jadwalKategoriCache.Tendik, "Tendik");
         }
-        const stEl = tr.querySelector(".sch-status");
-        const mEl = tr.querySelector(".sch-masuk");
-        const pEl = tr.querySelector(".sch-pulang");
-        if (stEl) rows.push({ hari: stEl.getAttribute("data-hari"), statusHari: stEl.value, jamMasuk: mEl ? mEl.value : "07:00", toleransi: isSiswaLocked ? 0 : (tolEl ? (Number(tolEl.value) || 0) : 0), jamPulang: pEl ? pEl.value : "14:00" });
-      });
-      return rows.length ? rows : getDefaultJadwalRows_(isSiswaLocked);
+      }
     }
 
-    function syncCurrentDomToCache_() {
-      jadwalKategoriCache.Siswa = readScheduleTableRows_("jadwalSiswaBody", true, false);
-      jadwalKategoriCache.Tendik = readScheduleTableRows_("jadwalTendikBody", false, true);
-      jadwalKategoriCache["Kepala Sekolah"] = readScheduleTableRows_("jadwalKepsekBody", false, false);
-      if (currentSelectedGuruNip) jadwalGuruCache[currentSelectedGuruNip] = readScheduleTableRows_("jadwalPerGuruBody", false, false);
-    }
-
-    function populateGuruSchedulePicker_() {
-      const picker = document.getElementById("selectGuruSchedulePicker");
-      if (!picker || !adminDataCache) return;
-      const gList = adminDataCache.guruList || [];
+    function renderGuruSchedulePickerOptions() {
+      const sel = document.getElementById("selectGuruSchedulePicker");
+      if (!sel) return;
+      const gList = (adminDataCache && adminDataCache.guruList) ? adminDataCache.guruList.filter(function(g) { return String(g.statusAktif || "Aktif").toLowerCase() === "aktif"; }) : [];
       if (!gList.length) {
-        picker.innerHTML = '<option value="">Belum ada data guru</option>';
-        document.getElementById("jadwalPerGuruBody").innerHTML = '<tr><td class="p-4 text-center text-slate-400">Tambahkan data guru terlebih dahulu.</td></tr>';
+        sel.innerHTML = '<option value="">Belum ada data guru aktif</option>';
+        document.getElementById("jadwalPerGuruBody").innerHTML = '<tr><td colspan="5" class="p-4 text-center text-slate-400">Tambahkan data guru terlebih dahulu.</td></tr>';
         return;
       }
-      picker.innerHTML = gList.map(function(g) { return '<option value="' + g.nip + '">' + g.nama + ' — ' + (g.jabatan || "Guru") + ' (' + g.nip + ')</option>'; }).join("");
-      if (!currentSelectedGuruNip || !gList.some(function(g) { return String(g.nip) === String(currentSelectedGuruNip); })) currentSelectedGuruNip = String(gList[0].nip);
-      picker.value = currentSelectedGuruNip;
-      if (!jadwalGuruCache[currentSelectedGuruNip]) jadwalGuruCache[currentSelectedGuruNip] = getDefaultJadwalRows_(false);
-      renderScheduleTableRows_("jadwalPerGuruBody", jadwalGuruCache[currentSelectedGuruNip], false, "Guru");
+      const prevVal = activeGuruScheduleNip || gList[0].nip;
+      sel.innerHTML = gList.map(function(g) {
+        return '<option value="' + g.nip + '" ' + (String(g.nip) === String(prevVal) ? "selected" : "") + '>' + g.nama + ' (' + (g.jabatan || "Guru") + ')</option>';
+      }).join("");
+      activeGuruScheduleNip = sel.value;
+      onSelectGuruScheduleChange();
     }
 
     function onSelectGuruScheduleChange() {
-      if (currentSelectedGuruNip) jadwalGuruCache[currentSelectedGuruNip] = readScheduleTableRows_("jadwalPerGuruBody", false, false);
-      const nextNip = document.getElementById("selectGuruSchedulePicker").value;
-      currentSelectedGuruNip = nextNip;
-      if (!nextNip) return;
-      if (!jadwalGuruCache[nextNip]) jadwalGuruCache[nextNip] = getDefaultJadwalRows_(false);
-      renderScheduleTableRows_("jadwalPerGuruBody", jadwalGuruCache[nextNip], false, "Guru");
-    }
-
-    function populateSettingsForm(settings, jadwal, jadwalKategori, jadwalGuru) {
-      if (document.getElementById("setTanggalMerah")) document.getElementById("setTanggalMerah").value = settings.TANGGAL_MERAH || "";
-      const fallback = (jadwal && jadwal.length) ? jadwal : getDefaultJadwalRows_(true);
-      jadwalKategoriCache.Siswa = (jadwalKategori && jadwalKategori.Siswa && jadwalKategori.Siswa.length) ? jadwalKategori.Siswa : fallback.map(function(r) { return Object.assign({}, r, { toleransi: 0 }); });
-      jadwalKategoriCache.Tendik = (jadwalKategori && jadwalKategori.Tendik && jadwalKategori.Tendik.length) ? jadwalKategori.Tendik : fallback.map(function(r) { return Object.assign({}, r, { toleransi: r.toleransi !== undefined ? r.toleransi : 15 }); });
-      jadwalKategoriCache["Kepala Sekolah"] = (jadwalKategori && jadwalKategori["Kepala Sekolah"] && jadwalKategori["Kepala Sekolah"].length) ? jadwalKategori["Kepala Sekolah"] : fallback.map(function(r) { return Object.assign({}, r, { toleransi: 15 }); });
-      jadwalGuruCache = jadwalGuru ? JSON.parse(JSON.stringify(jadwalGuru)) : {};
-
-      renderScheduleTableRows_("jadwalSiswaBody", jadwalKategoriCache.Siswa, true, "Siswa");
-      renderScheduleTableRows_("jadwalTendikBody", jadwalKategoriCache.Tendik, false, "Tendik");
-      renderScheduleTableRows_("jadwalKepsekBody", jadwalKategoriCache["Kepala Sekolah"], false, "Kepsek");
-      populateGuruSchedulePicker_();
+      const sel = document.getElementById("selectGuruSchedulePicker");
+      if (!sel || !sel.value) return;
+      activeGuruScheduleNip = sel.value;
+      if (!jadwalGuruCache[activeGuruScheduleNip] || !jadwalGuruCache[activeGuruScheduleNip].length) {
+        jadwalGuruCache[activeGuruScheduleNip] = JSON.parse(JSON.stringify(jadwalKategoriCache.Tendik || makeDefaultHariRows_(15, "Aktif")));
+      }
+      renderRoleScheduleRows("jadwalPerGuruBody", jadwalGuruCache[activeGuruScheduleNip], "Guru");
     }
 
     function handleSaveSettings(e) {
       e.preventDefault();
-      syncCurrentDomToCache_();
+      if (jadwalKategoriCache.Siswa && jadwalKategoriCache.Tendik) {
+        jadwalKategoriCache.Tendik = jadwalKategoriCache.Tendik.map(function(t, idx) {
+          const sRef = jadwalKategoriCache.Siswa[idx];
+          if (sRef) { t.jamMasuk = sRef.jamMasuk; t.jamPulang = sRef.jamPulang; t.statusHari = sRef.statusHari; }
+          return t;
+        });
+      }
       const payload = { TANGGAL_MERAH: document.getElementById("setTanggalMerah") ? document.getElementById("setTanggalMerah").value : "" };
-      google.script.run.withSuccessHandler(function(res) { showToast(res.message, res.success ? "success" : "error"); loadKioskData(); }).saveSettings(payload, jadwalKategoriCache.Siswa, jadwalKategoriCache, jadwalGuruCache);
-    }
-
-    function parseTanggalMerahFromString(rawStr) {
-      if (!rawStr) return [];
-      return String(rawStr).split(",").map(function(s) { return s.trim(); }).filter(Boolean).map(function(t) { return { tanggal: t, keterangan: "Hari Libur Nasional" }; });
-    }
-
-    function renderTanggalMerahTable(list) {
-      if (adminDataCache) adminDataCache.tanggalMerahList = list || [];
-      if (document.getElementById("setTanggalMerah")) document.getElementById("setTanggalMerah").value = (list || []).map(function(x) { return x.tanggal; }).join(", ");
-      const tbody = document.getElementById("tanggalMerahTableBody");
-      if (!tbody) return;
-      if (!list || !list.length) { tbody.innerHTML = '<tr><td colspan="3" class="p-4 text-center text-slate-400">Belum ada tanggal merah yang ditambahkan.</td></tr>'; return; }
-      tbody.innerHTML = list.map(function(item) {
-        const sTgl = String(item.tanggal).replace(/'/g, "\\'");
-        const sKet = String(item.keterangan || "").replace(/'/g, "\\'");
-        return '<tr><td class="p-2.5 font-mono font-bold text-rose-700">' + item.tanggal + '</td><td class="p-2.5">' + (item.keterangan || "Hari Libur") + '</td><td class="p-2.5 text-right whitespace-nowrap space-x-2"><button type="button" onclick="editTanggalMerahItem(\'' + sTgl + '\', \'' + sKet + '\')" class="px-2 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-[11px]">Edit</button><button type="button" onclick="deleteTanggalMerahItem(\'' + sTgl + '\')" class="px-2 py-1 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold text-[11px]">Hapus</button></td></tr>';
-      }).join("");
-    }
-
-    function handleSaveTanggalMerahItem() {
-      const originalTanggal = document.getElementById("tmOriginalTanggal").value;
-      const tgl = document.getElementById("tmTanggalInput").value;
-      const ket = document.getElementById("tmKeteranganInput").value.trim() || "Hari Libur Nasional";
-      if (!tgl) { showToast("Pilih tanggal merah dari kalender terlebih dahulu.", "error"); return; }
       google.script.run.withSuccessHandler(function(res) {
-        showToast(res.message, res.success ? "success" : "error");
-        cancelEditTanggalMerah();
-        renderTanggalMerahTable(res.tanggalMerahList || []);
-        loadKioskData();
-      }).saveTanggalMerahItem({ originalTanggal: originalTanggal, tanggal: tgl, keterangan: ket });
-    }
-
-    function editTanggalMerahItem(tgl, ket) {
-      document.getElementById("tmOriginalTanggal").value = tgl;
-      document.getElementById("tmTanggalInput").value = tgl;
-      document.getElementById("tmKeteranganInput").value = ket || "";
-      document.getElementById("btnSaveTanggalMerah").innerHTML = '<i class="fa-solid fa-check mr-1"></i> Update';
-      document.getElementById("btnCancelEditTanggalMerah").classList.remove("hidden");
-    }
-
-    function cancelEditTanggalMerah() {
-      document.getElementById("tmOriginalTanggal").value = "";
-      document.getElementById("tmKeteranganInput").value = "";
-      document.getElementById("btnSaveTanggalMerah").innerHTML = '<i class="fa-solid fa-plus mr-1"></i> Tambah';
-      document.getElementById("btnCancelEditTanggalMerah").classList.add("hidden");
-    }
-
-    function deleteTanggalMerahItem(tgl) {
-      askConfirmDelete("Hapus tanggal merah " + tgl + "?", function() {
-        google.script.run.withSuccessHandler(function(res) { showToast(res.message, res.success ? "success" : "error"); renderTanggalMerahTable(res.tanggalMerahList || []); loadKioskData(); }).deleteTanggalMerahItem(tgl);
-      });
-    }
-
-    function toggleHteTargetSemua(checked) {
-      document.querySelectorAll(".hte-target-chk").forEach(function(cb) { cb.checked = false; cb.disabled = checked; });
-    }
-
-    function renderHteTable(list) {
-      if (adminDataCache) adminDataCache.hariTidakEfektifList = list || [];
-      const tbody = document.getElementById("hteTableBody");
-      if (!tbody) return;
-      if (!list || !list.length) { tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-center text-slate-400">Belum ada jadwal hari tidak efektif.</td></tr>'; return; }
-      tbody.innerHTML = list.map(function(item) {
-        const sId = String(item.id || "").replace(/'/g, "\\'");
-        const sMulai = String(item.tglMulai || "").replace(/'/g, "\\'");
-        const sSelesai = String(item.tglSelesai || "").replace(/'/g, "\\'");
-        const sTarget = String(item.target || "Semua").replace(/'/g, "\\'");
-        const sKet = String(item.keterangan || "").replace(/'/g, "\\'");
-        const rentang = sMulai === sSelesai ? sMulai : (sMulai + " s.d. " + sSelesai);
-        return '<tr><td class="p-2.5 font-mono font-bold text-indigo-700">' + rentang + '</td><td class="p-2.5"><span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold text-[10px]">' + (item.target || "Semua") + '</span></td><td class="p-2.5">' + (item.keterangan || "-") + '</td><td class="p-2.5 text-right whitespace-nowrap space-x-2"><button type="button" onclick="editHteItem(\'' + sId + '\', \'' + sMulai + '\', \'' + sSelesai + '\', \'' + sTarget + '\', \'' + sKet + '\')" class="px-2 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-[11px]">Edit</button><button type="button" onclick="deleteHteItem(\'' + sId + '\')" class="px-2 py-1 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold text-[11px]">Hapus</button></td></tr>';
-      }).join("");
-    }
-
-    function handleSaveHteItem() {
-      const id = document.getElementById("hteEditId").value;
-      const tglMulai = document.getElementById("hteTglMulaiInput").value;
-      const tglSelesai = document.getElementById("hteTglSelesaiInput").value || tglMulai;
-      const keterangan = document.getElementById("hteKeteranganInput").value.trim() || "Hari Tidak Efektif";
-      const isSemua = document.getElementById("hteTargetSemua").checked;
-      let targetArr = [];
-      if (isSemua) targetArr.push("Semua");
-      else document.querySelectorAll(".hte-target-chk:checked").forEach(function(cb) { targetArr.push(cb.value); });
-
-      if (!tglMulai) { showToast("Pilih tanggal mulai terlebih dahulu.", "error"); return; }
-      if (tglSelesai < tglMulai) { showToast("Tanggal selesai tidak boleh lebih awal dari tanggal mulai.", "error"); return; }
-      if (!targetArr.length) { showToast("Centang minimal satu target (Semua / Kelas 7 / 8 / 9 / Guru).", "error"); return; }
-
-      google.script.run.withSuccessHandler(function(res) {
-        showToast(res.message, res.success ? "success" : "error");
-        cancelEditHte();
-        renderHteTable(res.hariTidakEfektifList || []);
-        loadKioskData();
-      }).saveHariTidakEfektifItem({ id: id, tglMulai: tglMulai, tglSelesai: tglSelesai, target: targetArr.join(", "), keterangan: keterangan });
-    }
-
-    function editHteItem(id, tglMulai, tglSelesai, targetStr, ket) {
-      document.getElementById("hteEditId").value = id;
-      document.getElementById("hteTglMulaiInput").value = tglMulai;
-      document.getElementById("hteTglSelesaiInput").value = tglSelesai;
-      document.getElementById("hteKeteranganInput").value = ket || "";
-      const parts = String(targetStr || "Semua").split(",").map(function(s) { return s.trim().toLowerCase(); });
-      const isSemua = parts.indexOf("semua") !== -1;
-      document.getElementById("hteTargetSemua").checked = isSemua;
-      document.querySelectorAll(".hte-target-chk").forEach(function(cb) { cb.disabled = isSemua; cb.checked = !isSemua && parts.indexOf(cb.value.toLowerCase()) !== -1; });
-      document.getElementById("btnSaveHte").innerHTML = '<i class="fa-solid fa-check mr-1"></i> Update';
-      document.getElementById("btnCancelEditHte").classList.remove("hidden");
-    }
-
-    function cancelEditHte() {
-      document.getElementById("hteEditId").value = "";
-      document.getElementById("hteKeteranganInput").value = "";
-      document.getElementById("hteTargetSemua").checked = false;
-      document.querySelectorAll(".hte-target-chk").forEach(function(cb) { cb.disabled = false; cb.checked = false; });
-      document.getElementById("btnSaveHte").innerHTML = '<i class="fa-solid fa-plus mr-1"></i> Tambah';
-      document.getElementById("btnCancelEditHte").classList.add("hidden");
-    }
-
-    function deleteHteItem(id) {
-      askConfirmDelete("Hapus jadwal hari tidak efektif ini?", function() {
-        google.script.run.withSuccessHandler(function(res) { showToast(res.message, res.success ? "success" : "error"); renderHteTable(res.hariTidakEfektifList || []); loadKioskData(); }).deleteHariTidakEfektifItem(id);
-      });
-    }
-
-    function submitEmergencyBulkCheckout(e) {
-      e.preventDefault();
-      const tanggal = document.getElementById("daruratPulangTanggal").value;
-      const targetPeran = document.getElementById("daruratPulangTarget").value;
-      const alasan = document.getElementById("daruratPulangAlasan").value.trim();
-      if (!tanggal || !alasan) { showToast("Lengkapi tanggal dan alasan darurat.", "error"); return; }
-      askConfirmDelete("Pulangkan otomatis seluruh " + targetPeran + " yang belum pulang pada tanggal " + tanggal + " dengan alasan: \"" + alasan + "\"?", function() {
-        google.script.run.withSuccessHandler(function(res) {
-          showToast(res.message, res.success ? "success" : "error");
-          if (res.success) { document.getElementById("daruratPulangAlasan").value = ""; loadAdminDashboard(); loadKioskData(); }
-        }).processEmergencyBulkCheckout({ tanggal: tanggal, targetPeran: targetPeran, alasan: alasan });
-      });
+        showToast(res.message, "success"); loadAdminDashboard(); loadKioskData();
+      }).saveSettings(payload, jadwalKategoriCache.Siswa, jadwalKategoriCache, jadwalGuruCache);
     }
 
     function renderPulangAwalTable(list) {
       const tbody = document.getElementById("pulangAwalTableBody");
       if (!tbody) return;
-      if (!list || !list.length) { tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-center text-slate-400">Belum ada jadwal pulang lebih awal yang diatur.</td></tr>'; return; }
+      if (!list.length) { tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-center text-slate-400">Belum ada jadwal pulang awal khusus.</td></tr>'; return; }
       tbody.innerHTML = list.map(function(item) {
-        const safeTgl = String(item.tanggal).replace(/'/g, "\\'");
-        const safeJam = String(item.jamPulang).replace(/'/g, "\\'");
-        const safeAlasan = String(item.alasan || "").replace(/'/g, "\\'");
-        return '<tr><td class="p-2.5 font-mono font-bold">' + item.tanggal + '</td><td class="p-2.5 font-mono font-extrabold text-amber-700">' + item.jamPulang + '</td><td class="p-2.5">' + (item.alasan || "-") + '</td><td class="p-2.5 text-right whitespace-nowrap space-x-2"><button type="button" onclick="editPulangAwalItem(\'' + safeTgl + '\', \'' + safeJam + '\', \'' + safeAlasan + '\')" class="px-2 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-[11px]"><i class="fa-solid fa-pen-to-square mr-1"></i>Edit</button><button type="button" onclick="deletePulangAwalItem(\'' + safeTgl + '\')" class="px-2 py-1 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold text-[11px]"><i class="fa-solid fa-trash mr-1"></i>Hapus</button></td></tr>';
+        const sTgl = String(item.tanggal || "").replace(/'/g, "\\'");
+        const sJam = String(item.jamPulang || "").replace(/'/g, "\\'");
+        const sAls = String(item.alasan || "").replace(/'/g, "\\'");
+        return '<tr><td class="p-2.5 font-mono font-bold">' + item.tanggal + '</td><td class="p-2.5 font-mono text-amber-700 font-bold">' + item.jamPulang + '</td><td class="p-2.5">' + item.alasan + '</td><td class="p-2.5 text-right whitespace-nowrap space-x-1.5"><button type="button" onclick="editPulangAwalItem(\'' + sTgl + '\', \'' + sJam + '\', \'' + sAls + '\')" class="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-[11px]"><i class="fa-solid fa-pen-to-square mr-1"></i>Edit</button><button type="button" onclick="confirmDeletePulangAwal(\'' + sTgl + '\')" class="px-2.5 py-1 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold text-[11px]"><i class="fa-solid fa-trash mr-1"></i>Hapus</button></td></tr>';
       }).join("");
     }
 
@@ -3730,10 +3653,10 @@
       document.getElementById("paTanggalInput").value = tgl;
       document.getElementById("paJamPulangInput").value = jamPulang;
       document.getElementById("paAlasanInput").value = alasan;
-      const btnSave = document.getElementById("btnSavePulangAwal");
-      btnSave.innerHTML = '<i class="fa-solid fa-check mr-1"></i> Update';
-      btnSave.className = "flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow";
+      document.getElementById("btnSavePulangAwal").innerHTML = '<i class="fa-solid fa-floppy-disk mr-1"></i> Simpan Perubahan';
+      document.getElementById("btnSavePulangAwal").className = "flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow";
       document.getElementById("btnCancelEditPulangAwal").classList.remove("hidden");
+      document.getElementById("paAlasanInput").focus();
     }
 
     function cancelEditPulangAwal() {
@@ -3741,232 +3664,354 @@
       document.getElementById("paTanggalInput").value = getTodayLocalDate();
       document.getElementById("paJamPulangInput").value = "11:00";
       document.getElementById("paAlasanInput").value = "";
-      const btnSave = document.getElementById("btnSavePulangAwal");
-      btnSave.innerHTML = '<i class="fa-solid fa-plus mr-1"></i> Tambah';
-      btnSave.className = "flex-1 py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow";
+      document.getElementById("btnSavePulangAwal").innerHTML = '<i class="fa-solid fa-plus mr-1"></i> Tambah';
+      document.getElementById("btnSavePulangAwal").className = "flex-1 py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow";
       document.getElementById("btnCancelEditPulangAwal").classList.add("hidden");
     }
 
     function handleAddPulangAwal() {
-      const originalTanggal = document.getElementById("paOriginalTanggal").value;
-      const tanggal = document.getElementById("paTanggalInput").value;
-      const jamPulang = document.getElementById("paJamPulangInput").value;
+      const originalTanggal = document.getElementById("paOriginalTanggal").value.trim();
+      const tgl = document.getElementById("paTanggalInput").value;
+      const jam = document.getElementById("paJamPulangInput").value;
       const alasan = document.getElementById("paAlasanInput").value.trim();
-      if (!tanggal || !jamPulang || !alasan) { showToast("Lengkapi tanggal, jam pulang baru, dan alasan.", "error"); return; }
+      if (!tgl || !jam || !alasan) { showToast("Lengkapi Tanggal, Jam Pulang Baru, dan Alasan!", "error"); return; }
       google.script.run.withSuccessHandler(function(res) {
         showToast(res.message, res.success ? "success" : "error");
         cancelEditPulangAwal();
         renderPulangAwalTable(res.pulangAwalList || []);
         loadKioskData();
-      }).savePulangAwalItem({ originalTanggal: originalTanggal, tanggal: tanggal, jamPulang: jamPulang, alasan: alasan });
+      }).savePulangAwalItem({ originalTanggal: originalTanggal, tanggal: tgl, jamPulang: jam, alasan: alasan });
     }
 
-    function deletePulangAwalItem(tgl) {
-      askConfirmDelete("Hapus jadwal pulang lebih awal pada tanggal " + tgl + "?", function() {
-        google.script.run.withSuccessHandler(function(res) { showToast(res.message, res.success ? "success" : "error"); renderPulangAwalTable(res.pulangAwalList || []); loadKioskData(); }).deletePulangAwalItem(tgl);
+    function confirmDeletePulangAwal(tgl) {
+      askConfirmDelete("Hapus jadwal pulang awal tanggal " + tgl + "?", function() {
+        google.script.run.withSuccessHandler(function(res) {
+          showToast(res.message, "success");
+          if (document.getElementById("paOriginalTanggal").value === tgl) cancelEditPulangAwal();
+          renderPulangAwalTable(res.pulangAwalList || []);
+          loadKioskData();
+        }).deletePulangAwalItem(tgl);
       });
     }
 
-    function getDirectImageUrl(url) {
-      if (!url) return "";
-      let str = String(url).trim();
-      let idMatch = str.match(/\/d\/([a-zA-Z0-9_-]+)/) || str.match(/[?&]id=([a-zA-Z0-9_-]+)/) || str.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
-      if (idMatch && idMatch[1]) return "https://drive.google.com/thumbnail?id=" + idMatch[1] + "&sz=w400";
-      return str;
+    function parseTanggalMerahFromString(rawStr) {
+      if (!rawStr) return [];
+      const seen = {};
+      return String(rawStr).split(",").map(function(s) { return s.trim(); }).filter(function(s) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || seen[s]) return false;
+        seen[s] = true; return true;
+      }).sort().map(function(tgl) { return { tanggal: tgl, keterangan: "Hari Libur Nasional" }; });
     }
 
-    function buildIdCardHtml(rec, qrElementId) {
-      const initials = encodeURIComponent(String(rec.nama || "U").substring(0, 2).toUpperCase());
-      const fallbackImg = "https://placehold.co/150x180/0f172a/ffffff?text=" + initials;
-      const directFoto = getDirectImageUrl(rec.fotoUrl);
-      const fotoSrc = directFoto || fallbackImg;
-      return '<div class="id-card-box">' +
-        '<div class="id-card-header"><div style="font-size:10px; font-weight:800; letter-spacing:0.3px; text-transform:uppercase; line-height:1.15;">' + getSchoolNameSafe() + '</div><div style="font-size:7px; color:#34d399; font-weight:700; letter-spacing:0.4px; margin-top:1px;">' + rec.peran + '</div></div>' +
-        '<div class="id-card-photo-box"><img src="' + fotoSrc + '" alt="Foto" onerror="this.onerror=null;this.src=\'' + fallbackImg + '\';" /></div>' +
-        '<div class="id-card-info-box"><div style="font-size:10px; font-weight:800; color:#0f172a; line-height:1.15; margin-top:1px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">' + rec.nama + '</div><div style="font-size:8px; color:#334155; font-weight:700; margin-top:1px;">' + rec.sub + '</div><div style="font-size:7.5px; color:#64748b; font-family:monospace; margin-top:1px;">ID: ' + rec.id + '</div></div>' +
-        '<div class="id-card-qr-box"><div id="' + qrElementId + '" style="width:100%; height:100%; display:flex; align-items:center; justify-content:center;"></div></div>' +
-        '<div style="width:100%; font-size:7px; color:#64748b; border-top:1px solid #e2e8f0; padding-top:2px; font-weight:600; flex-shrink:0;">Scan di Kiosk Sekolah</div></div>';
+    function renderTanggalMerahTable(list) {
+      const tbody = document.getElementById("tanggalMerahTableBody");
+      const hiddenEl = document.getElementById("setTanggalMerah");
+      const safeList = Array.isArray(list) ? list : [];
+      if (hiddenEl) hiddenEl.value = safeList.map(function(x) { return x.tanggal; }).join(", ");
+      if (!tbody) return;
+      if (!safeList.length) { tbody.innerHTML = '<tr><td colspan="3" class="p-4 text-center text-slate-400">Belum ada tanggal merah / libur nasional.</td></tr>'; return; }
+      tbody.innerHTML = safeList.map(function(item) {
+        const sTgl = String(item.tanggal || "").replace(/'/g, "\\'");
+        const sKet = String(item.keterangan || "Hari Libur Nasional").replace(/'/g, "\\'");
+        return '<tr><td class="p-2.5 font-mono font-bold text-rose-700">' + item.tanggal + '</td><td class="p-2.5">' + (item.keterangan || "Hari Libur Nasional") + '</td><td class="p-2.5 text-right whitespace-nowrap space-x-1.5"><button type="button" onclick="editTanggalMerahItem(\'' + sTgl + '\', \'' + sKet + '\')" class="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-[11px]"><i class="fa-solid fa-pen-to-square mr-1"></i>Edit</button><button type="button" onclick="confirmDeleteTanggalMerah(\'' + sTgl + '\')" class="px-2.5 py-1 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold text-[11px]"><i class="fa-solid fa-trash mr-1"></i>Hapus</button></td></tr>';
+      }).join("");
     }
 
-    function getFilteredCardRecords() {
-      const type = (document.getElementById("cardTypeSelect") || {}).value || "siswa";
-      const kelasEl = document.getElementById("cardFilterKelas");
-      const searchEl = document.getElementById("cardNameSearchInput");
-      if (kelasEl) kelasEl.style.display = type === "siswa" ? "inline-block" : "none";
-      if (!adminDataCache) return [];
-      if (window.selectedCardMap && window.selectedCardMap.size > 0) return Array.from(window.selectedCardMap.values());
+    function editTanggalMerahItem(tgl, ket) {
+      document.getElementById("tmOriginalTanggal").value = tgl;
+      document.getElementById("tmTanggalInput").value = tgl;
+      document.getElementById("tmKeteranganInput").value = ket;
+      document.getElementById("btnSaveTanggalMerah").innerHTML = '<i class="fa-solid fa-floppy-disk mr-1"></i> Simpan';
+      document.getElementById("btnSaveTanggalMerah").className = "flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow";
+      document.getElementById("btnCancelEditTanggalMerah").classList.remove("hidden");
+      document.getElementById("tmKeteranganInput").focus();
+    }
 
-      const allRecords = typeof window.getActiveCardRecords === "function" ? window.getActiveCardRecords(kelasEl ? kelasEl.value : "") : [];
-      const keyword = String(searchEl ? searchEl.value : "").replace(/\s+/g, " ").trim().toLowerCase();
-      if (!keyword) return allRecords;
-      return allRecords.filter(function(item) { return String(item.nama || "").toLowerCase().includes(keyword) || String(item.id || "").toLowerCase().includes(keyword); });
+    function cancelEditTanggalMerah() {
+      document.getElementById("tmOriginalTanggal").value = "";
+      document.getElementById("tmTanggalInput").value = getTodayLocalDate();
+      document.getElementById("tmKeteranganInput").value = "";
+      document.getElementById("btnSaveTanggalMerah").innerHTML = '<i class="fa-solid fa-plus mr-1"></i> Tambah';
+      document.getElementById("btnSaveTanggalMerah").className = "flex-1 py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow";
+      document.getElementById("btnCancelEditTanggalMerah").classList.add("hidden");
+    }
+
+    function handleSaveTanggalMerahItem() {
+      const originalTanggal = document.getElementById("tmOriginalTanggal").value.trim();
+      const tgl = document.getElementById("tmTanggalInput").value;
+      const ket = document.getElementById("tmKeteranganInput").value.trim() || "Hari Libur Nasional";
+      if (!tgl) { showToast("Pilih tanggal merah terlebih dahulu!", "error"); return; }
+      google.script.run.withSuccessHandler(function(res) {
+        showToast(res.message, res.success ? "success" : "error");
+        cancelEditTanggalMerah();
+        renderTanggalMerahTable(res.tanggalMerahList || []);
+        loadKioskData();
+      }).saveTanggalMerahItem({ originalTanggal: originalTanggal, tanggal: tgl, keterangan: ket });
+    }
+
+    function confirmDeleteTanggalMerah(tgl) {
+      askConfirmDelete("Hapus tanggal merah " + tgl + "?", function() {
+        google.script.run.withSuccessHandler(function(res) {
+          showToast(res.message, "success");
+          if (document.getElementById("tmOriginalTanggal").value === tgl) cancelEditTanggalMerah();
+          renderTanggalMerahTable(res.tanggalMerahList || []);
+          loadKioskData();
+        }).deleteTanggalMerahItem(tgl);
+      });
+    }
+
+    function toggleHteTargetSemua(isChecked) {
+      document.querySelectorAll(".hte-target-chk").forEach(function(cb) { cb.checked = false; cb.disabled = isChecked; });
+    }
+
+    function renderHteTable(list) {
+      const tbody = document.getElementById("hteTableBody");
+      const safeList = Array.isArray(list) ? list : [];
+      if (!tbody) return;
+      if (!safeList.length) { tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-center text-slate-400">Belum ada jadwal hari tidak efektif.</td></tr>'; return; }
+      tbody.innerHTML = safeList.map(function(item) {
+        const sId = String(item.id || "").replace(/'/g, "\\'");
+        const sMulai = String(item.tglMulai || "").replace(/'/g, "\\'");
+        const sSelesai = String(item.tglSelesai || item.tglMulai || "").replace(/'/g, "\\'");
+        const sTarget = String(item.target || "Semua").replace(/'/g, "\\'");
+        const sKet = String(item.keterangan || "-").replace(/'/g, "\\'");
+        const tglDisplay = sMulai === sSelesai ? sMulai : (sMulai + " s.d. " + sSelesai);
+        return '<tr><td class="p-2.5 font-mono font-bold text-indigo-700">' + tglDisplay + '</td><td class="p-2.5"><span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold text-[11px]">' + (item.target || "Semua") + '</span></td><td class="p-2.5">' + (item.keterangan || "-") + '</td><td class="p-2.5 text-right whitespace-nowrap space-x-1.5"><button type="button" onclick="editHteItem(\'' + sId + '\', \'' + sMulai + '\', \'' + sSelesai + '\', \'' + sTarget + '\', \'' + sKet + '\')" class="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-[11px]"><i class="fa-solid fa-pen-to-square mr-1"></i>Edit</button><button type="button" onclick="confirmDeleteHte(\'' + sId + '\', \'' + tglDisplay + '\')" class="px-2.5 py-1 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold text-[11px]"><i class="fa-solid fa-trash mr-1"></i>Hapus</button></td></tr>';
+      }).join("");
+    }
+
+    function editHteItem(id, tglMulai, tglSelesai, targetStr, ket) {
+      document.getElementById("hteEditId").value = id;
+      document.getElementById("hteTglMulaiInput").value = tglMulai;
+      document.getElementById("hteTglSelesaiInput").value = tglSelesai;
+      document.getElementById("hteKeteranganInput").value = ket;
+      const isSemua = String(targetStr).toLowerCase().includes("semua");
+      document.getElementById("hteTargetSemua").checked = isSemua;
+      toggleHteTargetSemua(isSemua);
+      if (!isSemua) {
+        const parts = String(targetStr).split(",").map(function(s) { return s.trim().toLowerCase(); });
+        document.querySelectorAll(".hte-target-chk").forEach(function(cb) { cb.checked = parts.indexOf(cb.value.toLowerCase()) !== -1; });
+      }
+      document.getElementById("btnSaveHte").innerHTML = '<i class="fa-solid fa-floppy-disk mr-1"></i> Simpan';
+      document.getElementById("btnSaveHte").className = "flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow";
+      document.getElementById("btnCancelEditHte").classList.remove("hidden");
+      document.getElementById("hteKeteranganInput").focus();
+    }
+
+    function cancelEditHte() {
+      document.getElementById("hteEditId").value = "";
+      document.getElementById("hteTglMulaiInput").value = getTodayLocalDate();
+      document.getElementById("hteTglSelesaiInput").value = getTodayLocalDate();
+      document.getElementById("hteKeteranganInput").value = "";
+      document.getElementById("hteTargetSemua").checked = false;
+      toggleHteTargetSemua(false);
+      document.getElementById("btnSaveHte").innerHTML = '<i class="fa-solid fa-plus mr-1"></i> Tambah';
+      document.getElementById("btnSaveHte").className = "flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow";
+      document.getElementById("btnCancelEditHte").classList.add("hidden");
+    }
+
+    function handleSaveHteItem() {
+      const id = document.getElementById("hteEditId").value.trim();
+      const tglMulai = document.getElementById("hteTglMulaiInput").value;
+      const tglSelesai = document.getElementById("hteTglSelesaiInput").value || tglMulai;
+      const ket = document.getElementById("hteKeteranganInput").value.trim();
+      const isSemua = document.getElementById("hteTargetSemua").checked;
+      let targetVal = "Semua";
+      if (!isSemua) {
+        const picked = Array.from(document.querySelectorAll(".hte-target-chk:checked")).map(function(cb) { return cb.value; });
+        if (!picked.length) { showToast("Centang minimal satu target (Semua / Kelas 7 / Kelas 8 / Kelas 9 / Guru)!", "error"); return; }
+        targetVal = picked.join(", ");
+      }
+      if (!tglMulai || !ket) { showToast("Lengkapi tanggal dan keterangan hari tidak efektif!", "error"); return; }
+      if (tglSelesai < tglMulai) { showToast("Tanggal selesai tidak boleh lebih awal dari tanggal mulai!", "error"); return; }
+      google.script.run.withSuccessHandler(function(res) {
+        showToast(res.message, res.success ? "success" : "error");
+        cancelEditHte();
+        renderHteTable(res.hariTidakEfektifList || []);
+      }).saveHariTidakEfektifItem({ id: id, tglMulai: tglMulai, tglSelesai: tglSelesai, target: targetVal, keterangan: ket });
+    }
+
+    function confirmDeleteHte(id, label) {
+      askConfirmDelete("Hapus jadwal hari tidak efektif (" + label + ")?", function() {
+        google.script.run.withSuccessHandler(function(res) {
+          showToast(res.message, "success");
+          if (document.getElementById("hteEditId").value === id) cancelEditHte();
+          renderHteTable(res.hariTidakEfektifList || []);
+        }).deleteHariTidakEfektifItem(id);
+      });
+    }
+
+    function submitEmergencyBulkCheckout(e) {
+      e.preventDefault();
+      const tgl = document.getElementById("daruratPulangTanggal").value;
+      const target = document.getElementById("daruratPulangTarget").value;
+      const alasan = document.getElementById("daruratPulangAlasan").value.trim();
+      if (!tgl || !alasan) { showToast("Tanggal dan alasan darurat wajib diisi!", "error"); return; }
+      askConfirmDelete("Proses Pulang Otomatis Massal untuk '" + target + "' pada tanggal " + tgl + " dengan alasan: '" + alasan + "'?", function() {
+        google.script.run.withSuccessHandler(function(res) {
+          showToast(res.message, res.success ? "success" : "error");
+          document.getElementById("daruratPulangAlasan").value = "";
+          loadAdminDashboard();
+        }).processEmergencyBulkCheckout({ tanggal: tgl, targetPeran: target, alasan: alasan });
+      });
+    }
+
+    function openSyncPhotoModal() { const m = document.getElementById("modalSyncPhoto"); m.classList.remove("hidden"); m.classList.add("flex"); }
+    function executeSyncPhotoDrive() {
+      const folderInput = document.getElementById("syncDriveFolderIdInput").value.trim();
+      if (!folderInput) { showToast("Tempelkan Link Folder atau ID Folder Google Drive!", "error"); return; }
+      const btn = document.getElementById("btnExecuteSyncPhoto");
+      btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyinkronkan...';
+      google.script.run.withSuccessHandler(function(res) {
+        btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-rotate mr-1"></i> Mulai Sinkronisasi Foto';
+        showToast(res ? res.message : "Sinkronisasi selesai.", res && res.success ? "success" : "error");
+        closeModal("modalSyncPhoto"); loadAdminDashboard();
+      }).syncPhotosFromDriveFolder(folderInput);
     }
 
     function generateIdCardsPreview() {
       if (!adminDataCache) return;
       const type = document.getElementById("cardTypeSelect").value;
-      const kelasEl = document.getElementById("cardFilterKelas");
-      const grid = document.getElementById("idCardsGrid");
-      if (type === "siswa" && kelasEl.options.length <= 1) {
+      const filterSelect = document.getElementById("cardFilterKelas");
+      const searchEl = document.getElementById("cardNameSearchInput");
+      filterSelect.classList.toggle("hidden", type !== "siswa");
+      if (type === "siswa") {
+        const currentFilter = filterSelect.value;
         const classes = Array.from(new Set(adminDataCache.siswaList.map(function(s) { return s.kelas; }))).sort();
-        kelasEl.innerHTML = '<option value="">Semua Kelas</option>' + classes.map(function(c) { return '<option value="' + c + '">Kelas ' + c + '</option>'; }).join("");
+        filterSelect.innerHTML = '<option value="">Semua Kelas</option>' + classes.map(function(c) { return '<option value="' + c + '">' + c + '</option>'; }).join("");
+        filterSelect.value = currentFilter;
       }
-      const records = getFilteredCardRecords();
-      if (typeof window.updateSelectedCardUI === "function") window.updateSelectedCardUI(records.length);
-      if (!records.length) {
-        grid.innerHTML = '<div class="col-span-full bg-white border rounded-2xl p-8 text-center text-slate-400 text-sm">Tidak ada data yang sesuai dengan pencarian atau filter.</div>';
+      const allRecords = window.getActiveCardRecords(type === "siswa" ? filterSelect.value : "");
+      const keyword = String(searchEl ? searchEl.value : "").replace(/\s+/g, " ").trim().toLowerCase();
+      let list = [];
+      if (window.selectedCardMap && window.selectedCardMap.size > 0) {
+        const selectedByUid = new Map();
+        window.getActiveCardRecords("").forEach(function(item) { selectedByUid.set(item.uid, item); });
+        window.selectedCardMap.forEach(function(val, uid) { list.push(selectedByUid.get(uid) || val); });
+      } else {
+        list = allRecords.filter(function(item) {
+          if (!keyword) return true;
+          return String(item.nama || "").toLowerCase().includes(keyword) || String(item.id || "").toLowerCase().includes(keyword);
+        });
+      }
+      if (typeof window.updateSelectedCardUI === "function") window.updateSelectedCardUI(list.length);
+
+      const grid = document.getElementById("idCardsGrid");
+      if (!list.length) {
+        grid.innerHTML = '<div class="col-span-full bg-white rounded-2xl border p-10 text-center text-slate-400 text-sm">Tidak ada kartu yang cocok dengan pencarian / pilihan nama.</div>';
         return;
       }
-      grid.innerHTML = records.map(function(r, idx) { return buildIdCardHtml(r, "qr-prev-" + idx); }).join("");
-      setTimeout(function() {
-        records.forEach(function(r, idx) {
-          const el = document.getElementById("qr-prev-" + idx);
-          if (el) {
-            el.innerHTML = "";
-            new QRCode(el, { text: String(r.id).trim(), width: 220, height: 220, colorDark: "#000000", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.H });
+      grid.innerHTML = list.map(function(item, i) {
+        const photoHtml = item.fotoUrl
+          ? '<img src="' + item.fotoUrl + '" alt="Foto" style="width:100%;height:100%;object-fit:cover;display:block;" onerror="this.onerror=null;this.parentNode.innerHTML=\'<span style=&quot;font-size:16px;font-weight:900;color:#475569;&quot;>' + item.nama.charAt(0).toUpperCase() + '</span>\';" />'
+          : '<span style="font-size:16px;font-weight:900;color:#475569;">' + item.nama.charAt(0).toUpperCase() + '</span>';
+        return '<div class="id-card-box">' +
+          '<div class="id-card-header"><div style="font-size:9px;font-weight:800;letter-spacing:0.3px;">' + getSchoolNameSafe().toUpperCase() + '</div><div style="font-size:6.5px;opacity:0.85;margin-top:1px;">' + item.peran + '</div></div>' +
+          '<div class="id-card-photo-box">' + photoHtml + '</div>' +
+          '<div class="id-card-info-box"><div style="font-weight:800;font-size:9.5px;color:#0f172a;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + item.nama + '</div><div style="font-size:7.5px;color:#475569;margin-top:1px;">' + item.sub + '</div><div style="font-family:monospace;font-size:8px;font-weight:800;color:#047857;margin-top:1px;">ID: ' + item.id + '</div></div>' +
+          '<div id="qr-card-' + i + '" class="id-card-qr-box"></div>' +
+          '<div style="font-size:6.5px;color:#64748b;width:100%;border-top:1px dashed #cbd5e1;padding-top:2px;flex-shrink:0;">Scan QR untuk Presensi</div></div>';
+      }).join("");
+
+      list.forEach(function(item, i) {
+        const el = document.getElementById("qr-card-" + i);
+        if (!el) return;
+        new QRCode(el, { text: String(item.id || "").trim(), width: 128, height: 128, correctLevel: QRCode.CorrectLevel.H });
+        setTimeout(function() {
+          const canvas = el.querySelector("canvas");
+          const img = el.querySelector("img");
+          if (canvas) {
+            const dataUrl = canvas.toDataURL("image/png");
+            if (img) { img.src = dataUrl; img.style.display = "block"; canvas.style.display = "none"; }
+            else {
+              const newImg = document.createElement("img");
+              newImg.src = dataUrl; newImg.style.display = "block";
+              el.innerHTML = ""; el.appendChild(newImg);
+            }
           }
-        });
-      }, 60);
+        }, 40);
+      });
     }
 
     function printIdCards() {
-      if (!adminDataCache) return;
-      const records = getFilteredCardRecords();
-      if (!records.length) { showToast("Tidak ada data kartu untuk dicetak.", "error"); return; }
+      const grid = document.getElementById("idCardsGrid");
       const printArea = document.getElementById("printArea");
-      let pageStyleTag = document.getElementById("dynamicPrintPageStyle");
-      if (!pageStyleTag) { pageStyleTag = document.createElement("style"); pageStyleTag.id = "dynamicPrintPageStyle"; document.head.appendChild(pageStyleTag); }
-      pageStyleTag.textContent = "@media print { @page { size: A4 portrait; margin: 10mm; } }";
-      printArea.innerHTML = '<div class="print-cards-grid">' + records.map(function(r, idx) { return buildIdCardHtml(r, "qr-prt-" + idx); }).join("") + '</div>';
+      if (!grid || !grid.querySelector(".id-card-box")) { showToast("Tidak ada kartu ID untuk dicetak.", "error"); return; }
+      const oldStyle = document.getElementById("dynamicPrintPageStyle");
+      if (oldStyle) oldStyle.remove();
+      const pageStyle = document.createElement("style");
+      pageStyle.id = "dynamicPrintPageStyle";
+      pageStyle.textContent = "@media print { @page { size: A4 portrait; margin: 10mm; } }";
+      document.head.appendChild(pageStyle);
+      printArea.innerHTML = '<div class="print-cards-grid">' + grid.innerHTML + '</div>';
       printArea.classList.remove("hidden");
       setTimeout(function() {
-        records.forEach(function(r, idx) {
-          const el = document.getElementById("qr-prt-" + idx);
-          if (el) {
-            el.innerHTML = "";
-            new QRCode(el, { text: String(r.id).trim(), width: 240, height: 240, colorDark: "#000000", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.H });
-          }
-        });
-        setTimeout(function() { window.print(); printArea.classList.add("hidden"); }, 350);
-      }, 80);
+        window.print();
+        setTimeout(function() {
+          printArea.classList.add("hidden");
+          const s = document.getElementById("dynamicPrintPageStyle");
+          if (s) s.remove();
+        }, 600);
+      }, 200);
     }
 
-    function openSyncPhotoModal() {
-      const el = document.getElementById("syncDriveFolderIdInput");
-      if (el) el.value = "";
-      const m = document.getElementById("modalSyncPhoto");
-      m.classList.remove("hidden");
-      m.classList.add("flex");
-    }
-
-    function executeSyncPhotoDrive() {
-      const folderInput = document.getElementById("syncDriveFolderIdInput").value.trim();
-      if (!folderInput) { showToast("Masukkan Link atau ID Folder Google Drive terlebih dahulu.", "error"); return; }
-      const btn = document.getElementById("btnExecuteSyncPhoto");
-      btn.disabled = true;
-      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Memproses Foto...';
-      google.script.run.withSuccessHandler(function(res) {
-        btn.disabled = false;
-        btn.innerHTML = '<i class="fa-solid fa-rotate mr-1"></i> Mulai Sinkronisasi Foto';
-        closeModal("modalSyncPhoto");
-        showToast(res.message, res.success ? "success" : "error");
-        if (res.success) loadAdminDashboard();
-      }).syncPhotosFromDriveFolder(folderInput);
-    }
-
-    function muatDaftarTabArsip() {
-      google.script.run.withSuccessHandler(function(tabs) {
-        const select = document.getElementById("repSourceSheetSelect");
-        if (!select) return;
-        const currentVal = select.value;
-        select.innerHTML = (tabs || ["Absensi"]).map(function(name) {
-          const label = name === "Absensi" ? "Absensi (Aktif)" : name.replace("Arsip_", "Arsip ");
-          return '<option value="' + name + '">' + label + '</option>';
-        }).join("");
-        if (tabs && tabs.includes(currentVal)) select.value = currentVal;
-      }).getDaftarTabArsip();
-    }
-
-    function handleSaveSiswa(e) { e.preventDefault(); saveSiswaToSupabase(); }
-    function handleSaveGuru(e) { e.preventDefault(); saveGuruToSupabase(); }
-
-    // PERBAIKAN: Menangani perubahan NIS (oldId !== newId) agar tidak membuat duplikat
-    async function saveSiswaToSupabase() {
-      const oldId = (document.getElementById("siswaOldId")?.value || "").trim();
-      const nis = (document.getElementById("siswaNis")?.value || "").trim();
-      const nama = (document.getElementById("siswaNama")?.value || "").trim();
-      const kelas = (document.getElementById("siswaKelas")?.value || "").trim();
-      const tanggalLahir = (document.getElementById("siswaTanggalLahir")?.value || "").trim() || null;
-      const fotoUrl = (document.getElementById("siswaFotoUrl")?.value || "").trim() || null;
-
-      if (!nis || !nama) { showToast("NIS dan Nama wajib diisi!", "error"); return; }
-
+    // Simpan Siswa (CREATE / UPDATE)
+    async function handleSaveSiswa(e) {
+      e.preventDefault();
       const btn = document.getElementById("btnSaveSiswa");
-      if (btn) { btn.disabled = true; btn.textContent = "Menyimpan..."; }
+      const oldId = document.getElementById("siswaOldId").value.trim();
+      const payload = {
+        id_user: document.getElementById("siswaNis").value.trim(),
+        peran: "Siswa",
+        nama: document.getElementById("siswaNama").value.trim(),
+        kelas_jabatan: document.getElementById("siswaKelas").value.trim(),
+        tanggal_lahir: document.getElementById("siswaTanggalLahir").value || null,
+        foto_url: document.getElementById("siswaFotoUrl").value.trim() || null
+      };
+      if (!payload.id_user || !payload.nama) { showToast("NIS dan Nama wajib diisi!", "error"); return; }
+      btn.disabled = true; btn.textContent = "Menyimpan...";
       try {
-        const payload = {
-          id_user: nis,
-          peran: "Siswa",
-          nama: nama,
-          kelas_jabatan: kelas || "-",
-          tanggal_lahir: tanggalLahir,
-          foto_url: fotoUrl
-        };
-        let error;
-        if (oldId && oldId !== nis) {
-          ({ error } = await sb.from("users").update(payload).eq("id_user", oldId));
-        } else {
-          ({ error } = await sb.from("users").upsert(payload, { onConflict: "id_user" }));
-        }
-        if (error) throw error;
-        showToast("Data siswa berhasil disimpan ke Supabase.", "success");
-        closeSiswaModal();
-        loadAdminDashboard();
+        const res = oldId
+          ? await sb.from("users").update(payload).eq("id_user", oldId)
+          : await sb.from("users").upsert(payload, { onConflict: "id_user" });
+        if (res.error) throw res.error;
+        showToast(oldId ? "Data siswa berhasil diperbarui!" : "Siswa baru berhasil ditambahkan!", "success");
+        closeSiswaModal(); loadAdminDashboard();
       } catch (err) {
-        console.error("Error saveSiswaToSupabase:", err);
-        showToast("Gagal menyimpan siswa: " + (err.message || err), "error");
+        console.error("Gagal simpan siswa:", err);
+        showToast("Gagal simpan siswa: " + (err.message || "Terjadi kesalahan"), "error");
       } finally {
-        if (btn) { btn.disabled = false; btn.textContent = "Simpan Siswa"; }
+        btn.disabled = false; btn.textContent = "Simpan Siswa";
       }
     }
 
-    // PERBAIKAN: Menangani perubahan NIP (oldId !== newId) agar tidak membuat duplikat
-    async function saveGuruToSupabase() {
-      const oldId = (document.getElementById("guruOldId")?.value || "").trim();
-      const nip = (document.getElementById("guruNip")?.value || "").trim();
-      const nama = (document.getElementById("guruNama")?.value || "").trim();
-      const jabatan = (document.getElementById("guruJabatan")?.value || "").trim();
-      const tanggalLahir = (document.getElementById("guruTanggalLahir")?.value || "").trim() || null;
-      const fotoUrl = (document.getElementById("guruFotoUrl")?.value || "").trim() || null;
-
-      if (!nip || !nama) { showToast("NIP dan Nama wajib diisi!", "error"); return; }
-
+    // Simpan Guru (CREATE / UPDATE)
+    async function handleSaveGuru(e) {
+      e.preventDefault();
       const btn = document.getElementById("btnSaveGuru");
-      if (btn) { btn.disabled = true; btn.textContent = "Menyimpan..."; }
+      const oldId = document.getElementById("guruOldId").value.trim();
+      const payload = {
+        id_user: document.getElementById("guruNip").value.trim(),
+        peran: "Guru",
+        nama: document.getElementById("guruNama").value.trim(),
+        kelas_jabatan: document.getElementById("guruJabatan").value.trim(),
+        tanggal_lahir: document.getElementById("guruTanggalLahir").value || null,
+        foto_url: document.getElementById("guruFotoUrl").value.trim() || null
+      };
+      if (!payload.id_user || !payload.nama) { showToast("NIP dan Nama wajib diisi!", "error"); return; }
+      btn.disabled = true; btn.textContent = "Menyimpan...";
       try {
-        const payload = {
-          id_user: nip,
-          peran: "Guru",
-          nama: nama,
-          kelas_jabatan: jabatan || "Guru",
-          tanggal_lahir: tanggalLahir,
-          foto_url: fotoUrl
-        };
-        let error;
-        if (oldId && oldId !== nip) {
-          ({ error } = await sb.from("users").update(payload).eq("id_user", oldId));
-        } else {
-          ({ error } = await sb.from("users").upsert(payload, { onConflict: "id_user" }));
-        }
-        if (error) throw error;
-        showToast("Data guru berhasil disimpan ke Supabase.", "success");
-        closeGuruModal();
-        loadAdminDashboard();
+        const res = oldId
+          ? await sb.from("users").update(payload).eq("id_user", oldId)
+          : await sb.from("users").upsert(payload, { onConflict: "id_user" });
+        if (res.error) throw res.error;
+        showToast(oldId ? "Data guru berhasil diperbarui!" : "Guru baru berhasil ditambahkan!", "success");
+        closeGuruModal(); loadAdminDashboard();
       } catch (err) {
-        console.error("Error saveGuruToSupabase:", err);
-        showToast("Gagal menyimpan guru: " + (err.message || err), "error");
+        console.error("Gagal simpan guru:", err);
+        showToast("Gagal simpan guru: " + (err.message || "Terjadi kesalahan"), "error");
       } finally {
-        if (btn) { btn.disabled = false; btn.textContent = "Simpan Guru"; }
+        btn.disabled = false; btn.textContent = "Simpan Guru";
       }
     }
   </script>
