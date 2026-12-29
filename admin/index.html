@@ -1726,7 +1726,7 @@
               { data: liburData, error: liburError },
               { data: hteData, error: hteError }
             ] = await Promise.all([
-              .select("id_user, peran, nama, tanggal_lahir, foto_url, kelas_jabatan, face_descriptor, telegram_chat_id, telegram_chat_id_2").order("nama", { ascending: true }),
+              sb.from("users").select("id_user, peran, nama, tanggal_lahir, foto_url, kelas_jabatan, face_descriptor, telegram_chat_id, telegram_chat_id_2").order("nama", { ascending: true }),
               sb.from("scan_logs").select("*").eq("tanggal", todayLocal).order("created_at", { ascending: false }),
               sb.from("scan_logs").select("*").in("status", ["Izin", "Sakit", "Dinas Luar", "Alpa"]).order("tanggal", { ascending: false }).limit(100),
               sb.from("jadwal_mingguan").select("*"),
