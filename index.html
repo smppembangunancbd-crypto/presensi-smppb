@@ -1109,8 +1109,12 @@
      * Sinkronisasi Face Descriptor dari kolom foto_url di tabel users_public
      */
     async function syncFaceDescriptorsFromSupabase(forceRefresh = false) {
-      const sb = getSupabaseClient();
-      if (!sb) {
+      const sb = (typeof getSupabaseClient === "function" ? getSupabaseClient() : null)
+        || (typeof getSb === "function" ? getSb() : null)
+        || (typeof supabaseClient !== "undefined" ? supabaseClient : null)
+        || (typeof window !== "undefined" ? (window.sb || window.supabaseClient) : null);
+      
+      if (typeof sb === "undefined" || !sb) {
         console.warn("[FaceSync] Supabase client belum siap.");
         return [];
       }
