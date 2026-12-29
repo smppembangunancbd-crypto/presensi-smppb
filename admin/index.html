@@ -1983,7 +1983,10 @@
               .select("*")
               .gte("created_at", `${startDate}T00:00:00+07:00`)
               .lte("created_at", `${endDate}T23:59:59+07:00`)
-              sb.from("izin_sakit").select("*").gte("tanggal", startDate).lte("tanggal", endDate),
+              sb.from("izin_sakit")
+                .select("*")
+                .lte("tanggal_mulai", endDate)
+                .gte("tanggal_selesai", startDate)
               sb.from("jadwal_mingguan").select("*"),
               sb.from("hari_libur").select("*").gte("tanggal", startDate).lte("tanggal", endDate),
               sb.from("hari_tidak_efektif").select("*").lte("tanggal_mulai", endDate).gte("tanggal_selesai", startDate),
