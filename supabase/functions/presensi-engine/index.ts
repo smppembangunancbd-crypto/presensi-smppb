@@ -2039,7 +2039,14 @@ Deno.serve(async (req: Request) => {
 
     const logId = record.id;
     const idUser = String(record.id_user).trim();
-    const mode = String(record.mode || "IN").trim().toUpperCase();
+    const hasJamPulang =
+      record.jam_pulang !== null &&
+      record.jam_pulang !== undefined &&
+      String(record.jam_pulang).trim() !== "";
+    const mode =
+      hasJamPulang || String(record.mode || "").trim().toUpperCase() === "OUT"
+        ? "OUT"
+        : "IN";
     const metode = String(record.metode || "Multi-Scanner");
     const rawAlasan = String(
       record.alasan ||
