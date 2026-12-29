@@ -5022,16 +5022,13 @@
           photoEl.classList.remove("hidden");
           photoEl.classList.add("block", "z-10");
           photoEl.style.display = "block";
-          if (photoEl.src !== userPhotoUrl) {
-            photoEl.src = userPhotoUrl;
-          } else if (photoEl.complete && photoEl.naturalWidth > 0) {
-            if (icon) {
-              icon.classList.add("hidden");
-              icon.style.display = "none";
-            }
-          } else {
-            window.handleNotifPhotoError(cardSlotKey);
+          if (icon) {
+            icon.classList.add("hidden");
+            icon.style.display = "none";
           }
+          // Paksa assign ulang agar browser selalu memproses URL terbaru (termasuk ?t=... cache buster)
+          photoEl.src = "";
+          photoEl.src = userPhotoUrl;
         } else {
           window.handleNotifPhotoError(cardSlotKey);
         }
