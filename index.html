@@ -4578,225 +4578,186 @@
     }
 
     async function processSyncQueue() {
-      if (!isAuthenticated || isSyncWorkerRunning || syncQueue.length === 0) return;
-
-      if (!navigator.onLine) {
-        updateNetworkUI();
-        scheduleOfflineRetry();
+      if (isProcessingSyncQueue) return;
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    
+      const sb = getSupabaseClient();
+      if (!sb) return;
+    
+      let queue = loadSyncQueue();
+      if (!Array.isArray(queue) || queue.length === 0) {
+        updateSyncQueueBadgeUI();
         return;
       }
-
-      isSyncWorkerRunning = true;
-      const BATCH_SIZE = 5;
-
+    
+      isProcessingSyncQueue = true;
+      updateSyncQueueBadgeUI();
+    
       try {
-        while (syncQueue.length > 0 && navigator.onLine) {
-          updateSyncBadge();
-          const batch = syncQueue.splice(0, BATCH_SIZE);
-
-          const results = await Promise.allSettled(
-            batch.map(async (job) => {
-              const targetSource = normalizeScannerSourceType(job.scannerSlot);
-              const slotMeta = getScannerSlotMeta(targetSource);
-              const baseMetode = job.sourceLabel || slotMeta.defaultLabel;
-              const offlineTag = job.isOfflineScan
-                ? ` • Offline Scan (${job.tanggalScan} ${job.waktuScan} WIB)`
-                : (job.isManualEntry ? ` • ${job.tanggalScan} ${job.waktuScan} WIB` : "");
-
-              const profileSnap = getCachedUserProfile(job.code) || {};
-              let statusKehadiranVal = job.mode === "OUT" ? "PULANG" : "MASUK";
-              if (job.mode === "IN" && job.isLate) {
-                statusKehadiranVal = "TERLAMBAT";
-              } else if (job.mode === "OUT" && job.alasan && !job.isManualEntry && targetSource !== "FACE") {
-                statusKehadiranVal = "PULANG AWAL";
+        while (queue.length > 0) {
+          if (typeof navigator !== "undefined" && !navigator.onLine) break;
+    
+          const job = queue[0];
+          if (!job || !job.code) {
+            queue.shift();
+            saveSyncQueue(queue);
+            continue;
+          }
+    
+          try {
+            // 1. Lengkapi cache profil user (nama, kelas_jabatan, peran, foto_url) jika belum ada
+            let effectiveProfile = getCachedUserProfile(job.code);
+            if (!effectiveProfile || !effectiveProfile.nama || !effectiveProfile.foto_url) {
+              const userRes = await sb
+                .from("users_public")
+                .select("nama, kelas_jabatan, peran, foto_url")
+                .eq("id_user", job.code)
+                .maybeSingle();
+    
+              const userProfile = userRes && userRes.data ? userRes.data : null;
+              if (userProfile && userProfile.nama) {
+                saveCachedUserProfile(
+                  job.code,
+                  userProfile.nama,
+                  userProfile.kelas_jabatan,
+                  userProfile.peran || "",
+                  userProfile.foto_url || ""
+                );
+                effectiveProfile = getCachedUserProfile(job.code);
               }
-              
-              const keteranganParts = [];
-              if (job.alasan) keteranganParts.push(job.alasan);
-              if (job.isLate && job.lateText) keteranganParts.push(job.lateText);
-              if (job.isOfflineScan) keteranganParts.push(`Offline Scan (${job.tanggalScan} ${job.waktuScan} WIB)`);
-              
+            }
+    
+            // 2. Siapkan nilai untuk 1 baris scan_logs (kolom asli)
+            const tanggalScan = job.tanggalScan || getTodayWibDateStr();
+            const waktuScan = String(job.waktuScan || "00:00").slice(0, 5);
+            const timeHMS = String(job.timeNow || `${waktuScan}:00`).padEnd(8, ":00").slice(0, 8);
+            const targetSource = normalizeScannerSourceType(job.scannerSlot);
+            const slotMeta = getScannerSlotMeta(targetSource);
+            const baseMetode = job.sourceLabel || slotMeta.defaultLabel;
+    
+            const offlineTag = job.isOfflineScan
+              ? ` • Offline Scan (${tanggalScan} ${waktuScan} WIB)`
+              : (job.isManualEntry ? ` • ${tanggalScan} ${waktuScan} WIB` : "");
+            const metodeVal = `${baseMetode}${offlineTag}`;
+    
+            const profileSnap = effectiveProfile || getCachedUserProfile(job.code) || {};
+            const alasanVal = job.alasan ? String(job.alasan).trim() : null;
+    
+            const keteranganParts = [];
+            if (alasanVal) keteranganParts.push(alasanVal);
+            if (job.isLate && job.lateText) keteranganParts.push(job.lateText);
+            if (job.isOfflineScan) keteranganParts.push(`Offline Scan (${tanggalScan} ${waktuScan} WIB)`);
+            const keteranganVal = keteranganParts.length > 0 ? keteranganParts.join(" • ") : null;
+    
+            // 3. Cari baris user hari ini berdasarkan kolom `tanggal`
+            const { data: existingRow, error: findErr } = await sb
+              .from("scan_logs")
+              .select("id, mode, jam_masuk, jam_pulang, metode_masuk, metode_pulang, alasan, status_kehadiran, keterangan")
+              .eq("id_user", job.code)
+              .eq("tanggal", tanggalScan)
+              .order("id", { ascending: false })
+              .limit(1)
+              .maybeSingle();
+    
+            if (findErr) throw new Error(findErr.message);
+    
+            let dbErr = null;
+            const nowIso = new Date().toISOString();
+    
+            if (existingRow && existingRow.id) {
+              // UPDATE baris yang sama
+              const updatePayload = {
+                mode: job.mode,
+                metode: metodeVal,
+                updated_at: nowIso,
+                gsheet_status: "PENDING",
+                tg_push_status: "PENDING"
+              };
+    
+              if (profileSnap.nama) updatePayload.nama = profileSnap.nama;
+              if (profileSnap.kelas_jabatan) updatePayload.kelas_jabatan = profileSnap.kelas_jabatan;
+    
+              if (job.mode === "OUT") {
+                updatePayload.jam_pulang = timeHMS;
+                updatePayload.metode_pulang = metodeVal;
+                updatePayload.status_kehadiran = existingRow.jam_masuk
+                  ? "HADIR"
+                  : (alasanVal && !job.isManualEntry && targetSource !== "FACE" ? "PULANG AWAL" : "PULANG");
+              } else {
+                updatePayload.jam_masuk = timeHMS;
+                updatePayload.metode_masuk = metodeVal;
+                updatePayload.status_kehadiran = existingRow.jam_pulang
+                  ? "HADIR"
+                  : (job.isLate ? "TERLAMBAT" : "MASUK");
+              }
+    
+              if (alasanVal) updatePayload.alasan = alasanVal;
+              if (keteranganVal) {
+                updatePayload.keterangan = existingRow.keterangan
+                  ? `${existingRow.keterangan}\n${keteranganVal}`
+                  : keteranganVal;
+              }
+    
+              const { error } = await sb
+                .from("scan_logs")
+                .update(updatePayload)
+                .eq("id", existingRow.id);
+              dbErr = error;
+            } else {
+              // INSERT baris baru
+              const statusVal = job.mode === "OUT"
+                ? (alasanVal && !job.isManualEntry && targetSource !== "FACE" ? "PULANG AWAL" : "PULANG")
+                : (job.isLate ? "TERLAMBAT" : "MASUK");
+    
               const insertPayload = {
                 id_user: job.code,
-                tanggal: job.tanggalScan || getTodayWibDateStr(),
+                tanggal: tanggalScan,
                 nama: profileSnap.nama || null,
                 kelas_jabatan: profileSnap.kelas_jabatan || null,
                 mode: job.mode,
-                metode: `${baseMetode}${offlineTag}`,
-                status_kehadiran: statusKehadiranVal,
-                keterangan: keteranganParts.length > 0 ? keteranganParts.join(" • ") : null
+                metode: metodeVal,
+                jam_masuk: job.mode === "IN" ? timeHMS : null,
+                jam_pulang: job.mode === "OUT" ? timeHMS : null,
+                metode_masuk: job.mode === "IN" ? metodeVal : null,
+                metode_pulang: job.mode === "OUT" ? metodeVal : null,
+                alasan: alasanVal,
+                status_kehadiran: statusVal,
+                keterangan: keteranganVal,
+                gsheet_status: "PENDING",
+                tg_push_status: "PENDING",
+                updated_at: nowIso
               };
-
-              if (job.isManualEntry && job.tanggalScan && job.timeNow) {
-                insertPayload.created_at = `${job.tanggalScan}T${job.timeNow}+07:00`;
+    
+              if (job.isManualEntry && tanggalScan && timeHMS) {
+                insertPayload.created_at = `${tanggalScan}T${timeHMS}+07:00`;
               }
-
-              if (insertPayload.keterangan) {
-                insertPayload.alasan = insertPayload.keterangan;
-              }
-
-              let { error: insertErr } = await sb
-                .from("scan_logs")
-                .insert([insertPayload]);
-
-              if (insertErr && insertPayload.created_at) {
-                delete insertPayload.created_at;
-                const retryRes = await sb.from("scan_logs").insert([insertPayload]);
-                insertErr = retryRes.error;
-              }
-
-              if (insertErr) {
-                throw new Error(insertErr.message);
-              }
-
-              let effectiveProfile = getCachedUserProfile(job.code);
-              if (!effectiveProfile) {
-                const userRes = await sb
-                  .from("users_public")
-                  .select("nama, kelas_jabatan")
-                  .eq("id_user", job.code)
-                  .maybeSingle();
-
-                const userProfile = userRes.data;
-                if (userProfile && userProfile.nama) {
-                  saveCachedUserProfile(job.code, userProfile.nama, userProfile.kelas_jabatan, userProfile.role);
-                  effectiveProfile = getCachedUserProfile(job.code);
-                }
-              }
-
-              const namaDisplay = formatUserDisplay(job.code, effectiveProfile);
-              const verifiedLate = checkLateStatus(job.mode, job.waktuScan, effectiveProfile, job.code);
-
-              const normJobCode = String(job.code || "").trim().toUpperCase();
-              if ((targetSource === "HID_CR" || targetSource === "HID_TAB") && hidUnitState.activeCode === normJobCode && effectiveProfile && effectiveProfile.nama) {
-                const nEl = document.getElementById("scannerName1");
-                const sEl = document.getElementById("scannerSub1");
-                const pEl = document.getElementById("scannerPhoto1");
-                const piEl = document.getElementById("scannerPhotoIcon1");
-                if (nEl) nEl.textContent = effectiveProfile.nama;
-                if (sEl) {
-                  sEl.textContent = effectiveProfile.kelas_jabatan
-                    ? `${effectiveProfile.kelas_jabatan} • ${job.code} • ${slotMeta.shortBadge}`
-                    : `${job.code} • ${slotMeta.shortBadge}`;
-                }
-                if (pEl && piEl && effectiveProfile.foto_url) {
-                  pEl.src = effectiveProfile.foto_url;
-                  pEl.classList.remove("hidden");
-                  piEl.classList.add("hidden");
-                }
-              }
-
-              const baseMsg = job.isManualEntry
-                ? `Manual ${job.modeLabel} (${job.alasan}) tersimpan (${job.tanggalScan} ${job.waktuScan}) • Notif & Sheet diproses`
-                : job.alasan
-                  ? `Keterangan (${job.alasan}) tersimpan (${job.waktuScan}) • Notif & Sheet diproses`
-                  : `Presensi ${job.modeLabel} tersimpan (${job.waktuScan}) • ${slotMeta.shortBadge}`;
-              const fullMsg = verifiedLate.isLate ? `${baseMsg} • ${verifiedLate.text || "Terlambat"}` : baseMsg;
-
-              const isPulangAwalJob = Boolean(
-                job.alasan &&
-                !job.isManualEntry &&
-                targetSource !== "FACE" &&
-                !String(job.alasan).toUpperCase().includes("LUPA KARTU") &&
-                !String(job.alasan).toUpperCase().includes("SCAN WAJAH")
-              );
-
-              updateHistoryItem(
-                job.logId,
-                namaDisplay,
-                fullMsg,
-                true,
-                verifiedLate.isLate ? "TERLAMBAT" : (job.mode === "OUT" ? (isPulangAwalJob ? "PULANG AWAL" : "PULANG") : "MASUK"),
-                false,
-                false
-              );
-
-              const resultCard = document.getElementById("resultCard");
-              if (resultCard && resultCard.dataset.activeCode === job.code) {
-                showResult(
-                  verifiedLate.isLate ? "late" : "success",
-                  verifiedLate.isLate ? `TERLAMBAT • ${job.modeLabel}` : `TERSIMPAN • ${job.modeLabel}`,
-                  namaDisplay,
-                  fullMsg,
-                  job.code
-                );
-              }
-
-              const cSlot = slotMeta.cardSlot;
-              if (activeNotifSlotCode[cSlot] === job.code) {
-                if (verifiedLate.isLate && !job.isLate) {
-                  renderCenterNotif({
-                    kind: "success",
-                    sourceLabel: slotMeta.overlayTag,
-                    sourceType: targetSource,
-                    mode: job.mode,
-                    title: effectiveProfile && effectiveProfile.nama ? effectiveProfile.nama : namaDisplay,
-                    detail: `Presensi ${job.modeLabel} Berhasil (${job.waktuScan})`,
-                    isLate: true,
-                    lateText: verifiedLate.text,
-                    subInfoText: effectiveProfile && effectiveProfile.kelas_jabatan
-                      ? `${effectiveProfile.kelas_jabatan} • ${job.code} • ${slotMeta.shortBadge}`
-                      : `ID: ${job.code} • ${slotMeta.shortBadge}`,
-                    rawCode: job.code,
-                    isPulangAwal: false,
-                    durationMs: NOTIF_DURATION_LATE_MS
-                  });
-                } else if (effectiveProfile && effectiveProfile.nama) {
-                  const nameEl = document.getElementById(`notifName_${cSlot}`);
-                  const subEl = document.getElementById(`notifSubInfo_${cSlot}`);
-                  if (nameEl) nameEl.textContent = effectiveProfile.nama;
-                  if (subEl) {
-                    subEl.textContent = effectiveProfile.kelas_jabatan
-                      ? `${effectiveProfile.kelas_jabatan} • ${job.code} • ${slotMeta.shortBadge}`
-                      : `ID: ${job.code} • ${slotMeta.shortBadge}`;
-                    subEl.classList.remove("hidden");
-                  }
-                }
-              }
-            })
-          );
-
-          const failedJobs = [];
-          results.forEach((res, idx) => {
-            if (res.status === "rejected") {
-              const job = batch[idx];
-              failedJobs.push(job);
-              const isOfflineNow = !navigator.onLine;
-              const cachedProfile = getCachedUserProfile(job.code);
-              const namaDisplay = formatUserDisplay(job.code, cachedProfile);
-              updateHistoryItem(
-                job.logId,
-                namaDisplay,
-                isOfflineNow
-                  ? `Menunggu koneksi • Jam presensi ${job.waktuScan} tersimpan`
-                  : `Mengirim ulang ke Supabase • Jam presensi ${job.waktuScan} tersimpan`,
-                true,
-                job.isLate ? (isOfflineNow ? "TERLAMBAT (OFFLINE)" : "TERLAMBAT") : (isOfflineNow ? "Antrean Offline" : "Menyimpan..."),
-                true,
-                false
-              );
+    
+              const { error } = await sb.from("scan_logs").insert([insertPayload]);
+              dbErr = error;
             }
-          });
-
-          if (failedJobs.length > 0) {
-            syncQueue = [...failedJobs, ...syncQueue];
-            persistOfflineQueue();
-            updateSyncBadge();
-            scheduleOfflineRetry();
+    
+            if (dbErr) throw new Error(dbErr.message);
+    
+            // 4. Hapus job yang berhasil disinkronkan dari antrean
+            queue.shift();
+            saveSyncQueue(queue);
+            updateSyncQueueBadgeUI();
+    
+            // Tandai sudah hadir di cache lokal
+            markAttendedToday(job.code, job.mode, waktuScan);
+    
+            // Pemicu refresh feed jika fungsi tersedia
+            if (typeof fetchLiveAttendanceFeed === "function") {
+              fetchLiveAttendanceFeed();
+            }
+          } catch (err) {
+            console.error("Gagal sinkronisasi job scan_logs:", err);
             break;
           }
-
-          persistOfflineQueue();
-          updateSyncBadge();
         }
       } finally {
-        updateNetworkUI();
-        updateSyncBadge();
-        isSyncWorkerRunning = false;
-        if (syncQueue.length === 0 && navigator.onLine) {
-          scheduleAutoGasRetryAfterSync();
-          fetchLiveAttendanceFeed(false);
-        }
+        isProcessingSyncQueue = false;
+        updateSyncQueueBadgeUI();
       }
     }
 
@@ -5300,97 +5261,109 @@
 
     function buildLiveFeedLogsFromSupabase(rows) {
       const todayDate = getTodayWibDateStr();
-      const mapped = [];
       let failedGasCounter = 0;
-
-      const sortedRows = (rows || []).slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-
-      sortedRows.forEach(r => {
-        const dt = formatIsoToWibParts(r.created_at);
-        if (dt.date !== todayDate) return;
-
-        const code = String(r.id_user || "").trim();
-        const mode = String(r.mode || "IN").toUpperCase();
-        const metodeText = String(r.metode || "Scanner 1 (HID • CR)");
-        const statusKehadiranServer = String(r.status_kehadiran || "").toUpperCase();
-        const alasanText = String(r.keterangan || r.alasan || "").trim();
+      const expandedFeed = [];
+    
+      (rows || []).forEach(r => {
+        const rowDate = r.tanggal || formatIsoToWibParts(r.created_at).date;
+        if (rowDate !== todayDate) return;
+    
+        const code = String(r.id_user || "").trim().toUpperCase();
         const gsheetStatus = String(r.gsheet_status || "").toUpperCase();
-        const tgPushStatus = String(r.tg_push_status || "").toUpperCase();
-        const scannerSlot = detectSourceTypeFromMetode(metodeText);
-        const slotMeta = getScannerSlotMeta(scannerSlot);
-
-        if (gsheetStatus === "GAS_REJECTED") {
-          failedGasCounter++;
-        }
-
-        if (code && (mode === "IN" || mode === "OUT")) {
-          markAttendedToday(code, mode, dt.time);
-        }
-
+        if (gsheetStatus === "GAS_REJECTED") failedGasCounter++;
+    
         const cachedProf = getCachedUserProfile(code);
-        const displayName = formatUserDisplay(code, cachedProf);
-        const lateInfo = checkLateStatus(mode, dt.time, cachedProf, code);
-
-        const isPulangAwalRow = Boolean(
-          alasanText &&
-          mode === "OUT" &&
-          !alasanText.toUpperCase().includes("LUPA KARTU") &&
-          !alasanText.toUpperCase().includes("KARTU HILANG") &&
-          !alasanText.toUpperCase().includes("SCAN WAJAH")
-        );
-
-        let badgeLabel = statusKehadiranServer || (lateInfo.isLate
-          ? "TERLAMBAT"
-          : (mode === "OUT" ? (isPulangAwalRow ? "PULANG AWAL" : "PULANG") : "MASUK"));
-        let isOk = true;
-        let isSyncing = false;
-
-        if (gsheetStatus === "GAS_REJECTED") {
-          badgeLabel = "RETRY GAS";
-          isSyncing = true;
-        } else if (gsheetStatus === "FAILED") {
-          badgeLabel = "GAGAL SHEET";
-          isOk = false;
-        } else if (gsheetStatus === "PENDING" || !gsheetStatus) {
-          badgeLabel = lateInfo.isLate ? "TERLAMBAT" : `${mode === "OUT" ? "PULANG" : "MASUK"}...`;
-          isSyncing = true;
+        const title = r.nama
+          ? (r.kelas_jabatan ? `${r.nama} (${r.kelas_jabatan})` : r.nama)
+          : formatUserDisplay(code, cachedProf);
+    
+        const hasIn = Boolean(r.jam_masuk);
+        const hasOut = Boolean(r.jam_pulang);
+    
+        // Baris IN (Masuk / Terlambat)
+        if (hasIn) {
+          const inTime = String(r.jam_masuk).slice(0, 5);
+          const inMetode = r.metode_masuk || r.metode || "Scanner 1 (HID • CR)";
+          const inSlot = detectSourceTypeFromMetode(inMetode);
+          const inMeta = getScannerSlotMeta(inSlot);
+          const lateInfo = checkLateStatus("IN", inTime, cachedProf, code);
+    
+          if (code) markAttendedToday(code, "IN", inTime);
+    
+          expandedFeed.push({
+            id: `sb_${r.id}_IN`,
+            time: inTime,
+            sortKey: `${rowDate}T${String(r.jam_masuk).slice(0, 8)}`,
+            title,
+            detail: `${lateInfo.isLate ? lateInfo.text : (r.keterangan || r.alasan || "Presensi Masuk")}\n${inMeta.defaultLabel}`,
+            isOk: gsheetStatus !== "FAILED",
+            badge: gsheetStatus === "GAS_REJECTED" ? "RETRY GAS" : (lateInfo.isLate ? "TERLAMBAT" : "MASUK"),
+            isSyncing: gsheetStatus === "GAS_REJECTED" || gsheetStatus === "PENDING" || !gsheetStatus,
+            isOptimistic: false,
+            rawCode: code,
+            mode: "IN",
+            scannerSlot: inSlot,
+            isNew: false
+          });
         }
-
-        const notifInfo = tgPushStatus.includes("SENT") || tgPushStatus === "OK"
-          ? "Notif OK"
-          : (tgPushStatus === "FAILED" ? "Notif Gagal" : "Notif...");
-        const sheetInfo = gsheetStatus === "SYNCED" || gsheetStatus === "OK" || gsheetStatus === "SUCCESS"
-          ? "Sheet OK"
-          : (gsheetStatus === "GAS_REJECTED" ? "Menunggu Retry GAS" : (gsheetStatus || "Sheet..."));
-
-        const detailParts = [
-          lateInfo.isLate ? (lateInfo.text || "Terlambat") : (isPulangAwalRow ? `Pulang Awal: ${alasanText}` : (alasanText ? alasanText : `Presensi ${mode === "OUT" ? "Pulang" : "Masuk"}`)),
-          slotMeta.defaultLabel,
-          `${sheetInfo} • ${notifInfo}`
-        ];
-
-        mapped.push({
-          id: "sb_" + String(r.id),
-          time: dt.time,
-          title: displayName,
-          detail: detailParts.join(" • "),
-          isOk,
-          badge: badgeLabel,
-          isSyncing,
-          isOptimistic: false,
-          rawCode: code,
-          mode,
-          scannerSlot,
-          isNew: false
-        });
+    
+        // Baris OUT (Pulang)
+        if (hasOut) {
+          const outTime = String(r.jam_pulang).slice(0, 5);
+          const outMetode = r.metode_pulang || r.metode || "Scanner 1 (HID • CR)";
+          const outSlot = detectSourceTypeFromMetode(outMetode);
+          const outMeta = getScannerSlotMeta(outSlot);
+    
+          if (code) markAttendedToday(code, "OUT", outTime);
+    
+          expandedFeed.push({
+            id: `sb_${r.id}_OUT`,
+            time: outTime,
+            sortKey: `${rowDate}T${String(r.jam_pulang).slice(0, 8)}`,
+            title,
+            detail: `${r.alasan || "Presensi Pulang"}${hasIn ? " • HADIR" : ""}\n${outMeta.defaultLabel}`,
+            isOk: gsheetStatus !== "FAILED",
+            badge: gsheetStatus === "GAS_REJECTED" ? "RETRY GAS" : "PULANG",
+            isSyncing: gsheetStatus === "GAS_REJECTED" || gsheetStatus === "PENDING" || !gsheetStatus,
+            isOptimistic: false,
+            rawCode: code,
+            mode: "OUT",
+            scannerSlot: outSlot,
+            isNew: false
+          });
+        }
+    
+        // Fallback jika baris lama belum punya jam_masuk / jam_pulang
+        if (!hasIn && !hasOut) {
+          const dt = formatIsoToWibParts(r.created_at);
+          const mode = String(r.mode || "IN").toUpperCase() === "OUT" ? "OUT" : "IN";
+          const slot = detectSourceTypeFromMetode(r.metode || "");
+          const meta = getScannerSlotMeta(slot);
+          if (code) markAttendedToday(code, mode, dt.time);
+    
+          expandedFeed.push({
+            id: `sb_${r.id}_${mode}`,
+            time: dt.time,
+            sortKey: r.created_at,
+            title,
+            detail: `${r.keterangan || r.alasan || (mode === "OUT" ? "Presensi Pulang" : "Presensi Masuk")}\n${meta.defaultLabel}`,
+            isOk: gsheetStatus !== "FAILED",
+            badge: gsheetStatus === "GAS_REJECTED" ? "RETRY GAS" : (String(r.status_kehadiran || "").toUpperCase() || mode),
+            isSyncing: gsheetStatus === "GAS_REJECTED" || gsheetStatus === "PENDING" || !gsheetStatus,
+            isOptimistic: false,
+            rawCode: code,
+            mode,
+            scannerSlot: slot,
+            isNew: false
+          });
+        }
       });
-
+    
       failedGasCountToday = failedGasCounter;
       updateRetryGasButtonUI();
-
-      return mapped;
+      return expandedFeed.sort((a, b) => String(b.sortKey).localeCompare(String(a.sortKey)));
     }
-
+    
     async function fetchLiveAttendanceFeed(isManual = false) {
       if (!isAuthenticated || isFetchingLiveFeed) return;
 
