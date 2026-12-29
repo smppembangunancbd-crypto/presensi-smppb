@@ -4865,6 +4865,52 @@
       }
     }
 
+    window.handleNotifPhotoError = function (slotKey) {
+      const safeKey = String(slotKey || "HID_CR");
+      const photoEl = document.getElementById(`notifPhoto_${safeKey}`);
+      const iconEl = document.getElementById(`notifIcon_${safeKey}`);
+      const badgeEl = document.getElementById(`notifStatusBadgeIcon_${safeKey}`);
+
+      if (photoEl) {
+        photoEl.onerror = null;
+        photoEl.onload = null;
+        photoEl.removeAttribute("src");
+        photoEl.classList.add("hidden");
+        photoEl.classList.remove("block");
+        photoEl.style.display = "none";
+      }
+      if (iconEl) {
+        iconEl.classList.remove("hidden");
+        iconEl.style.display = "";
+      }
+      if (badgeEl) {
+        badgeEl.classList.add("hidden");
+      }
+    };
+
+    function resolveValidNotifPhotoUrl(rawUrl) {
+      const trimmed = String(rawUrl || "").trim();
+      if (!trimmed) return "";
+
+      if (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(trimmed)) {
+        return trimmed;
+      }
+
+      try {
+        const parsed = new URL(trimmed, window.location.origin);
+        const isHttp = parsed.protocol === "https:" || parsed.protocol === "http:";
+        const isRootPage =
+          parsed.origin === window.location.origin &&
+          (parsed.pathname === "/" || parsed.pathname === "") &&
+          !parsed.search;
+
+        if (!isHttp || isRootPage) return "";
+        return parsed.href;
+      } catch {
+        return "";
+      }
+    }
+
     function renderCenterNotif(item) {
       const slotMeta = getScannerSlotMeta(item.sourceType || item.sourceLabel);
       const cardSlotKey = slotMeta.cardSlot;
@@ -4885,39 +4931,13 @@
       const photoEl = document.getElementById(`notifPhoto_${cardSlotKey}`);
       const badgeIconWrap = document.getElementById(`notifStatusBadgeIcon_${cardSlotKey}`);
       const profileForPhoto = item.rawCode ? getCachedUserProfile(item.rawCode) : null;
-      const userPhotoUrl = (profileForPhoto && profileForPhoto.foto_url) ? profileForPhoto.foto_url : "";
+      const rawPhotoUrl =
+        item.fotoUrl ??
+        item.foto_url ??
+        (profileForPhoto && profileForPhoto.foto_url) ??
+        "";
+      const userPhotoUrl = resolveValidNotifPhotoUrl(rawPhotoUrl);
       const hasPhoto = Boolean(userPhotoUrl);
-
-      function handleNotifPhotoError(slotKey) {
-      const photoEl = document.getElementById(`notifPhoto_${slotKey}`);
-      const iconEl = document.getElementById(`notifIcon_${slotKey}`);
-      const badgeEl = document.getElementById(`notifStatusBadgeIcon_${slotKey}`);
-      window.handleNotifPhotoError = function(slotKey) {
-        const photoEl = document.getElementById(`notifPhoto_${slotKey}`);
-        const iconEl = document.getElementById(`notifIcon_${slotKey}`);
-        const badgeEl = document.getElementById(`notifStatusBadgeIcon_${slotKey}`);
-        if (photoEl) {
-          photoEl.onerror = null;
-          photoEl.classList.add("hidden");
-          photoEl.style.display = "none";
-          photoEl.removeAttribute("src");
-        }
-        if (iconEl) {
-          iconEl.classList.remove("hidden");
-          iconEl.style.display = "";
-        }
-        if (badgeEl) {
-          badgeEl.classList.add("hidden");
-        }
-      };
-      if (iconEl) {
-        iconEl.classList.remove("hidden");
-        iconEl.style.display = "";
-      }
-      if (badgeEl) {
-        badgeEl.classList.add("hidden");
-      }
-    }
 
       activeNotifSlotCode[cardSlotKey] = item.rawCode || "";
       if (sourceTag) {
@@ -4979,6 +4999,44 @@
         detailEl.textContent = item.detail;
       }
 
+      if (photoEl) {
+        photoEl.referrerPolicy = "no-referrer";
+        photoEl.alt = item.title || "Foto";
+
+        if (hasPhoto) {
+          photoEl.onerror = () => window.handleNotifPhotoError(cardSlotKey);
+          photoEl.onload = () => {
+            if (photoEl.naturalWidth > 0) {
+              photoEl.classList.remove("hidden");
+              photoEl.classList.add("block", "z-10");
+              photoEl.style.display = "block";
+              if (icon) {
+                icon.classList.add("hidden");
+                icon.style.display = "none";
+              }
+            } else {
+              window.handleNotifPhotoError(cardSlotKey);
+            }
+          };
+
+          photoEl.classList.remove("hidden");
+          photoEl.classList.add("block", "z-10");
+          photoEl.style.display = "block";
+          if (photoEl.src !== userPhotoUrl) {
+            photoEl.src = userPhotoUrl;
+          } else if (photoEl.complete && photoEl.naturalWidth > 0) {
+            if (icon) {
+              icon.classList.add("hidden");
+              icon.style.display = "none";
+            }
+          } else {
+            window.handleNotifPhotoError(cardSlotKey);
+          }
+        } else {
+          window.handleNotifPhotoError(cardSlotKey);
+        }
+      }
+
       if (badgeIconWrap) {
         if (hasPhoto) {
           const cleanGlyphClass = String(icon.className || "fa-solid fa-check").replace(/\bhidden\b/g, "").trim();
@@ -5005,6 +5063,7 @@
           badgeIconWrap.classList.add("hidden");
         }
       }
+
       clearSlotTimers(cardSlotKey);
       notifSlotVisible[cardSlotKey] = true;
       syncNotifOverlayVisibility();
