@@ -501,9 +501,9 @@
 
      <!-- Panel Aksi Otomatis (Tanpa Tombol Pindai) -->
       <div id="faceActionAuto" class="space-y-2">
-        <button type="button" onclick="toggleFaceEnrollForm(true)" class="w-full min-h-[38px] py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition">
-          Wajah Belum Terdaftar? Daftarkan Wajah Baru
-        </button>
+        <p class="w-full py-2 px-3 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-300 text-[11px] text-center font-semibold">
+          Wajah otomatis dicocokkan dari foto profil Supabase. Jika tidak cocok, gunakan <b>Input Manual</b>.
+        </p>
       </div>
 
       <!-- Form Pendaftaran Wajah Pertama Kali (Muncul otomatis jika wajah belum dikenal) -->
@@ -1049,34 +1049,66 @@
       return true;
     }
 
+    async function buildFaceDescriptorFromPhotoUrl(photoUrl) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = async () => {
+          try {
+            const detection = await faceapi
+              .detectSingleFace(img, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 }))
+              .withFaceLandmarks()
+              .withFaceDescriptor();
+            if (detection && detection.descriptor) {
+              resolve(Array.from(detection.descriptor));
+            } else {
+              resolve(null);
+            }
+          } catch (e) {
+            resolve(null);
+          }
+        };
+        img.onerror = () => resolve(null);
+        img.src = photoUrl;
+      });
+    }
+
     async function syncFaceDescriptorsFromSupabase() {
       if (!navigator.onLine || typeof sb === "undefined") return;
       try {
         const { data, error } = await sb
           .from("users_public")
-          .select("id_user, nama, kelas_jabatan, face_descriptor")
-          .not("face_descriptor", "is", null);
+          .select("id_user, peran, nama, kelas_jabatan, foto_url")
+          .not("foto_url", "is", null);
 
         if (error || !Array.isArray(data)) return;
 
-        const freshCache = {};
-        data.forEach(row => {
-          const idKey = String(row.id_user || "").trim().toUpperCase();
-          if (!idKey || !row.face_descriptor) return;
-          let arr = row.face_descriptor;
-          if (typeof arr === "string") {
-            try { arr = JSON.parse(arr); } catch (e) { arr = null; }
-          }
-          if (Array.isArray(arr) && arr.length === 128) {
-            freshCache[idKey] = arr;
-          }
-          if (row.nama) {
-            saveCachedUserProfile(idKey, row.nama, row.kelas_jabatan || "", row.role || "");
-          }
-        });
+        await ensureFaceModelsLoaded();
 
-        faceDescriptorsCache = freshCache;
-        persistFaceDescriptorsCache();
+        let updated = 0;
+        for (const row of data) {
+          const idKey = String(row.id_user || "").trim().toUpperCase();
+          const fotoUrl = String(row.foto_url || "").trim();
+          if (!idKey || !fotoUrl) continue;
+
+          saveCachedUserProfile(idKey, row.nama, row.kelas_jabatan || "", row.peran || "", fotoUrl);
+
+          if (Array.isArray(faceDescriptorsCache[idKey]) && faceDescriptorsCache[idKey].length === 128) {
+            continue;
+          }
+
+          const desc = await buildFaceDescriptorFromPhotoUrl(fotoUrl);
+          if (desc && desc.length === 128) {
+            faceDescriptorsCache[idKey] = desc;
+            updated++;
+          }
+        }
+
+        if (updated > 0) {
+          persistFaceDescriptorsCache();
+          rebuildFaceFloatCache();
+        }
+        updateFaceRegisteredCountUI();
       } catch (e) {}
     }
 
@@ -1230,9 +1262,8 @@
                 if (unknownFaceStreak >= 4) {
                   stopFaceAutoScanLoop();
                   playBeep(false);
-                  setFaceStatus("Wajah Belum Terdaftar", "amber");
-                  showFaceFeedback("Wajah tidak cocok dengan data terdaftar. Daftarkan (perlu persetujuan/PIN) atau pakai Input Manual.", "warn");
-                  toggleFaceEnrollForm(true);
+                  setFaceStatus("Wajah Tidak Dikenali", "amber");
+                  showFaceFeedback("Wajah tidak cocok dengan foto profil di Supabase. Pastikan foto profil sudah diunggah atau gunakan Input Manual.", "warn");
                   return;
                 }
               }
@@ -1518,14 +1549,10 @@
       const cleanId = String(idUser || "").trim().toUpperCase();
       if (!cleanId) return;
 
-      const { error } = await sb.rpc("reset_face_descriptor", {
-        p_id_user: cleanId
-      });
-      if (error) throw new Error(error.message);
-
       if (faceDescriptorsCache && faceDescriptorsCache[cleanId]) {
         delete faceDescriptorsCache[cleanId];
         persistFaceDescriptorsCache();
+        rebuildFaceFloatCache();
       }
     }
 
@@ -4570,22 +4597,32 @@
                 ? ` • Offline Scan (${job.tanggalScan} ${job.waktuScan} WIB)`
                 : (job.isManualEntry ? ` • ${job.tanggalScan} ${job.waktuScan} WIB` : "");
 
+              let statusKehadiranVal = job.mode === "OUT" ? "PULANG" : "HADIR";
+              if (job.mode === "IN" && job.isLate) {
+                statusKehadiranVal = "TERLAMBAT";
+              } else if (job.mode === "OUT" && job.alasan && !job.isManualEntry && targetSource !== "FACE") {
+                statusKehadiranVal = "PULANG AWAL";
+              }
+
+              const keteranganParts = [];
+              if (job.isLate && job.lateText) keteranganParts.push(job.lateText);
+              if (job.alasan) keteranganParts.push(job.alasan);
+              if (job.isOfflineScan) keteranganParts.push(`Scan Offline ${job.tanggalScan} ${job.waktuScan} WIB`);
+
               const insertPayload = {
                 id_user: job.code,
                 mode: job.mode,
-                metode: `${baseMetode}${offlineTag}`
+                metode: `${baseMetode}${offlineTag}`,
+                status_kehadiran: statusKehadiranVal,
+                keterangan: keteranganParts.length > 0 ? keteranganParts.join(" • ") : null
               };
 
               if (job.isManualEntry && job.tanggalScan && job.timeNow) {
                 insertPayload.created_at = `${job.tanggalScan}T${job.timeNow}+07:00`;
               }
 
-              if (job.alasan) {
-                insertPayload.alasan = job.isOfflineScan
-                  ? `${job.alasan} [Scan Offline ${job.tanggalScan} ${job.waktuScan} WIB]`
-                  : job.alasan;
-              } else if (job.isOfflineScan) {
-                insertPayload.alasan = `Scan Offline pukul ${job.waktuScan} WIB`;
+              if (insertPayload.keterangan) {
+                insertPayload.alasan = insertPayload.keterangan;
               }
 
               let { error: insertErr } = await sb
@@ -5050,7 +5087,8 @@
         const code = String(r.id_user || "").trim();
         const mode = String(r.mode || "IN").toUpperCase();
         const metodeText = String(r.metode || "Scanner 1 (HID • CR)");
-        const alasanText = String(r.alasan || "").trim();
+        const statusKehadiranServer = String(r.status_kehadiran || "").toUpperCase();
+        const alasanText = String(r.keterangan || r.alasan || "").trim();
         const gsheetStatus = String(r.gsheet_status || "").toUpperCase();
         const tgPushStatus = String(r.tg_push_status || "").toUpperCase();
         const scannerSlot = detectSourceTypeFromMetode(metodeText);
@@ -5076,9 +5114,9 @@
           !alasanText.toUpperCase().includes("SCAN WAJAH")
         );
 
-        let badgeLabel = lateInfo.isLate
+        let badgeLabel = statusKehadiranServer || (lateInfo.isLate
           ? "TERLAMBAT"
-          : (mode === "OUT" ? (isPulangAwalRow ? "PULANG AWAL" : "PULANG") : "MASUK");
+          : (mode === "OUT" ? (isPulangAwalRow ? "PULANG AWAL" : "PULANG") : "MASUK"));
         let isOk = true;
         let isSyncing = false;
 
@@ -5148,7 +5186,7 @@
 
         const { data, error } = await sb
           .from("scan_logs")
-          .select("id, id_user, mode, metode, alasan, gsheet_status, tg_push_status, created_at")
+          .select("id, id_user, mode, metode, alasan, status_kehadiran, keterangan, gsheet_status, tg_push_status, created_at")
           .gte("created_at", startWib)
           .lte("created_at", endWib)
           .order("created_at", { ascending: false })
