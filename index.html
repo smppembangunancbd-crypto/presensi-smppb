@@ -5449,7 +5449,7 @@
           });
         }
     
-        // 2. Baris OUT (selalu tampil sebagai PULANG, atau PULANG AWAL jika ada alasan)
+        // 2. Baris OUT (jika sudah ada jam_masuk, badge utama jadi HADIR dengan keterangan Pulang)
         if (hasOut) {
           const outTime = String(r.jam_pulang).slice(0, 5);
           const outMetode = r.metode_pulang || r.metode || "Scanner 1 (HID • CR)";
@@ -5461,14 +5461,16 @@
           const isEarlyLeave = !hasIn && Boolean(r.alasan) && outSlot !== "FACE";
           const outBadge = gsheetStatus === "GAS_REJECTED"
             ? "RETRY GAS"
-            : (isEarlyLeave ? "PULANG AWAL" : "PULANG");
+            : (hasIn ? "HADIR" : (isEarlyLeave ? "PULANG AWAL" : "PULANG"));
+    
+          const outSubLabel = isEarlyLeave ? "(Pulang Awal)" : "(Pulang)";
     
           expandedFeed.push({
             id: `sb_${r.id}_OUT`,
             time: outTime,
             sortKey: `${rowDate}T${String(r.jam_pulang).slice(0, 8)}`,
             title,
-            detail: `${r.alasan || "Presensi Pulang"}${hasIn ? " • HADIR" : ""}\n${outMeta.defaultLabel}`,
+            detail: `${r.alasan || "Presensi Pulang"} ${outSubLabel}\n${outMeta.defaultLabel}`,
             isOk: gsheetStatus !== "FAILED",
             badge: outBadge,
             isSyncing: gsheetStatus === "GAS_REJECTED" || gsheetStatus === "PENDING" || !gsheetStatus,
@@ -5686,11 +5688,14 @@
         const isRetryGas = badgeText.includes("RETRY GAS");
         const isSimulasi = badgeText.includes("SIMULASI") || badgeText.includes("LOKAL");
 
+        const isHadirBadge = badgeText === "HADIR";
         let chipClass = "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
         if (!item.isOk) {
           chipClass = "bg-rose-500/15 text-rose-300 border-rose-500/30";
         } else if (isRetryGas || isLate || isPulangAwal || isSimulasi) {
           chipClass = "bg-amber-500/15 text-amber-300 border-amber-500/30";
+        } else if (isHadirBadge) {
+          chipClass = "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
         } else if (item.mode === "OUT") {
           chipClass = "bg-blue-500/15 text-blue-300 border-blue-500/30";
         }
