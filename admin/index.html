@@ -1817,68 +1817,108 @@
         },
         // --- AMBIL DATA DASHBOARD + MASTER SISWA & GURU + JADWAL DARI SUPABASE ---
         getAdminDashboardData: async function() {
-          const { data: usersData, error: userErr } = await sb
-            .from("users")
-            .select("id_user, peran, nama, kelas_jabatan, no_wa, status_aktif")
-            .order("nama", { ascending: true });
+          try {
+            const [
+              { data: usersData, error: usersError },
+              { data: jmData, error: jmError },
+              { data: paData, error: paError },
+              { data: liburData, error: liburError },
+              { data: hteData, error: hteError }
+            ] = await Promise.all([
+              sb.from("users").select("id_user, peran, nama, kelas_jabatan, no_wa, status_aktif").order("nama", { ascending: true }),
+              sb.from("jadwal_mingguan").select("*"),
+              sb.from("jadwal_pulang_awal").select("*").order("tanggal", { ascending: false }),
+              sb.from("hari_libur").select("*").order("tanggal", { ascending: false }),
+              sb.from("hari_tidak_efektif").select("*").order("tanggal_mulai", { ascending: false })
+            ]);
 
-          if (userErr) console.error("Gagal load users:", userErr);
+            if (usersError) console.error("Gagal load users:", usersError);
+            if (jmError) console.error("Gagal load jadwal_mingguan:", jmError);
+            if (paError) console.error("Gagal load jadwal_pulang_awal:", paError);
+            if (liburError) console.error("Gagal load hari_libur:", liburError);
+            if (hteError) console.error("Gagal load hari_tidak_efektif:", hteError);
 
-          const allUsers = usersData || [];
-          const siswaList = allUsers
-            .filter(u => String(u.peran || "").toLowerCase() === "siswa")
-            .map(u => ({
-              nis: String(u.id_user || ""),
-              qrCode: String(u.id_user || ""),
-              nama: u.nama || "",
-              kelas: u.kelas_jabatan || "",
-              noWaOrtu: u.no_wa || "",
-              fotoUrl: "",
-              statusAktif: u.status_aktif || "Aktif"
-            }));
+            const allUsers = usersData || [];
+            const siswaList = allUsers
+              .filter(u => String(u.peran || "").toLowerCase() === "siswa")
+              .map(u => ({
+                nis: String(u.id_user || ""),
+                qrCode: String(u.id_user || ""),
+                nama: u.nama || "",
+                kelas: u.kelas_jabatan || "",
+                noWaOrtu: u.no_wa || "",
+                fotoUrl: "",
+                statusAktif: u.status_aktif || "Aktif"
+              }));
 
-          const guruList = allUsers
-            .filter(u => String(u.peran || "").toLowerCase() !== "siswa")
-            .map(u => ({
-              nip: String(u.id_user || ""),
-              qrCode: String(u.id_user || ""),
-              nama: u.nama || "",
-              jabatan: u.kelas_jabatan || "Guru",
-              noWa: u.no_wa || "",
-              fotoUrl: "",
-              statusAktif: u.status_aktif || "Aktif"
-            }));
+            const guruList = allUsers
+              .filter(u => String(u.peran || "").toLowerCase() !== "siswa")
+              .map(u => ({
+                nip: String(u.id_user || ""),
+                qrCode: String(u.id_user || ""),
+                nama: u.nama || "",
+                jabatan: u.kelas_jabatan || "Guru",
+                noWa: u.no_wa || "",
+                fotoUrl: "",
+                statusAktif: u.status_aktif || "Aktif"
+              }));
 
-          // Bentuk daftar kelas unik otomatis dari kolom kelas_jabatan siswa
-          const kelasUnik = Array.from(new Set(siswaList.map(s => s.kelas).filter(Boolean))).sort();
-          const kelasList = kelasUnik.map(k => ({ kelas: k, waliKelas: "-", keterangan: "Rombel " + k }));
+            const kelasUnik = Array.from(new Set(siswaList.map(s => s.kelas).filter(Boolean))).sort();
+            const kelasList = kelasUnik.map(k => ({ kelas: k, waliKelas: "-", keterangan: "Rombel " + k }));
 
-          // Ambil data jadwal dari tabel Supabase
-          const { data: liburData } = await sb.from("hari_libur").select("*").order("tanggal", { ascending: false });
-          const { data: paData } = await sb.from("jadwal_pulang_awal").select("*").order("tanggal", { ascending: false });
-          const { data: hteData } = await sb.from("hari_tidak_efektif").select("*").order("tanggal_mulai", { ascending: false });
+            // Mapping jadwal_mingguan ke format array 7 hari yang dibaca populateSettingsForm()
+            const NUM_TO_HARI = { 1: "Senin", 2: "Selasa", 3: "Rabu", 4: "Kamis", 5: "Jumat", 6: "Sabtu", 7: "Minggu" };
+            const jadwalKategori = { Siswa: [], Tendik: [], "Kepala Sekolah": [] };
+            const jadwalGuru = {};
 
-          const db = getDb();
-          return {
-            summary: { hadir: 0, terlambat: 0, izin: 0, sakit: 0, dinasLuar: 0, alpa: 0, sudahMasuk: 0, sudahPulang: 0 },
-            recentLogs: [],
-            manualLogs: [],
-            siswaList: siswaList,
-            guruList: guruList,
-            kelasList: kelasList.length ? kelasList : db.kelasList,
-            izinGuruList: [],
-            settings: db.settings,
-            jadwalHarian: db.jadwalHarian,
-            pulangAwalList: (paData || []).map(x => ({ tanggal: x.tanggal, jamPulang: x.jam_pulang, alasan: x.alasan })),
-            tanggalMerahList: liburData || [],
-            hariTidakEfektifList: (hteData || []).map(x => ({
-              id: x.id,
-              tglMulai: x.tanggal_mulai,
-              tglSelesai: x.tanggal_selesai,
-              target: (x.target || []).join(", "),
-              keterangan: x.keterangan
-            }))
-          };
+            (jmData || []).forEach((row) => {
+              const entry = {
+                hari: NUM_TO_HARI[row.hari] || row.hari,
+                jamMasuk: row.jam_masuk || "07:00",
+                toleransi: Number(row.toleransi || 0),
+                jamPulang: row.jam_pulang || "14:00",
+                statusHari: row.status_hari || "Aktif"
+              };
+
+              if (row.target_key === "SISWA") {
+                jadwalKategori.Siswa.push(entry);
+              } else if (row.target_key === "TENDIK") {
+                jadwalKategori.Tendik.push(entry);
+              } else if (row.target_key === "KEPSEK") {
+                jadwalKategori["Kepala Sekolah"].push(entry);
+              } else {
+                if (!jadwalGuru[row.target_key]) jadwalGuru[row.target_key] = [];
+                jadwalGuru[row.target_key].push(entry);
+              }
+            });
+
+            const db = getDb();
+            return {
+              summary: { hadir: 0, terlambat: 0, izin: 0, sakit: 0, dinasLuar: 0, alpa: 0, sudahMasuk: 0, sudahPulang: 0 },
+              recentLogs: [],
+              manualLogs: [],
+              siswaList: siswaList,
+              guruList: guruList,
+              kelasList: kelasList.length ? kelasList : db.kelasList,
+              izinGuruList: [],
+              settings: db.settings,
+              jadwalHarian: db.jadwalHarian,
+              jadwalKategori: jadwalKategori,
+              jadwalGuru: jadwalGuru,
+              pulangAwalList: (paData || []).map(x => ({ tanggal: x.tanggal, jamPulang: x.jam_pulang, alasan: x.alasan })),
+              tanggalMerahList: liburData || [],
+              hariTidakEfektifList: (hteData || []).map(x => ({
+                id: x.id,
+                tglMulai: x.tanggal_mulai,
+                tglSelesai: x.tanggal_selesai,
+                target: (x.target || []).join(", "),
+                keterangan: x.keterangan
+              }))
+            };
+          } catch (err) {
+            console.error("Error getAdminDashboardData:", err);
+            return { success: false, message: err.message || "Gagal memuat data dashboard dari Supabase" };
+          }
         },
 
         // --- SIMPAN / EDIT SISWA ---
