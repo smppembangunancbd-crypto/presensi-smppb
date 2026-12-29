@@ -2625,13 +2625,13 @@
         const adaPulang = Boolean(jp !== "" && jp !== "-");
         if (adaMasuk) sum.sudahMasuk++;
         if (adaPulang) sum.sudahPulang++;
-        const st = String(l.status || "").trim();
-        if (st === "Izin") sum.izin++;
-        else if (st === "Sakit") sum.sakit++;
-        else if (st === "Dinas Luar") sum.dinasLuar++;
-        else if (st === "Terlambat") sum.terlambat++;
-        else if (st === "Hadir") { if (adaMasuk && adaPulang) sum.hadir++; else sum.alpa++; }
-        else if (st === "Alpa" || (adaMasuk && !adaPulang)) sum.alpa++;
+        const st = String(l.status_kehadiran || l.status || "").trim().toLowerCase();
+        if (st.includes("izin")) sum.izin++;
+        else if (st.includes("sakit")) sum.sakit++;
+        else if (st.includes("dinas")) sum.dinasLuar++;
+        else if (st.includes("terlambat")) sum.terlambat++;
+        else if (st.includes("hadir")) { if (adaMasuk && adaPulang) sum.hadir++; else sum.alpa++; }
+        else if (st.includes("alpa") || (adaMasuk && !adaPulang)) sum.alpa++;
       });
       return sum;
     }
