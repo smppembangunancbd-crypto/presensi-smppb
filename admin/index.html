@@ -3865,7 +3865,7 @@
     }
 
     function openSyncPhotoModal() { const m = document.getElementById("modalSyncPhoto"); m.classList.remove("hidden"); m.classList.add("flex"); }
-    function executeSyncPhotoDrive() {
+    function executeUploadPhotosToSupabase() {
       const folderInput = document.getElementById("syncDriveFolderIdInput").value.trim();
       if (!folderInput) { showToast("Tempelkan Link Folder atau ID Folder Google Drive!", "error"); return; }
       const btn = document.getElementById("btnExecuteSyncPhoto");
