@@ -5527,21 +5527,6 @@
       return { state: "pending", symbol: "↻" };
     }
 
-    function normalizeSyncState(val) {
-      const s = String(val || "").trim().toUpperCase();
-      if (!s) return "PENDING";
-      if (["OK", "DONE", "SUCCESS", "SYNCED", "SENT", "TELEGRAM_SENT", "PUSH_SENT", "DELIVERED"].includes(s)) {
-        return "OK";
-      }
-      if (s.includes("ERR") || s.includes("FAIL") || s.includes("REJECT")) {
-        return "ERROR";
-      }
-      if (s.includes("OFFLINE")) {
-        return "OFFLINE";
-      }
-      return "PENDING";
-    }
-
     function buildSyncBadgesHtml(gsheetStatus, tgStatus) {
       const sheet = resolveSyncState(gsheetStatus, "sheet");
       const tele = resolveSyncState(tgStatus, "tele");
