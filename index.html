@@ -5931,18 +5931,11 @@
         return `
           <div class="px-3 sm:px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-800/40 transition ${animClass}">
             ${avatarHtml}
-            <div class="min-w-0 flex-1 space-y-0.5">
+            <div class="min-w-0 flex-1 space-y-1">
               <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold border ${slotChipClass}">${slotLabel}</span>
                 <p class="font-bold text-slate-100 truncate max-w-[160px] sm:max-w-[200px]">${escapeHtmlAttr(item.title)}</p>
               </div>
-              ${(() => {
-                const cleanDetail = stripLegacySyncText(item.detail);
-                const hideLupaKartu = /^lupa\s*kartu$/i.test(cleanDetail.trim());
-                return cleanDetail && !hideLupaKartu
-                  ? `<p class="text-[10px] sm:text-[11px] text-slate-400 leading-snug truncate">${escapeHtmlAttr(cleanDetail)}</p>`
-                  : "";
-              })()}
               ${(item.gsheetStatus || item.tgStatus) ? buildSyncBadgesHtml(item.gsheetStatus, item.tgStatus) : ""}
             </div>
             <div class="text-right shrink-0 space-y-1">
