@@ -1979,7 +1979,10 @@
               { data: paData }
             ] = await Promise.all([
               sb.from("users").select("id_user, peran, nama, kelas_jabatan").order("nama", { ascending: true }),
-              sb.from("scan_logs").select("*").gte("tanggal", startDate).lte("tanggal", endDate),
+              .from("scan_logs")
+              .select("*")
+              .gte("created_at", `${startDate}T00:00:00+07:00`)
+              .lte("created_at", `${endDate}T23:59:59+07:00`)
               sb.from("izin_sakit").select("*").gte("tanggal", startDate).lte("tanggal", endDate),
               sb.from("jadwal_mingguan").select("*"),
               sb.from("hari_libur").select("*").gte("tanggal", startDate).lte("tanggal", endDate),
