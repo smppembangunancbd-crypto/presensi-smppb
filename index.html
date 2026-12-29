@@ -3016,11 +3016,14 @@
       }
 
       nameEl.textContent = params.title || "Terdeteksi";
-      const cleanSubText = escapeHtmlAttr(params.subtitle || "1 Jalur Terpusat • Anti-Duplikat Harian");
-      const badgesHtml = (params.gsheetStatus || params.tgStatus)
-        ? buildSyncBadgesHtml(params.gsheetStatus, params.tgStatus)
+      const rawSub = stripLegacySyncText(params.subtitle || "").trim();
+      const cleanSubText = /^lupa\s*kartu$/i.test(rawSub) ? "" : rawSub;
+      const badgesHtml = (gsVal || tgVal || params.rawCode)
+        ? buildSyncBadgesHtml(gsVal || "PENDING", tgVal || "PENDING")
         : "";
-      subEl.innerHTML = `<span class="truncate">${cleanSubText}</span>${badgesHtml}`;
+      subEl.innerHTML = cleanSubText
+        ? `<span class="truncate">${escapeHtmlAttr(cleanSubText)}</span>${badgesHtml}`
+        : badgesHtml;
       if (params.timeText) {
         timeEl.textContent = params.timeText;
       }
@@ -5601,9 +5604,12 @@
     
           if (code) markAttendedToday(code, "IN", inTime);
     
-          const baseKet = lateInfo.isLate
+          const rawKet = lateInfo.isLate
             ? `Terlambat ${lateInfo.lateMinutes > 0 ? lateInfo.lateMinutes + "m" : ""}`.trim()
             : cleanShortAlasan(r.alasan || r.keterangan, "Masuk");
+          const baseKet = /^lupa\s*kartu$/i.test(String(rawKet || "").trim())
+            ? (lateInfo.isLate ? rawKet : "")
+            : rawKet;
 
           expandedFeed.push({
             id: `sb_${r.id}_IN`,
@@ -5922,7 +5928,13 @@
                 <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold border ${slotChipClass}">${slotLabel}</span>
                 <p class="font-bold text-slate-100 truncate max-w-[160px] sm:max-w-[200px]">${escapeHtmlAttr(item.title)}</p>
               </div>
-              <p class="text-[10px] sm:text-[11px] text-slate-400 leading-snug truncate">${escapeHtmlAttr(item.detail)}</p>
+              ${(() => {
+                const cleanDetail = stripLegacySyncText(item.detail);
+                const hideLupaKartu = /^lupa\s*kartu$/i.test(cleanDetail.trim());
+                return cleanDetail && !hideLupaKartu
+                  ? `<p class="text-[10px] sm:text-[11px] text-slate-400 leading-snug truncate">${escapeHtmlAttr(cleanDetail)}</p>`
+                  : "";
+              })()}
               ${(item.gsheetStatus || item.tgStatus) ? buildSyncBadgesHtml(item.gsheetStatus, item.tgStatus) : ""}
             </div>
             <div class="text-right shrink-0 space-y-1">
