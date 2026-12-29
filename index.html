@@ -2610,6 +2610,7 @@
     const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbxoHDxpP-2ozkzJWzfujR8SA2iqJc-ToHCo5cLsNFTFD3r5EyIWtqItsxrvxPbBGnM/exec";
 
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_API_KEY);
+    window.sb = sb;
 
     const GAS_URL_KEY = "smp_pembangunan_gas_webapp_url";
     const DAILY_LOCK_PREFIX = "smp_pembangunan_absen_harian_";
@@ -4715,32 +4716,30 @@
     }
 
     async function processSyncQueue() {
-      if (isProcessingSyncQueue) return;
+      if (isSyncWorkerRunning) return;
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
     
-      const sb = (typeof getSupabaseClient === "function" ? getSupabaseClient() : null)
-      || (typeof getSb === "function" ? getSb() : null)
-      || (typeof supabaseClient !== "undefined" ? supabaseClient : null)
-      || (typeof window !== "undefined" ? (window.sb || window.supabaseClient) : null);
-      if (!sb) return;
-    
-      let queue = loadSyncQueue();
-      if (!Array.isArray(queue) || queue.length === 0) {
-        updateSyncQueueBadgeUI();
+      if (typeof sb === "undefined" || !sb) {
+        console.warn("[SyncQueue] Supabase client belum siap.");
         return;
       }
     
-      isProcessingSyncQueue = true;
-      updateSyncQueueBadgeUI();
+      if (!Array.isArray(syncQueue) || syncQueue.length === 0) {
+        updateSyncBadge();
+        return;
+      }
+    
+      isSyncWorkerRunning = true;
+      updateSyncBadge();
     
       try {
-        while (queue.length > 0) {
+        while (syncQueue.length > 0) {
           if (typeof navigator !== "undefined" && !navigator.onLine) break;
     
-          const job = queue[0];
+          const job = syncQueue[0];
           if (!job || !job.code) {
-            queue.shift();
-            saveSyncQueue(queue);
+            syncQueue.shift();
+            persistOfflineQueue();
             continue;
           }
     
@@ -4805,7 +4804,6 @@
             const nowIso = new Date().toISOString();
     
             if (existingRow && existingRow.id) {
-              // UPDATE baris yang sama
               const updatePayload = {
                 mode: job.mode,
                 metode: metodeVal,
@@ -4820,14 +4818,12 @@
               if (job.mode === "OUT") {
                 updatePayload.jam_pulang = timeHMS;
                 updatePayload.metode_pulang = metodeVal;
-                // Jika sudah ada jam_masuk -> berubah jadi HADIR
                 updatePayload.status_kehadiran = existingRow.jam_masuk
                   ? "HADIR"
                   : (alasanVal && !job.isManualEntry && targetSource !== "FACE" ? "PULANG AWAL" : "PULANG");
               } else {
                 updatePayload.jam_masuk = timeHMS;
                 updatePayload.metode_masuk = metodeVal;
-                // Jika sudah ada jam_pulang -> berubah jadi HADIR, jika belum -> MASUK / TERLAMBAT
                 updatePayload.status_kehadiran = existingRow.jam_pulang
                   ? "HADIR"
                   : (job.isLate ? "TERLAMBAT" : "MASUK");
@@ -4850,7 +4846,6 @@
                 .eq("id", existingRow.id);
               dbErr = error;
             } else {
-              // INSERT baris baru (belum ada data hari ini)
               const statusVal = job.mode === "OUT"
                 ? (alasanVal && !job.isManualEntry && targetSource !== "FACE" ? "PULANG AWAL" : "PULANG")
                 : (job.isLate ? "TERLAMBAT" : "MASUK");
@@ -4885,25 +4880,24 @@
             if (dbErr) throw new Error(dbErr.message);
     
             // 4. Hapus job yang berhasil dari antrean lokal
-            queue.shift();
-            saveSyncQueue(queue);
-            updateSyncQueueBadgeUI();
+            syncQueue.shift();
+            persistOfflineQueue();
+            updateSyncBadge();
     
-            // Tandai sudah hadir di cache lokal
-            markAttendedToday(job.code, job.mode, waktuScan);
+            markAttendedToday(job.code, job.mode, waktuScan, tanggalScan);
     
-            // Segarkan Live Feed jika fungsi tersedia
             if (typeof fetchLiveAttendanceFeed === "function") {
-              fetchLiveAttendanceFeed();
+              fetchLiveAttendanceFeed(true);
             }
           } catch (err) {
             console.error("Gagal sinkronisasi job scan_logs:", err);
+            scheduleOfflineRetry();
             break;
           }
         }
       } finally {
-        isProcessingSyncQueue = false;
-        updateSyncQueueBadgeUI();
+        isSyncWorkerRunning = false;
+        updateSyncBadge();
       }
     }
 
