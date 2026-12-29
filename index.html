@@ -1058,45 +1058,177 @@
       });
     }
 
-    async function syncFaceDescriptorsFromSupabase() {
-      if (!navigator.onLine || typeof sb === "undefined") return;
+        /**
+     * Helper: Memuat gambar dengan aman dari error CORS & tainted canvas
+     */
+    async function loadImageCorsSafe(url) {
+      const cleanUrl = String(url || "").trim();
+      if (!cleanUrl) throw new Error("URL foto kosong");
+    
+      // Tambahkan cache-buster ringan agar browser tidak memakai cache tanpa header CORS
+      const sep = cleanUrl.includes("?") ? "&" : "?";
+      const targetUrl = `${cleanUrl}${sep}cb=${Date.now()}`;
+    
+      // Strategi 1: Fetch sebagai Blob lalu buat ObjectURL (paling aman untuk face-api.js)
       try {
-        const { data, error } = await sb
-          .from("users_public")
-          .select("id_user, peran, nama, kelas_jabatan, foto_url")
-          .not("foto_url", "is", null);
-
-        if (error || !Array.isArray(data)) return;
-
-        await ensureFaceModelsLoaded();
-
-        let updated = 0;
-        for (const row of data) {
-          const idKey = String(row.id_user || "").trim().toUpperCase();
-          const fotoUrl = String(row.foto_url || "").trim();
-          if (!idKey || !fotoUrl) continue;
-
-          saveCachedUserProfile(idKey, row.nama, row.kelas_jabatan || "", row.peran || "", fotoUrl);
-
-          if (Array.isArray(faceDescriptorsCache[idKey]) && faceDescriptorsCache[idKey].length === 128) {
+        const res = await fetch(targetUrl, {
+          mode: "cors",
+          credentials: "omit",
+          cache: "no-store"
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const objUrl = URL.createObjectURL(blob);
+    
+        return await new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => {
+            URL.revokeObjectURL(objUrl);
+            resolve(img);
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(objUrl);
+            reject(new Error("Gagal decode gambar dari Blob"));
+          };
+          img.src = objUrl;
+        });
+      } catch (fetchErr) {
+        // Strategi 2: Fallback langsung via Image dengan crossOrigin = "anonymous"
+        return await new Promise((resolve, reject) => {
+          const img = new Image();
+          img.crossOrigin = "anonymous";
+          img.referrerPolicy = "no-referrer";
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error(`CORS / gagal muat gambar: ${fetchErr.message}`));
+          img.src = targetUrl;
+        });
+      }
+    }
+    
+    /**
+     * Sinkronisasi Face Descriptor dari kolom foto_url di tabel users_public
+     */
+    async function syncFaceDescriptorsFromSupabase(forceRefresh = false) {
+      const sb = getSupabaseClient();
+      if (!sb) {
+        console.warn("[FaceSync] Supabase client belum siap.");
+        return [];
+      }
+    
+      // Pastikan model face-api.js sudah dimuat
+      if (typeof faceapi === "undefined" || !faceapi.nets || !faceapi.nets.ssdMobilenetv1) {
+        console.warn("[FaceSync] Library face-api.js belum dimuat.");
+        return [];
+      }
+    
+      // 1. Ambil seluruh user yang punya foto_url
+      const { data: users, error } = await sb
+        .from("users_public")
+        .select("id_user, nama, kelas_jabatan, peran, foto_url")
+        .not("foto_url", "is", null)
+        .neq("foto_url", "");
+    
+      if (error) {
+        console.error("[FaceSync] Gagal mengambil users_public:", error.message);
+        return [];
+      }
+    
+      if (!Array.isArray(users) || users.length === 0) {
+        console.warn("[FaceSync] Tidak ada user dengan foto_url di users_public.");
+        return [];
+      }
+    
+      // 2. Muat cache descriptor yang sudah tersimpan di localStorage (1x baca)
+      const CACHE_KEY = "absensi_face_descriptors_v2";
+      let cachedMap = {};
+      if (!forceRefresh) {
+        try {
+          cachedMap = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
+        } catch (_) {
+          cachedMap = {};
+        }
+      }
+    
+      let updatedCount = 0;
+      let failedCount = 0;
+      const results = [];
+    
+      for (const u of users) {
+        const code = String(u.id_user || "").trim().toUpperCase();
+        const fotoUrl = String(u.foto_url || "").trim();
+        if (!code || !fotoUrl) continue;
+    
+        // Simpan ke cache profil user (ikut update nama, peran, & foto_url)
+        if (typeof saveCachedUserProfile === "function") {
+          saveCachedUserProfile(code, u.nama || "", u.kelas_jabatan || "", u.peran || "", fotoUrl);
+        }
+    
+        // Jika URL foto sama dan descriptor sudah ada di cache, langsung pakai!
+        const existing = cachedMap[code];
+        if (!forceRefresh && existing && existing.foto_url === fotoUrl && Array.isArray(existing.descriptor)) {
+          results.push({
+            id_user: code,
+            nama: u.nama || code,
+            foto_url: fotoUrl,
+            descriptor: new Float32Array(existing.descriptor)
+          });
+          continue;
+        }
+    
+        // Ekstrak descriptor baru dari foto_url
+        try {
+          const img = await loadImageCorsSafe(fotoUrl);
+          const detection = await faceapi
+            .detectSingleFace(img, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.4 }))
+            .withFaceLandmarks()
+            .withFaceDescriptor();
+    
+          if (!detection || !detection.descriptor) {
+            console.warn(`[FaceSync] Wajah tidak terdeteksi pada foto ${code} (${u.nama})`);
+            failedCount++;
             continue;
           }
-
-          const desc = await buildFaceDescriptorFromPhotoUrl(fotoUrl);
-          if (desc && desc.length === 128) {
-            faceDescriptorsCache[idKey] = desc;
-            updated++;
-          }
+    
+          const descArray = Array.from(detection.descriptor);
+          cachedMap[code] = {
+            foto_url: fotoUrl,
+            nama: u.nama || code,
+            descriptor: descArray,
+            updated_at: Date.now()
+          };
+    
+          results.push({
+            id_user: code,
+            nama: u.nama || code,
+            foto_url: fotoUrl,
+            descriptor: detection.descriptor
+          });
+          updatedCount++;
+        } catch (err) {
+          console.error(`[FaceSync] Gagal proses foto ${code} (${fotoUrl}):`, err.message);
+          failedCount++;
         }
-
-        if (updated > 0) {
-          persistFaceDescriptorsCache();
-          rebuildFaceFloatCache();
-        }
-        updateFaceRegisteredCountUI();
-      } catch (e) {}
+      }
+    
+      // 3. Simpan cache descriptor ke localStorage HANYA 1 KALI setelah loop selesai
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(cachedMap));
+      } catch (storageErr) {
+        console.warn("[FaceSync] Cache localStorage penuh, descriptor tetap aktif di memori:", storageErr.message);
+      }
+    
+      console.info(
+        `[FaceSync] Selesai. Total aktif: ${results.length} | Baru diekstrak: ${updatedCount} | Gagal: ${failedCount}`
+      );
+    
+      // Perbarui variabel global faceMatcher / daftar descriptor jika dipakai di kode Anda
+      if (typeof window !== "undefined") {
+        window.__faceDescriptorsCache = results;
+      }
+    
+      return results;
     }
-
+    
     let faceAutoScanTimer = null;
     let isFaceAutoScanning = false;
     let faceDescriptorsFloatCache = [];
@@ -4605,7 +4737,7 @@
           }
     
           try {
-            // 1. Lengkapi cache profil user (nama, kelas_jabatan, peran, foto_url) jika belum ada
+            // 1. Lengkapi cache profil user (termasuk peran & foto_url) jika belum lengkap
             let effectiveProfile = getCachedUserProfile(job.code);
             if (!effectiveProfile || !effectiveProfile.nama || !effectiveProfile.foto_url) {
               const userRes = await sb
@@ -4680,12 +4812,14 @@
               if (job.mode === "OUT") {
                 updatePayload.jam_pulang = timeHMS;
                 updatePayload.metode_pulang = metodeVal;
+                // Jika sudah ada jam_masuk -> berubah jadi HADIR
                 updatePayload.status_kehadiran = existingRow.jam_masuk
                   ? "HADIR"
                   : (alasanVal && !job.isManualEntry && targetSource !== "FACE" ? "PULANG AWAL" : "PULANG");
               } else {
                 updatePayload.jam_masuk = timeHMS;
                 updatePayload.metode_masuk = metodeVal;
+                // Jika sudah ada jam_pulang -> berubah jadi HADIR, jika belum -> MASUK / TERLAMBAT
                 updatePayload.status_kehadiran = existingRow.jam_pulang
                   ? "HADIR"
                   : (job.isLate ? "TERLAMBAT" : "MASUK");
@@ -4693,9 +4827,13 @@
     
               if (alasanVal) updatePayload.alasan = alasanVal;
               if (keteranganVal) {
-                updatePayload.keterangan = existingRow.keterangan
-                  ? `${existingRow.keterangan}\n${keteranganVal}`
-                  : keteranganVal;
+                const existingKetLines = existingRow.keterangan
+                  ? String(existingRow.keterangan).split("\n").map(s => s.trim()).filter(Boolean)
+                  : [];
+                if (!existingKetLines.includes(keteranganVal)) {
+                  existingKetLines.push(keteranganVal);
+                }
+                updatePayload.keterangan = existingKetLines.join("\n");
               }
     
               const { error } = await sb
@@ -4704,7 +4842,7 @@
                 .eq("id", existingRow.id);
               dbErr = error;
             } else {
-              // INSERT baris baru
+              // INSERT baris baru (belum ada data hari ini)
               const statusVal = job.mode === "OUT"
                 ? (alasanVal && !job.isManualEntry && targetSource !== "FACE" ? "PULANG AWAL" : "PULANG")
                 : (job.isLate ? "TERLAMBAT" : "MASUK");
@@ -4738,7 +4876,7 @@
     
             if (dbErr) throw new Error(dbErr.message);
     
-            // 4. Hapus job yang berhasil disinkronkan dari antrean
+            // 4. Hapus job yang berhasil dari antrean lokal
             queue.shift();
             saveSyncQueue(queue);
             updateSyncQueueBadgeUI();
@@ -4746,7 +4884,7 @@
             // Tandai sudah hadir di cache lokal
             markAttendedToday(job.code, job.mode, waktuScan);
     
-            // Pemicu refresh feed jika fungsi tersedia
+            // Segarkan Live Feed jika fungsi tersedia
             if (typeof fetchLiveAttendanceFeed === "function") {
               fetchLiveAttendanceFeed();
             }
@@ -5280,7 +5418,7 @@
         const hasIn = Boolean(r.jam_masuk);
         const hasOut = Boolean(r.jam_pulang);
     
-        // Baris IN (Masuk / Terlambat)
+        // 1. Baris IN (selalu tampil sebagai MASUK atau TERLAMBAT)
         if (hasIn) {
           const inTime = String(r.jam_masuk).slice(0, 5);
           const inMetode = r.metode_masuk || r.metode || "Scanner 1 (HID • CR)";
@@ -5297,7 +5435,9 @@
             title,
             detail: `${lateInfo.isLate ? lateInfo.text : (r.keterangan || r.alasan || "Presensi Masuk")}\n${inMeta.defaultLabel}`,
             isOk: gsheetStatus !== "FAILED",
-            badge: gsheetStatus === "GAS_REJECTED" ? "RETRY GAS" : (lateInfo.isLate ? "TERLAMBAT" : "MASUK"),
+            badge: gsheetStatus === "GAS_REJECTED"
+              ? "RETRY GAS"
+              : (lateInfo.isLate ? "TERLAMBAT" : "MASUK"),
             isSyncing: gsheetStatus === "GAS_REJECTED" || gsheetStatus === "PENDING" || !gsheetStatus,
             isOptimistic: false,
             rawCode: code,
@@ -5307,7 +5447,7 @@
           });
         }
     
-        // Baris OUT (Pulang)
+        // 2. Baris OUT (selalu tampil sebagai PULANG, atau PULANG AWAL jika ada alasan)
         if (hasOut) {
           const outTime = String(r.jam_pulang).slice(0, 5);
           const outMetode = r.metode_pulang || r.metode || "Scanner 1 (HID • CR)";
@@ -5316,6 +5456,11 @@
     
           if (code) markAttendedToday(code, "OUT", outTime);
     
+          const isEarlyLeave = !hasIn && Boolean(r.alasan) && outSlot !== "FACE";
+          const outBadge = gsheetStatus === "GAS_REJECTED"
+            ? "RETRY GAS"
+            : (isEarlyLeave ? "PULANG AWAL" : "PULANG");
+    
           expandedFeed.push({
             id: `sb_${r.id}_OUT`,
             time: outTime,
@@ -5323,7 +5468,7 @@
             title,
             detail: `${r.alasan || "Presensi Pulang"}${hasIn ? " • HADIR" : ""}\n${outMeta.defaultLabel}`,
             isOk: gsheetStatus !== "FAILED",
-            badge: gsheetStatus === "GAS_REJECTED" ? "RETRY GAS" : "PULANG",
+            badge: outBadge,
             isSyncing: gsheetStatus === "GAS_REJECTED" || gsheetStatus === "PENDING" || !gsheetStatus,
             isOptimistic: false,
             rawCode: code,
@@ -5333,12 +5478,13 @@
           });
         }
     
-        // Fallback jika baris lama belum punya jam_masuk / jam_pulang
+        // 3. Fallback jika baris lama belum punya jam_masuk / jam_pulang
         if (!hasIn && !hasOut) {
           const dt = formatIsoToWibParts(r.created_at);
           const mode = String(r.mode || "IN").toUpperCase() === "OUT" ? "OUT" : "IN";
           const slot = detectSourceTypeFromMetode(r.metode || "");
           const meta = getScannerSlotMeta(slot);
+    
           if (code) markAttendedToday(code, mode, dt.time);
     
           expandedFeed.push({
@@ -5348,7 +5494,9 @@
             title,
             detail: `${r.keterangan || r.alasan || (mode === "OUT" ? "Presensi Pulang" : "Presensi Masuk")}\n${meta.defaultLabel}`,
             isOk: gsheetStatus !== "FAILED",
-            badge: gsheetStatus === "GAS_REJECTED" ? "RETRY GAS" : (String(r.status_kehadiran || "").toUpperCase() || mode),
+            badge: gsheetStatus === "GAS_REJECTED"
+              ? "RETRY GAS"
+              : (String(r.status_kehadiran || "").toUpperCase() || mode),
             isSyncing: gsheetStatus === "GAS_REJECTED" || gsheetStatus === "PENDING" || !gsheetStatus,
             isOptimistic: false,
             rawCode: code,
