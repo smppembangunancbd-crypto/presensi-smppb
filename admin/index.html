@@ -1724,27 +1724,31 @@
             const startOfDay = `${todayLocal}T00:00:00+07:00`;
             const endOfDay   = `${todayLocal}T23:59:59.999+07:00`;
             const [
-              { data: usersData, error: uErr },
-              { data: logsData, error: lErr },
-              { data: izinData },
-              { data: jmData },
-              { data: liburData },
-              { data: hteData },
-              { data: paData }
+              { data: usersData, error: usersError },
+              { data: logsData, error: logsError },
+              { data: manualData, error: manualError },
+              { data: jmData, error: jmError },
+              { data: liburData, error: liburError },
+              { data: hteData, error: hteError },
+              { data: paData, error: paError }
             ] = await Promise.all([
-              sb.from("users").select("id_user, peran, nama, kelas_jabatan").order("nama", { ascending: true }),
+              sb.from("users")
+                .select("id_user, peran, nama, kelas_jabatan, tanggal_lahir, foto_url, telegram_chat_id, telegram_chat_id_2")
+                .order("nama", { ascending: true }),
               sb.from("scan_logs")
                 .select("*")
-                .gte("created_at", `${startDate}T00:00:00+07:00`)
-                .lte("created_at", `${endDate}T23:59:59+07:00`),
-              sb.from("izin_sakit")
+                .gte("created_at", startOfDay)
+                .lte("created_at", endOfDay)
+                .order("created_at", { ascending: false }),
+              sb.from("scan_logs")
                 .select("*")
-                .lte("tanggal_mulai", endDate)
-                .gte("tanggal_selesai", startDate),
+                .in("metode", ["Manual Piket", "Darurat Massal"])
+                .order("created_at", { ascending: false })
+                .limit(50),
               sb.from("jadwal_mingguan").select("*"),
-              sb.from("hari_libur").select("*").gte("tanggal", startDate).lte("tanggal", endDate),
-              sb.from("hari_tidak_efektif").select("*").lte("tanggal_mulai", endDate).gte("tanggal_selesai", startDate),
-              sb.from("jadwal_pulang_awal").select("*").gte("tanggal", startDate).lte("tanggal", endDate)
+              sb.from("hari_libur").select("*").order("tanggal", { ascending: false }),
+              sb.from("hari_tidak_efektif").select("*").order("tanggal_mulai", { ascending: false }),
+              sb.from("jadwal_pulang_awal").select("*").order("tanggal", { ascending: false })
             ]);
 
             if (usersError) console.error("Gagal load users:", usersError);
@@ -2173,15 +2177,17 @@
             ]);
 
           const kelasMap = {};
-          (users || []).forEach(u => {
-            const k = u.kelas_jabatan || "Tanpa Kelas";
-            if (!kelasMap[k]) kelasMap[k] = { kelas: k, jumlahSiswa: 0, hadir: 0, terlambat: 0, izin: 0, sakit: 0, alpa: 0 };
-            kelasMap[k].jumlahSiswa++;
-          });
-          (logs || []).forEach(l => {
+          (usersData || [])
+            .filter(u => String(u.peran || "").toLowerCase() === "siswa")
+            .forEach(u => {
+              const k = u.kelas_jabatan || "Tanpa Kelas";
+              if (!kelasMap[k]) kelasMap[k] = { kelas: k, jumlahSiswa: 0, hadir: 0, terlambat: 0, izin: 0, sakit: 0, alpa: 0 };
+              kelasMap[k].jumlahSiswa++;
+            });
+          (logsData || []).forEach(l => {
             const k = l.kelas_jabatan || "Tanpa Kelas";
             if (!kelasMap[k]) return;
-            const st = String(l.status || "").toLowerCase();
+            const st = String(l.status_kehadiran || l.status || "").toLowerCase();
             if (st.includes("hadir")) kelasMap[k].hadir++;
             else if (st.includes("terlambat")) kelasMap[k].terlambat++;
             else if (st.includes("izin")) kelasMap[k].izin++;
