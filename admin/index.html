@@ -3255,6 +3255,18 @@
       );
     }
 
+    function getExcelCell_(row, keys) {
+      const rowKeys = Object.keys(row || {});
+      for (let i = 0; i < keys.length; i++) {
+        const target = keys[i].toLowerCase().replace(/[^a-z0-9]/g, "");
+        const foundKey = rowKeys.find(function(k) {
+          return k.toLowerCase().replace(/[^a-z0-9]/g, "") === target;
+        });
+        if (foundKey !== undefined && row[foundKey] !== "") return row[foundKey];
+      }
+      return "";
+    }
+
     function normalizeExcelDate_(val) {
       if (!val) return "";
       if (typeof val === "number") {
@@ -3274,26 +3286,31 @@
       if (!file) return;
       const reader = new FileReader();
       reader.onload = function(evt) {
-        const wb = XLSX.read(new Uint8Array(evt.target.result), { type: "array" });
-        parsedImportSiswaRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" }).map(function(r) {
-          const nis = String(r.NIS || r.nis || "").trim();
-          return {
-            nis: nis,
-            qrCode: r.QR_Code || r.qr_code || generateUniqueQrString("Siswa", nis),
-            nama: String(r.Nama || r.nama || "").trim(),
-            kelas: String(r.Kelas || r.kelas || "").trim(),
-            tanggalLahir: normalizeExcelDate_(r.Tanggal_Lahir || r.tanggal_lahir || ""),
-            fotoUrl: String(r.Foto_URL || r.foto_url || "").trim()
-          };
-        }).filter(function(r) { return r.nis !== "" && r.nama !== ""; });
+        try {
+          const wb = XLSX.read(new Uint8Array(evt.target.result), { type: "array" });
+          const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" });
+          parsedImportSiswaRows = rawRows.map(function(r) {
+            const nis = String(getExcelCell_(r, ["NIS", "NISN", "ID_User", "ID"])).trim();
+            return {
+              nis: nis,
+              qrCode: getExcelCell_(r, ["QR_Code", "QRCode"]) || generateUniqueQrString("Siswa", nis),
+              nama: String(getExcelCell_(r, ["Nama", "Nama Lengkap", "Nama Siswa"])).trim(),
+              kelas: String(getExcelCell_(r, ["Kelas", "Rombel"])).trim(),
+              tanggalLahir: normalizeExcelDate_(getExcelCell_(r, ["Tanggal_Lahir", "Tanggal Lahir", "Tgl Lahir", "TTL"])),
+              fotoUrl: String(getExcelCell_(r, ["Foto_URL", "Foto URL", "Foto"])).trim()
+            };
+          }).filter(function(r) { return r.nis !== "" && r.nama !== ""; });
     
-        document.getElementById("importPreviewBody").innerHTML = parsedImportSiswaRows.length
-          ? parsedImportSiswaRows.map(function(r) {
-              return '<tr><td class="p-1 font-mono">' + r.nis + '</td><td class="p-1 font-bold">' + r.nama + '</td><td class="p-1">' + r.kelas + '</td><td class="p-1 font-mono">' + (r.tanggalLahir || "-") + '</td></tr>';
-            }).join("")
-          : '<tr><td colspan="4" class="p-3 text-center text-rose-500">Header tidak sesuai. Gunakan kolom: NIS, Nama, Kelas, Tanggal_Lahir, Foto_URL</td></tr>';
+          document.getElementById("importPreviewBody").innerHTML = parsedImportSiswaRows.length
+            ? parsedImportSiswaRows.map(function(r) {
+                return '<tr><td class="p-1 font-mono">' + r.nis + '</td><td class="p-1 font-bold">' + r.nama + '</td><td class="p-1">' + r.kelas + '</td><td class="p-1 font-mono">' + (r.tanggalLahir || "-") + '</td></tr>';
+              }).join("")
+            : '<tr><td colspan="4" class="p-3 text-center text-rose-500">Tidak ada baris valid. Pastikan ada kolom NIS dan Nama.</td></tr>';
     
-        document.getElementById("btnExecuteImportSiswa").disabled = parsedImportSiswaRows.length === 0;
+          document.getElementById("btnExecuteImportSiswa").disabled = parsedImportSiswaRows.length === 0;
+        } catch (err) {
+          showToast("Gagal membaca file Excel: " + err.message, "error");
+        }
       };
       reader.readAsArrayBuffer(file);
     }
@@ -3344,26 +3361,31 @@
       if (!file) return;
       const reader = new FileReader();
       reader.onload = function(evt) {
-        const wb = XLSX.read(new Uint8Array(evt.target.result), { type: "array" });
-        parsedImportGuruRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" }).map(function(r) {
-          const nip = String(r.NIP || r.nip || "").trim();
-          return {
-            nip: nip,
-            qrCode: r.QR_Code || r.qr_code || generateUniqueQrString("Guru", nip),
-            nama: String(r.Nama || r.nama || "").trim(),
-            jabatan: String(r.Jabatan || r.jabatan || "Guru").trim(),
-            tanggalLahir: normalizeExcelDate_(r.Tanggal_Lahir || r.tanggal_lahir || ""),
-            fotoUrl: String(r.Foto_URL || r.foto_url || "").trim()
-          };
-        }).filter(function(r) { return r.nip !== "" && r.nama !== ""; });
+        try {
+          const wb = XLSX.read(new Uint8Array(evt.target.result), { type: "array" });
+          const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" });
+          parsedImportGuruRows = rawRows.map(function(r) {
+            const nip = String(getExcelCell_(r, ["NIP", "NIPY", "ID_User", "ID"])).trim();
+            return {
+              nip: nip,
+              qrCode: getExcelCell_(r, ["QR_Code", "QRCode"]) || generateUniqueQrString("Guru", nip),
+              nama: String(getExcelCell_(r, ["Nama", "Nama Lengkap", "Nama Guru"])).trim(),
+              jabatan: String(getExcelCell_(r, ["Jabatan", "Tugas", "Role"]) || "Guru").trim(),
+              tanggalLahir: normalizeExcelDate_(getExcelCell_(r, ["Tanggal_Lahir", "Tanggal Lahir", "Tgl Lahir", "TTL"])),
+              fotoUrl: String(getExcelCell_(r, ["Foto_URL", "Foto URL", "Foto"])).trim()
+            };
+          }).filter(function(r) { return r.nip !== "" && r.nama !== ""; });
     
-        document.getElementById("importGuruPreviewBody").innerHTML = parsedImportGuruRows.length
-          ? parsedImportGuruRows.map(function(r) {
-              return '<tr><td class="p-1 font-mono">' + r.nip + '</td><td class="p-1 font-bold">' + r.nama + '</td><td class="p-1">' + r.jabatan + '</td><td class="p-1 font-mono">' + (r.tanggalLahir || "-") + '</td></tr>';
-            }).join("")
-          : '<tr><td colspan="4" class="p-3 text-center text-rose-500">Header tidak sesuai. Gunakan kolom: NIP, Nama, Jabatan, Tanggal_Lahir, Foto_URL</td></tr>';
+          document.getElementById("importGuruPreviewBody").innerHTML = parsedImportGuruRows.length
+            ? parsedImportGuruRows.map(function(r) {
+                return '<tr><td class="p-1 font-mono">' + r.nip + '</td><td class="p-1 font-bold">' + r.nama + '</td><td class="p-1">' + r.jabatan + '</td><td class="p-1 font-mono">' + (r.tanggalLahir || "-") + '</td></tr>';
+              }).join("")
+            : '<tr><td colspan="4" class="p-3 text-center text-rose-500">Tidak ada baris valid. Pastikan ada kolom NIP dan Nama.</td></tr>';
     
-        document.getElementById("btnExecuteImportGuru").disabled = parsedImportGuruRows.length === 0;
+          document.getElementById("btnExecuteImportGuru").disabled = parsedImportGuruRows.length === 0;
+        } catch (err) {
+          showToast("Gagal membaca file Excel: " + err.message, "error");
+        }
       };
       reader.readAsArrayBuffer(file);
     }
