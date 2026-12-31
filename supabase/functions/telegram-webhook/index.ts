@@ -35,6 +35,17 @@ const ADMIN_CHAT_IDS = new Set(
     .filter(Boolean)
 );
 
+const ADMIN_DISPLAY_NAMES: Record<string, string> = {};
+for (const entry of String(Deno.env.get("ADMIN_DISPLAY_NAMES") || "").split(",")) {
+  const sepIdx = entry.indexOf(":");
+  if (sepIdx === -1) continue;
+  const id = entry.slice(0, sepIdx).trim();
+  const name = entry.slice(sepIdx + 1).trim();
+  if (id && name) {
+    ADMIN_DISPLAY_NAMES[id] = name;
+  }
+}
+
 const KEPSEK_TELEGRAM_CHAT_ID = (Deno.env.get("KEPSEK_TELEGRAM_CHAT_ID") || "").trim();
 
 // Jam pengajuan /izin & /sakit dari Supabase Secrets (format HH:MM WIB)
@@ -2609,6 +2620,10 @@ async function triggerLeaveApprovedNotif(params: {
 async function resolveApproverName(actorId: string): Promise<string> {
   const cleanId = String(actorId || "").trim();
   if (!cleanId) return "TG_OPERATOR";
+
+  if (ADMIN_DISPLAY_NAMES[cleanId]) {
+    return ADMIN_DISPLAY_NAMES[cleanId];
+  }
 
   const linked = await getLinkedUsersByChatId(cleanId);
   if (linked.length > 0) {
