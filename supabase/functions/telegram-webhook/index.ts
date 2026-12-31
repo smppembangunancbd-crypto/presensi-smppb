@@ -317,7 +317,7 @@ function getLeaveIcon(jenis: LeaveJenis): string {
 async function saveRetryBatch(batch: BroadcastRetryBatch): Promise<void> {
   memoryRetryBatches.set(batch.batch_id, batch);
   try {
-    await supabase.from(BROADCAST_RETRY_TABLE).upsert(
+    const { error } = await supabase.from(BROADCAST_RETRY_TABLE).upsert(
       {
         batch_id: batch.batch_id,
         message: batch.message,
@@ -329,6 +329,7 @@ async function saveRetryBatch(batch: BroadcastRetryBatch): Promise<void> {
       },
       { onConflict: "batch_id" }
     );
+    if (error) console.warn("RETRY_BATCH_SAVE_WARN:", error.message);
   } catch (err) {
     console.warn("RETRY_BATCH_SAVE_WARN:", err);
   }
@@ -2669,6 +2670,8 @@ async function processLeaveDecision(params: {
         jenis: targetStatus,
         status: "APPROVED",
         catatan_admin: `Disetujui via Telegram operator (${actorId})`,
+        approved_by: `TG_${actorId}`,
+        approved_at: new Date().toISOString(),
       })
       .eq("id", leaveId);
 
@@ -2768,12 +2771,14 @@ async function processLeaveDecision(params: {
     ? `Ditolak via Telegram operator (${actorId}): ${cleanCatatan}`
     : `Ditolak via Telegram operator (${actorId})`;
 
-  await supabase
+ await supabase
     .from("izin_sakit")
     .update({
       jenis: targetStatus,
       status: "REJECTED",
       catatan_admin: dbCatatan,
+      approved_by: `TG_${actorId}`,
+      approved_at: new Date().toISOString(),
     })
     .eq("id", leaveId);
 
@@ -3414,6 +3419,8 @@ async function recordLeaveRequest(
         alasan: catatan,
         status: "APPROVED",
         catatan_admin: "Dicatat langsung oleh operator",
+        approved_by: "TG_OPERATOR",
+        approved_at: new Date().toISOString(),
       })
       .eq("id", leaveId);
 
@@ -3434,6 +3441,8 @@ async function recordLeaveRequest(
         alasan: catatan,
         status: "APPROVED",
         catatan_admin: "Dicatat langsung oleh operator",
+        approved_by: "TG_OPERATOR",
+        approved_at: new Date().toISOString(),
       })
       .select("id")
       .single();
