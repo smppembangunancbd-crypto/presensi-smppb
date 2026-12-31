@@ -62,7 +62,7 @@ async function getGoogleAccessToken(email: string, privateKeyPem: string): Promi
   return data.access_token;
 }
 
-// Helper ambil NAMA & PERAN/KELAS dari tabel master Supabase (jika di izin_sakit kosong)
+// Helper ambil NAMA & PERAN/KELAS dari tabel master Supabase
 async function lookupUserFromSupabase(idUser: string): Promise<{ nama: string; peranKelas: string }> {
   if (!idUser) return { nama: "", peranKelas: "" };
 
@@ -70,9 +70,8 @@ async function lookupUserFromSupabase(idUser: string): Promise<{ nama: string; p
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceKey) return { nama: "", peranKelas: "" };
 
-  // SESUAIKAN: ganti "users" jika nama tabel master Anda berbeda (misal: "siswa", "pegawai", dll.)
+  // SESUAIKAN jika nama tabel master atau kolom ID Anda berbeda
   const MASTER_TABLE = "users";
-  // SESUAIKAN: ganti "id" jika nama kolom ID di tabel master berbeda (misal: "id_user", "nisn", "nip")
   const ID_COLUMN = "id";
 
   try {
@@ -111,10 +110,6 @@ serve(async (req) => {
     const privateKey = Deno.env.get("GOOGLE_PRIVATE_KEY")!;
     const sheetId = Deno.env.get("GOOGLE_SHEET_ID")!;
 
-    const token = await getGoogleAccessToken(email, privateKey);
-
-    // Format baris persis 8 kolom sesuai tabel Log Harian & tab "presensi"
-    // Kolom: TANGGAL | ID | NAMA | PERAN / KELAS | MASUK | PULANG | STATUS | METODE
     let row: (string | number)[] = [];
 
     if (table === "scan_logs") {
@@ -129,11 +124,45 @@ serve(async (req) => {
         r.metode ?? "QR Scanner",
       ];
     } else if (table === "izin_sakit") {
+      // Cek status persetujuan dengan cakupan nama kolom yang diperluas
+      const statusApproval = String(
+        r.status_persetujuan ??
+          r.status_approval ??
+          r.status_verifikasi ??
+          r.verifikasi ??
+          r.is_approved ??
+          r.status ??
+          ""
+      )
+        .trim()
+        .toUpperCase();
+
+      const isApproved = [
+        "DISETUJUI",
+        "APPROVED",
+        "ACC",
+        "SETUJU",
+        "TERIMA",
+        "DITERIMA",
+        "VERIFIED",
+        "DIVERIFIKASI",
+        "TRUE",
+        "1",
+      ].includes(statusApproval);
+
+      if (!isApproved) {
+        console.log("DIABAIKAN: izin_sakit belum disetujui. Status:", statusApproval);
+        return new Response(
+          JSON.stringify({ ignored: true, reason: "belum_disetujui", status: statusApproval }),
+          { headers: { "Content-Type": "application/json" }, status: 200 }
+        );
+      }
+
       const idUser = String(r.id_user ?? r.id ?? "");
       let namaUser = r.nama ?? r.nama_lengkap ?? "";
       let peranKelas = r.kelas_jabatan ?? r.peran_kelas ?? r.kelas ?? "";
 
-      // Jika nama atau peran/kelas kosong di tabel izin_sakit, ambil otomatis dari tabel master
+      // Jika nama atau peran/kelas kosong di tabel izin_sakit, ambil dari tabel master
       if ((!namaUser || !peranKelas) && idUser) {
         const found = await lookupUserFromSupabase(idUser);
         if (!namaUser) namaUser = found.nama;
@@ -147,12 +176,14 @@ serve(async (req) => {
         peranKelas,
         "-",
         "-",
-        (r.jenis ?? r.status ?? r.tipe ?? "IZIN").toUpperCase(),
-        "Izin/Sakit",
+        (r.jenis ?? r.tipe ?? "IZIN").toUpperCase(),
+        "Izin/Sakit/Dinas",
       ];
     } else {
       return new Response(JSON.stringify({ ignored: true, table }), { status: 200 });
     }
+
+    const token = await getGoogleAccessToken(email, privateKey);
 
     // Ambil semua data A:B untuk cek apakah TANGGAL + ID sudah ada
     const checkRange = encodeURIComponent("presensi!A:B");
@@ -167,11 +198,12 @@ serve(async (req) => {
     const idVal = String(row[1]);
     // Cari nomor baris (index + 1 karena baris Google Sheet mulai dari 1)
     const rowIndex = rows.findIndex(
-      (existingRow, idx) => idx > 0 && String(existingRow[0]) === tanggalVal && String(existingRow[1]) === idVal
+      (existingRow, idx) =>
+        idx > 0 && String(existingRow[0]) === tanggalVal && String(existingRow[1]) === idVal
     );
 
     if (rowIndex !== -1) {
-      // Baris sudah ada -> UPDATE baris tersebut (termasuk kolom PULANG & STATUS terbaru)
+      // Baris sudah ada -> UPDATE baris tersebut
       const sheetRowNumber = rowIndex + 1;
       const updateRange = encodeURIComponent(`presensi!A${sheetRowNumber}:H${sheetRowNumber}`);
       const sheetsRes = await fetch(
@@ -187,10 +219,13 @@ serve(async (req) => {
       );
       const result = await sheetsRes.json();
       if (!sheetsRes.ok) throw new Error(JSON.stringify(result));
-      return new Response(JSON.stringify({ success: true, mode: "update", row: sheetRowNumber, result }), {
-        headers: { "Content-Type": "application/json" },
-        status: 200,
-      });
+      return new Response(
+        JSON.stringify({ success: true, mode: "update", row: sheetRowNumber, result }),
+        {
+          headers: { "Content-Type": "application/json" },
+          status: 200,
+        }
+      );
     } else {
       // Baris belum ada -> APPEND baris baru
       const appendRange = encodeURIComponent("presensi!A:H");
