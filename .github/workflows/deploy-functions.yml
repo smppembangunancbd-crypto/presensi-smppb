@@ -27,3 +27,9 @@ jobs:
 
       - name: Deploy presensi-engine
         run: supabase functions deploy presensi-engine --remote=$PROJECT_ID --yes
+
+      - name: Deploy submit-izin-web
+        run: supabase functions deploy submit-izin-web --remote=$PROJECT_ID --yes
+
+      - name: Deploy telegram-webhook
+        run: supabase functions deploy telegram-webhook --remote=$PROJECT_ID --yes
