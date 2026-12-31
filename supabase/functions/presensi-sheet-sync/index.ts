@@ -32,6 +32,7 @@ function base64Url(input: string | Uint8Array): string {
 }
 
 // Ambil Access Token dari Google OAuth2 via Service Account JWT
+// Menggunakan scope read-write ("spreadsheets") agar bisa GET maupun POST (update/append)
 async function getGoogleAccessToken(email: string, privateKeyPem: string): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const header = base64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
@@ -68,26 +69,21 @@ async function getGoogleAccessToken(email: string, privateKeyPem: string): Promi
   return data.access_token;
 }
 
-// Helper ambil ID, NAMA & PERAN/KELAS dari tabel master Supabase
-async function lookupUserFromSupabase(
-  idUser: string,
-  namaFallback?: string
-): Promise<{ id_user: string; nama: string; peranKelas: string }> {
+// Helper ambil NAMA & PERAN/KELAS dari tabel master Supabase
+async function lookupUserFromSupabase(idUser: string): Promise<{ nama: string; peranKelas: string }> {
+  if (!idUser) return { nama: "", peranKelas: "" };
+
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!supabaseUrl || !serviceKey) return { id_user: "", nama: "", peranKelas: "" };
+  if (!supabaseUrl || !serviceKey) return { nama: "", peranKelas: "" };
 
+  // PASTIKAN nama tabel master Anda benar (ganti "users" jika di sidebar Table Editor namanya berbeda)
   const MASTER_TABLE = "users";
-  const query = idUser
-    ? `id_user=eq.${encodeURIComponent(idUser)}`
-    : namaFallback
-      ? `nama=eq.${encodeURIComponent(namaFallback)}`
-      : "";
-  if (!query) return { id_user: "", nama: "", peranKelas: "" };
+  const ID_COLUMN = "id_user";
 
   try {
     const res = await fetch(
-      `${supabaseUrl}/rest/v1/${MASTER_TABLE}?${query}&select=id_user,nama,kelas_jabatan,peran&limit=1`,
+      `${supabaseUrl}/rest/v1/${MASTER_TABLE}?${ID_COLUMN}=eq.${encodeURIComponent(idUser)}&select=id_user,nama,kelas_jabatan,peran&limit=1`,
       {
         headers: {
           apikey: serviceKey,
@@ -96,10 +92,10 @@ async function lookupUserFromSupabase(
       }
     );
     const data = await res.json();
+    console.log("LOOKUP USER RESULT:", idUser, JSON.stringify(data));
     if (Array.isArray(data) && data.length > 0) {
       const u = data[0];
       return {
-        id_user: String(u.id_user ?? ""),
         nama: u.nama ?? "",
         peranKelas: u.kelas_jabatan ?? u.peran ?? "",
       };
@@ -107,7 +103,7 @@ async function lookupUserFromSupabase(
   } catch (err) {
     console.error("Gagal lookup user:", String(err));
   }
-  return { id_user: "", nama: "", peranKelas: "" };
+  return { nama: "", peranKelas: "" };
 }
 
 serve(async (req) => {
@@ -122,7 +118,7 @@ serve(async (req) => {
     const sheetId = Deno.env.get("GOOGLE_SHEET_ID")!;
 
     // =========================================================================
-    // 1. METODE GET -> UNTUK MEMBACA DAFTAR & ISI ARSIP SHEET (REKAP/PRESENTASI)
+    // 1. METODE GET -> DETEKSI & BACA ARSIP SHEET "presensi*" (FUNGSI 1)
     // =========================================================================
     if (req.method === "GET") {
       const url = new URL(req.url);
@@ -131,7 +127,7 @@ serve(async (req) => {
 
       const token = await getGoogleAccessToken(email, privateKey);
 
-      // A. Deteksi otomatis semua tab berawalan "presensi"
+      // 1A. Deteksi otomatis semua tab yang diawali kata "presensi"
       if (action === "list") {
         const metaRes = await fetch(
           `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties.title`,
@@ -144,6 +140,7 @@ serve(async (req) => {
           .map((s: any) => String(s.properties?.title || ""))
           .filter((title: string) => title.toLowerCase().startsWith("presensi"))
           .sort((a: string, b: string) => {
+            // Taruh tab aktif "presensi" paling atas, lalu arsip terbaru di bawahnya
             if (a.toLowerCase() === "presensi") return -1;
             if (b.toLowerCase() === "presensi") return 1;
             return b.localeCompare(a);
@@ -155,7 +152,7 @@ serve(async (req) => {
         });
       }
 
-      // B. Baca isi tab arsip yang dipilih
+      // 1B. Baca isi tab arsip yang dipilih
       if (!sheetName.toLowerCase().startsWith("presensi")) {
         return new Response(
           JSON.stringify({ success: false, error: "Nama sheet harus diawali 'presensi'" }),
@@ -195,7 +192,7 @@ serve(async (req) => {
     }
 
     // =========================================================================
-    // 2. METODE POST -> UNTUK WEBHOOK BACKUP OTOMATIS KE TAB "presensi"
+    // 2. METODE POST -> WEBHOOK SYNC KE TAB "presensi" (FUNGSI 2)
     // =========================================================================
     if (req.method === "POST") {
       const payload = await req.json();
@@ -251,16 +248,15 @@ serve(async (req) => {
           );
         }
 
-        // ---> SUDAH DIPERBARUI: lookup berdasarkan id_user ATAU namaFallback <---
-        let idUser = String(r.id_user ?? r.user_id ?? r.id ?? "");
+        const idUser = String(r.id_user ?? r.id ?? "");
         let namaUser = r.nama ?? r.nama_lengkap ?? "";
         let peranKelas = r.kelas_jabatan ?? r.peran_kelas ?? r.kelas ?? "";
 
-        if ((!idUser || !namaUser || !peranKelas) && (idUser || namaUser)) {
-          const found = await lookupUserFromSupabase(idUser, namaUser);
-          if (!idUser && found.id_user) idUser = found.id_user;
-          if (!namaUser && found.nama) namaUser = found.nama;
-          if (!peranKelas && found.peranKelas) peranKelas = found.peranKelas;
+        // Ambil dari tabel master Supabase menggunakan id_user
+        if ((!namaUser || !peranKelas) && idUser) {
+          const found = await lookupUserFromSupabase(idUser);
+          if (!namaUser) namaUser = found.nama;
+          if (!peranKelas) peranKelas = found.peranKelas;
         }
 
         row = [
@@ -282,6 +278,7 @@ serve(async (req) => {
 
       const token = await getGoogleAccessToken(email, privateKey);
 
+      // Ambil semua data A:D untuk cek duplikat sekaligus fallback nama
       const checkRange = encodeURIComponent("presensi!A:D");
       const getRes = await fetch(
         `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${checkRange}`,
@@ -293,7 +290,7 @@ serve(async (req) => {
       const tanggalVal = String(row[0]);
       const idVal = String(row[1]);
 
-      // Fallback dari baris sebelumnya di Sheet jika izin_sakit masih kosong nama/kelasnya
+      // Fallback: jika izin_sakit & NAMA atau PERAN/KELAS masih kosong, ambil dari baris sebelumnya di Sheet
       if (table === "izin_sakit" && idVal && (!row[2] || !row[3])) {
         for (let i = rows.length - 1; i > 0; i--) {
           const prevRow = rows[i];
@@ -306,12 +303,14 @@ serve(async (req) => {
         console.log("HASIL FALLBACK SHEET:", JSON.stringify({ id: idVal, nama: row[2], peranKelas: row[3] }));
       }
 
+      // Cari nomor baris (index + 1 karena baris Google Sheet mulai dari 1)
       const rowIndex = rows.findIndex(
         (existingRow, idx) =>
           idx > 0 && String(existingRow[0]) === tanggalVal && String(existingRow[1]) === idVal
       );
 
       if (rowIndex !== -1) {
+        // Baris sudah ada -> UPDATE baris tersebut
         const sheetRowNumber = rowIndex + 1;
         const updateRange = encodeURIComponent(`presensi!A${sheetRowNumber}:H${sheetRowNumber}`);
         const sheetsRes = await fetch(
@@ -329,9 +328,13 @@ serve(async (req) => {
         if (!sheetsRes.ok) throw new Error(JSON.stringify(result));
         return new Response(
           JSON.stringify({ success: true, mode: "update", row: sheetRowNumber, result }),
-          { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
+          {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+            status: 200,
+          }
         );
       } else {
+        // Baris belum ada -> APPEND baris baru
         const appendRange = encodeURIComponent("presensi!A:H");
         const sheetsRes = await fetch(
           `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${appendRange}:append?valueInputOption=USER_ENTERED`,
@@ -348,7 +351,10 @@ serve(async (req) => {
         if (!sheetsRes.ok) throw new Error(JSON.stringify(result));
         return new Response(
           JSON.stringify({ success: true, mode: "append", result }),
-          { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
+          {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+            status: 200,
+          }
         );
       }
     }
