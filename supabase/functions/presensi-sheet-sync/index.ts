@@ -68,21 +68,26 @@ async function getGoogleAccessToken(email: string, privateKeyPem: string): Promi
   return data.access_token;
 }
 
-// Helper ambil NAMA & PERAN/KELAS dari tabel master Supabase
-async function lookupUserFromSupabase(idUser: string): Promise<{ nama: string; peranKelas: string }> {
-  if (!idUser) return { nama: "", peranKelas: "" };
-
+// Helper ambil ID, NAMA & PERAN/KELAS dari tabel master Supabase
+async function lookupUserFromSupabase(
+  idUser: string,
+  namaFallback?: string
+): Promise<{ id_user: string; nama: string; peranKelas: string }> {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!supabaseUrl || !serviceKey) return { nama: "", peranKelas: "" };
+  if (!supabaseUrl || !serviceKey) return { id_user: "", nama: "", peranKelas: "" };
 
-  // SESUAIKAN nama tabel master jika di Supabase bukan "users"
   const MASTER_TABLE = "users";
-  const ID_COLUMN = "id_user";
+  const query = idUser
+    ? `id_user=eq.${encodeURIComponent(idUser)}`
+    : namaFallback
+      ? `nama=eq.${encodeURIComponent(namaFallback)}`
+      : "";
+  if (!query) return { id_user: "", nama: "", peranKelas: "" };
 
   try {
     const res = await fetch(
-      `${supabaseUrl}/rest/v1/${MASTER_TABLE}?${ID_COLUMN}=eq.${encodeURIComponent(idUser)}&select=id_user,nama,kelas_jabatan,peran&limit=1`,
+      `${supabaseUrl}/rest/v1/${MASTER_TABLE}?${query}&select=id_user,nama,kelas_jabatan,peran&limit=1`,
       {
         headers: {
           apikey: serviceKey,
@@ -91,10 +96,10 @@ async function lookupUserFromSupabase(idUser: string): Promise<{ nama: string; p
       }
     );
     const data = await res.json();
-    console.log("LOOKUP USER RESULT:", idUser, JSON.stringify(data));
     if (Array.isArray(data) && data.length > 0) {
       const u = data[0];
       return {
+        id_user: String(u.id_user ?? ""),
         nama: u.nama ?? "",
         peranKelas: u.kelas_jabatan ?? u.peran ?? "",
       };
@@ -102,7 +107,7 @@ async function lookupUserFromSupabase(idUser: string): Promise<{ nama: string; p
   } catch (err) {
     console.error("Gagal lookup user:", String(err));
   }
-  return { nama: "", peranKelas: "" };
+  return { id_user: "", nama: "", peranKelas: "" };
 }
 
 serve(async (req) => {
@@ -246,14 +251,16 @@ serve(async (req) => {
           );
         }
 
-        const idUser = String(r.id_user ?? r.id ?? "");
+        // ---> SUDAH DIPERBARUI: lookup berdasarkan id_user ATAU namaFallback <---
+        let idUser = String(r.id_user ?? r.user_id ?? r.id ?? "");
         let namaUser = r.nama ?? r.nama_lengkap ?? "";
         let peranKelas = r.kelas_jabatan ?? r.peran_kelas ?? r.kelas ?? "";
 
-        if ((!namaUser || !peranKelas) && idUser) {
-          const found = await lookupUserFromSupabase(idUser);
-          if (!namaUser) namaUser = found.nama;
-          if (!peranKelas) peranKelas = found.peranKelas;
+        if ((!idUser || !namaUser || !peranKelas) && (idUser || namaUser)) {
+          const found = await lookupUserFromSupabase(idUser, namaUser);
+          if (!idUser && found.id_user) idUser = found.id_user;
+          if (!namaUser && found.nama) namaUser = found.nama;
+          if (!peranKelas && found.peranKelas) peranKelas = found.peranKelas;
         }
 
         row = [
