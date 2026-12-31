@@ -3413,16 +3413,69 @@
     }
 
     function normalizeExcelDate_(val) {
-      if (!val) return "";
-      if (typeof val === "number") {
-        // Konversi serial date Excel ke YYYY-MM-DD
-        const d = new Date(Math.round((val - 25569) * 86400 * 1000));
-        return isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+      if (val === null || val === undefined || val === "") return "";
+    
+      // Helper untuk format ke YYYY-MM-DD
+      const toYMD = (y, m, d) => {
+        const year = Number(y);
+        const month = Number(m);
+        const day = Number(d);
+        if (!year || !month || !day || month < 1 || month > 12 || day < 1 || day > 31) return "";
+        // Validasi tanggal nyata (misal mencegah 31 Feb)
+        const test = new Date(year, month - 1, day);
+        if (test.getFullYear() !== year || test.getMonth() !== month - 1 || test.getDate() !== day) return "";
+        return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      };
+    
+      // 1. Jika sudah berupa objek Date (misal dari SheetJS dengan cellDates: true)
+      if (val instanceof Date && !isNaN(val.getTime())) {
+        return toYMD(val.getFullYear(), val.getMonth() + 1, val.getDate());
       }
-      const s = String(val).trim();
-      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-      const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-      if (m) return m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0");
+    
+      // 2. Jika berupa angka serial Excel (termasuk yang punya desimal jam, misal 32512.5)
+      if (typeof val === "number" && !isNaN(val)) {
+        const wholeDays = Math.floor(val);
+        const excelEpoch = new Date(Date.UTC(1899, 11, 30));
+        const dt = new Date(excelEpoch.getTime() + wholeDays * 86400000);
+        return toYMD(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+      }
+    
+      // Ubah ke string, rapikan spasi, dan buang bagian jam jika ada
+      let s = String(val).trim();
+      if (!s) return "";
+    
+      // Buang bagian jam di belakang (misal " 00:00:00", "T14:30:00Z", " 08.15")
+      const datePart = s.split(/[T\s]+(?=\d{1,2}[:.]\d{2})/)[0].trim();
+    
+      // 3. Format ISO / YYYY-MM-DD atau YYYY/MM/DD
+      let m = datePart.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/);
+      if (m) return toYMD(m[1], m[2], m[3]);
+    
+      // 4. Format lokal Indonesia / Eropa: DD-MM-YYYY atau DD/MM/YYYY
+      m = datePart.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/);
+      if (m) return toYMD(m[3], m[2], m[1]);
+    
+      // 5. Format teks nama bulan Indonesia / Inggris (misal "17 Agustus 1995", "05 Mei 1988", "12 Jan 2010")
+      const monthMap = {
+        jan: 1, januari: 1, january: 1,
+        feb: 2, februari: 2, february: 2,
+        mar: 3, maret: 3, march: 3,
+        apr: 4, april: 4,
+        mei: 5, may: 5,
+        jun: 6, juni: 6, june: 6,
+        jul: 7, juli: 7, july: 7,
+        agu: 8, ags: 8, agt: 8, agustus: 8, aug: 8, august: 8,
+        sep: 9, sept: 9, september: 9,
+        okt: 10, oktober: 10, oct: 10, october: 10,
+        nov: 11, november: 11,
+        des: 12, desember: 12, dec: 12, december: 12
+      };
+    
+      m = datePart.toLowerCase().match(/^(\d{1,2})[\s\-,.]+([a-z]+)[\s\-,.]+(\d{4})$/);
+      if (m && monthMap[m[2]]) {
+        return toYMD(m[3], monthMap[m[2]], m[1]);
+      }
+    
       return "";
     }
     
