@@ -2486,16 +2486,23 @@
               .upsert(formatted, { onConflict: "id_user", ignoreDuplicates: mode === "skip" })
               .select();
         
-            console.log("HASIL UPSERT GURU:", { data, error, jumlahDikirim: formatted.length });
+            console.log("HASIL UPSERT GURU:", { data, error, mode, jumlahDikirim: formatted.length });
         
             if (error) {
-              console.error("Error importGuruBulk:", error);
               return { success: false, message: "Gagal impor guru: " + error.message };
+            }
+        
+            const savedCount = data ? data.length : 0;
+            if (savedCount === 0 && mode === "skip") {
+              return {
+                success: false,
+                message: "0 data disimpan karena semua NIP sudah ada di database (mode Lewati). Gunakan mode Timpa / Perbarui."
+              };
             }
         
             return {
               success: true,
-              message: (data ? data.length : 0) + " dari " + formatted.length + " data guru benar-benar tersimpan di Supabase."
+              message: savedCount + " dari " + formatted.length + " data guru tersimpan di Supabase."
             };
           } catch (err) {
             return { success: false, message: "Error sistem: " + err.message };
