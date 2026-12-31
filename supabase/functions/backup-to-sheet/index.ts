@@ -62,13 +62,49 @@ async function getGoogleAccessToken(email: string, privateKeyPem: string): Promi
   return data.access_token;
 }
 
+// Helper ambil NAMA & PERAN/KELAS dari tabel master Supabase (jika di izin_sakit kosong)
+async function lookupUserFromSupabase(idUser: string): Promise<{ nama: string; peranKelas: string }> {
+  if (!idUser) return { nama: "", peranKelas: "" };
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceKey) return { nama: "", peranKelas: "" };
+
+  // SESUAIKAN: ganti "users" jika nama tabel master Anda berbeda (misal: "siswa", "pegawai", dll.)
+  const MASTER_TABLE = "users";
+  // SESUAIKAN: ganti "id" jika nama kolom ID di tabel master berbeda (misal: "id_user", "nisn", "nip")
+  const ID_COLUMN = "id";
+
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/${MASTER_TABLE}?${ID_COLUMN}=eq.${encodeURIComponent(idUser)}&select=*&limit=1`,
+      {
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+        },
+      }
+    );
+    const data = await res.json();
+    if (Array.isArray(data) && data.length > 0) {
+      const u = data[0];
+      return {
+        nama: u.nama ?? u.nama_lengkap ?? u.full_name ?? "",
+        peranKelas: u.kelas_jabatan ?? u.peran_kelas ?? u.kelas ?? u.jabatan ?? u.role ?? "",
+      };
+    }
+  } catch (err) {
+    console.error("Gagal lookup user:", String(err));
+  }
+  return { nama: "", peranKelas: "" };
+}
+
 serve(async (req) => {
   try {
     const payload = await req.json();
     const table = payload.table || "unknown";
     const r = payload.record || {};
 
-    // Log data asli dari Supabase agar mudah mengecek nama kolom jika masih ada yang kosong
     console.log("RECORD:", table, JSON.stringify(r));
 
     const email = Deno.env.get("GOOGLE_SERVICE_ACCOUNT_EMAIL")!;
@@ -93,11 +129,22 @@ serve(async (req) => {
         r.metode ?? "QR Scanner",
       ];
     } else if (table === "izin_sakit") {
+      const idUser = String(r.id_user ?? r.id ?? "");
+      let namaUser = r.nama ?? r.nama_lengkap ?? "";
+      let peranKelas = r.kelas_jabatan ?? r.peran_kelas ?? r.kelas ?? "";
+
+      // Jika nama atau peran/kelas kosong di tabel izin_sakit, ambil otomatis dari tabel master
+      if ((!namaUser || !peranKelas) && idUser) {
+        const found = await lookupUserFromSupabase(idUser);
+        if (!namaUser) namaUser = found.nama;
+        if (!peranKelas) peranKelas = found.peranKelas;
+      }
+
       row = [
         r.tanggal ?? r.tgl_mulai ?? r.tanggal_mulai ?? r.tgl ?? "",
-        r.id_user ?? r.id ?? "",
-        r.nama ?? r.nama_lengkap ?? "",
-        r.kelas_jabatan ?? r.peran_kelas ?? r.kelas ?? "",
+        idUser,
+        namaUser,
+        peranKelas,
         "-",
         "-",
         (r.jenis ?? r.status ?? r.tipe ?? "IZIN").toUpperCase(),
