@@ -68,6 +68,9 @@ serve(async (req) => {
     const table = payload.table || "unknown";
     const r = payload.record || {};
 
+    // Log data asli dari Supabase agar mudah mengecek nama kolom jika masih ada yang kosong
+    console.log("RECORD:", table, JSON.stringify(r));
+
     const email = Deno.env.get("GOOGLE_SERVICE_ACCOUNT_EMAIL")!;
     const privateKey = Deno.env.get("GOOGLE_PRIVATE_KEY")!;
     const sheetId = Deno.env.get("GOOGLE_SHEET_ID")!;
@@ -86,18 +89,18 @@ serve(async (req) => {
         r.kelas_jabatan ?? r.peran_kelas ?? "",
         r.jam_masuk ?? r.masuk ?? "-",
         r.jam_pulang ?? r.pulang ?? "-",
-        r.status ?? "HADIR",
+        r.status_kehadiran ?? r.status ?? "HADIR",
         r.metode ?? "QR Scanner",
       ];
     } else if (table === "izin_sakit") {
       row = [
-        r.tanggal ?? "",
+        r.tanggal ?? r.tgl_mulai ?? r.tanggal_mulai ?? r.tgl ?? "",
         r.id_user ?? r.id ?? "",
-        r.nama ?? "",
-        r.kelas_jabatan ?? r.peran_kelas ?? "",
+        r.nama ?? r.nama_lengkap ?? "",
+        r.kelas_jabatan ?? r.peran_kelas ?? r.kelas ?? "",
         "-",
         "-",
-        (r.jenis ?? r.status ?? "IZIN").toUpperCase(),
+        (r.jenis ?? r.status ?? r.tipe ?? "IZIN").toUpperCase(),
         "Izin/Sakit",
       ];
     } else {
@@ -117,11 +120,11 @@ serve(async (req) => {
     const idVal = String(row[1]);
     // Cari nomor baris (index + 1 karena baris Google Sheet mulai dari 1)
     const rowIndex = rows.findIndex(
-      (r, idx) => idx > 0 && String(r[0]) === tanggalVal && String(r[1]) === idVal
+      (existingRow, idx) => idx > 0 && String(existingRow[0]) === tanggalVal && String(existingRow[1]) === idVal
     );
 
     if (rowIndex !== -1) {
-      // Baris sudah ada -> UPDATE baris tersebut (termasuk kolom PULANG)
+      // Baris sudah ada -> UPDATE baris tersebut (termasuk kolom PULANG & STATUS terbaru)
       const sheetRowNumber = rowIndex + 1;
       const updateRange = encodeURIComponent(`presensi!A${sheetRowNumber}:H${sheetRowNumber}`);
       const sheetsRes = await fetch(
@@ -163,6 +166,7 @@ serve(async (req) => {
       });
     }
   } catch (err) {
+    console.error("ERROR:", String(err));
     return new Response(JSON.stringify({ success: false, error: String(err) }), {
       headers: { "Content-Type": "application/json" },
       status: 500,
