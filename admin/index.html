@@ -3400,19 +3400,77 @@
     }
 
     function normalizeExcelDate_(val) {
-      if (!val) return "";
+      if (val === null || val === undefined || val === "") return "";
+
+      // 1. Jika berupa objek Date langsung
+      if (val instanceof Date && !isNaN(val.getTime())) {
+        const y = val.getFullYear();
+        const m = String(val.getMonth() + 1).padStart(2, "0");
+        const d = String(val.getDate()).padStart(2, "0");
+        return `${y}-${m}-${d}`;
+      }
+
+      // 2. Jika berupa angka serial date Excel (contoh: 32145)
       if (typeof val === "number") {
-        // Konversi serial date Excel ke YYYY-MM-DD
         const d = new Date(Math.round((val - 25569) * 86400 * 1000));
         return isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
       }
-      const s = String(val).trim();
-      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-      const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-      if (m) return m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0");
+
+      // Bersihkan teks & ambil bagian setelah koma jika berupa "Sukabumi, 14 Mei 2012"
+      let s = String(val).trim();
+      if (s.includes(",")) s = s.split(",").pop().trim();
+      if (!s) return "";
+
+      // 3. Jika berupa angka dalam bentuk string (serial Excel)
+      if (/^\d{4,6}$/.test(s)) {
+        const num = Number(s);
+        const d = new Date(Math.round((num - 25569) * 86400 * 1000));
+        if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+      }
+
+      // 4. Format ISO YYYY-MM-DD atau YYYY/MM/DD
+      const mIso = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+      if (mIso) {
+        return `${mIso[1]}-${mIso[2].padStart(2, "0")}-${mIso[3].padStart(2, "0")}`;
+      }
+
+      // 5. Format DD/MM/YYYY atau DD-MM-YYYY atau DD/MM/YY
+      const mId = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+      if (mId) {
+        let yr = mId[3];
+        if (yr.length === 2) yr = (Number(yr) > 30 ? "19" : "20") + yr;
+        return `${yr}-${mId[2].padStart(2, "0")}-${mId[1].padStart(2, "0")}`;
+      }
+
+      // 6. Format teks bulan Indonesia / Inggris (contoh: "14 Mei 2012", "1-Jan-1990", "05 Oktober 1985")
+      const bulanMap = {
+        jan: "01", januari: "01", january: "01",
+        feb: "02", februari: "02", february: "02",
+        mar: "03", maret: "03", march: "03",
+        apr: "04", april: "04",
+        mei: "05", may: "05",
+        jun: "06", juni: "06", june: "06",
+        jul: "07", juli: "07", july: "07",
+        agu: "08", ags: "08", agustus: "08", aug: "08", august: "08",
+        sep: "09", sept: "09", september: "09",
+        okt: "10", oktober: "10", oct: "10", october: "10",
+        nov: "11", november: "11",
+        des: "12", desember: "12", dec: "12", december: "12"
+      };
+      const mText = s.match(/^(\d{1,2})[\s\-\/\.]+([A-Za-z]+)[\s\-\/\.]+(\d{2,4})$/);
+      if (mText) {
+        const blnKey = mText[2].toLowerCase();
+        const mm = bulanMap[blnKey];
+        if (mm) {
+          let yr = mText[3];
+          if (yr.length === 2) yr = (Number(yr) > 30 ? "19" : "20") + yr;
+          return `${yr}-${mm}-${mText[1].padStart(2, "0")}`;
+        }
+      }
+
       return "";
     }
-
+    
     function handleImportFilePreview(e) {
       const file = e.target.files[0];
       if (!file) return;
