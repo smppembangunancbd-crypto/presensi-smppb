@@ -1937,10 +1937,11 @@
             const startOfDay = `${tglMulai}T00:00:00+07:00`;
             const endOfDay   = `${tglSelesai}T23:59:59.999+07:00`;
 
-            // Query paralel ke scan_logs dan izin_sakit
+            // Query paralel ke scan_logs, izin_sakit, dan users
             const [
               { data: scanData, error: scanErr },
-              { data: izinData, error: izinErr }
+              { data: izinData, error: izinErr },
+              { data: usersData, error: usersErr }
             ] = await Promise.all([
               sb.from("scan_logs")
                 .select("*")
@@ -1951,28 +1952,50 @@
                 .select("*")
                 .gte("created_at", startOfDay)
                 .lte("created_at", endOfDay)
-                .order("created_at", { ascending: false })
+                .order("created_at", { ascending: false }),
+              sb.from("users")
+                .select("id_user, nama, peran, kelas_jabatan")
             ]);
 
             if (scanErr) console.error("Gagal load scan_logs (laporan):", scanErr);
             if (izinErr) console.error("Gagal load izin_sakit (laporan):", izinErr);
+            if (usersErr) console.error("Gagal load users (laporan):", usersErr);
 
-            const scanLogs = (scanData || []).map(row => ({
-              idAbsen: row.id_absen || row.id || "",
-              tanggal: row.created_at ? row.created_at.slice(0, 10) : today,
-              idUser: row.id_user || row.user_id || "",
-              nama: row.nama || "-",
-              peran: row.peran || "Siswa",
-              kelasJabatan: row.kelas_jabatan || "-",
-              jamMasuk: row.jam_masuk || row.waktu_masuk || "-",
-              jamPulang: row.jam_pulang || row.waktu_pulang || "-",
-              status: row.status_kehadiran || row.status || "Hadir",
-              metode: row.metode || "-",
-              keterangan: row.keterangan || "-",
-              createdAtSort: row.created_at || ""
-            }));
+            // Buat kamus pencarian user berdasarkan id_user
+            const userMap = {};
+            (usersData || []).forEach(u => {
+              const uid = String(u.id_user || "").trim();
+              if (uid) userMap[uid] = u;
+            });
 
-            const izinLogs = (izinData || []).map(row => handlers.mapIzinSakitToLog_(row, today));
+            const scanLogs = (scanData || []).map(row => {
+              const uid = String(row.id_user || row.user_id || "").trim();
+              const u = userMap[uid] || {};
+              return {
+                idAbsen: row.id_absen || row.id || "",
+                tanggal: row.created_at ? row.created_at.slice(0, 10) : today,
+                idUser: uid,
+                nama: row.nama || u.nama || "-",
+                peran: row.peran || u.peran || "Siswa",
+                kelasJabatan: row.kelas_jabatan || u.kelas_jabatan || "-",
+                jamMasuk: row.jam_masuk || row.waktu_masuk || "-",
+                jamPulang: row.jam_pulang || row.waktu_pulang || "-",
+                status: row.status_kehadiran || row.status || "Hadir",
+                metode: row.metode || "-",
+                keterangan: row.keterangan || "-",
+                createdAtSort: row.created_at || ""
+              };
+            });
+
+            const izinLogs = (izinData || []).map(row => {
+              const mapped = handlers.mapIzinSakitToLog_(row, today);
+              const uid = String(mapped.idUser || row.id_user || row.user_id || "").trim();
+              const u = userMap[uid] || {};
+              if (!mapped.nama || mapped.nama === "-") mapped.nama = u.nama || "-";
+              if (!mapped.peran || mapped.peran === "-") mapped.peran = u.peran || "Siswa";
+              if (!mapped.kelasJabatan || mapped.kelasJabatan === "-") mapped.kelasJabatan = u.kelas_jabatan || "-";
+              return mapped;
+            });
 
             const combined = scanLogs.concat(izinLogs).sort((a, b) => {
               return String(b.createdAtSort || "").localeCompare(String(a.createdAtSort || ""));
@@ -2472,16 +2495,20 @@
           ]);
 
           const kelasMap = {};
+          const userKelasMap = {};
           (usersData || [])
             .filter(u => String(u.peran || "").toLowerCase() === "siswa")
             .forEach(u => {
               const k = u.kelas_jabatan || "Tanpa Kelas";
+              userKelasMap[String(u.id_user || "").trim()] = k;
               if (!kelasMap[k]) kelasMap[k] = { kelas: k, jumlahSiswa: 0, hadir: 0, terlambat: 0, izin: 0, sakit: 0, alpa: 0 };
               kelasMap[k].jumlahSiswa++;
             });
+
           const allLogs = (logsData || []).concat(izinData || []);
           allLogs.forEach(l => {
-            const k = l.kelas_jabatan || "Tanpa Kelas";
+            const uid = String(l.id_user || l.user_id || "").trim();
+            const k = l.kelas_jabatan || userKelasMap[uid] || "Tanpa Kelas";
             if (!kelasMap[k]) return;
             const st = String(l.status_kehadiran || l.status || l.jenis || "").toLowerCase();
             if (st.includes("hadir")) kelasMap[k].hadir++;
