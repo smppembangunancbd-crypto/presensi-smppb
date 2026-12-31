@@ -36,5 +36,5 @@ jobs:
       - name: Deploy telegram-webhook
         run: supabase functions deploy telegram-webhook --remote=$PROJECT_ID --yes
 
-      - name: Deploy backup-to-sheet
+      - name: Deploy presensi-sheet-sync
         run: supabase functions deploy backup-to-sheet --no-verify-jwt --remote=$PROJECT_ID --yes
