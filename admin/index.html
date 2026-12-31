@@ -2811,14 +2811,14 @@
         };
       }
       return {
-        idAbsen: raw.ID_Absen || raw.idAbsen || "",
+        idAbsen: raw.ID_Absen || raw.idAbsen || raw.id_absen || "",
         tanggal: normalizeDateStr(raw.Tanggal || raw.tanggal),
-        idUser: String(raw.ID_User || raw.idUser || raw.id || "").trim(),
+        idUser: String(raw.ID_User || raw.idUser || raw.id_user || raw.id || "").trim(),
         nama: String(raw.Nama || raw.nama || "-").trim(),
         peran: String(raw.Peran || raw.peran || "").trim(),
-        kelasJabatan: String(raw.Kelas_Jabatan || raw.kelasJabatan || raw.info || "-").trim(),
-        jamMasuk: String(raw.Jam_Masuk || raw.jamMasuk || "-").trim(),
-        jamPulang: String(raw.Jam_Pulang || raw.jamPulang || "-").trim(),
+        kelasJabatan: String(raw.Kelas_Jabatan || raw.kelasJabatan || raw.kelas_jabatan || raw.info || "-").trim(),
+        jamMasuk: String(raw.Jam_Masuk || raw.jamMasuk || raw.jam_masuk || "-").trim(),
+        jamPulang: String(raw.Jam_Pulang || raw.jamPulang || raw.jam_pulang || "-").trim(),
         status: String(raw.status_kehadiran || raw.Status || raw.status || "Hadir").trim(),
         status_kehadiran: String(raw.status_kehadiran || raw.Status || raw.status || "Hadir").trim(),
         metode: String(raw.Metode || raw.metode || "-").trim(),
