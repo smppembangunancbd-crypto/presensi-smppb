@@ -1535,7 +1535,8 @@
 
             const [
               { data: scanData, error: scanErr },
-              { data: izinData, error: izinErr }
+              { data: izinData, error: izinErr },
+              { data: usersData, error: usersErr }
             ] = await Promise.all([
               sb.from("scan_logs")
                 .select("*")
@@ -1548,29 +1549,50 @@
                 .gte("created_at", start)
                 .lte("created_at", end)
                 .order("created_at", { ascending: false })
-                .limit(50)
+                .limit(50),
+              sb.from("users")
+                .select("id_user, nama, peran, kelas_jabatan")
             ]);
 
             if (scanErr) console.error("Gagal load scan_logs (live):", scanErr);
             if (izinErr) console.error("Gagal load izin_sakit (live):", izinErr);
+            if (usersErr) console.error("Gagal load users (live):", usersErr);
 
-            const scanLogs = (scanData || []).map(row => ({
-              idAbsen: row.id_absen || row.id || "",
-              tanggal: row.created_at ? row.created_at.slice(0, 10) : todayLocal,
-              idUser: row.id_user || row.user_id || "",
-              nama: row.nama || "-",
-              peran: row.peran || "Siswa",
-              kelasJabatan: row.kelas_jabatan || "-",
-              jamMasuk: row.jam_masuk || row.waktu_masuk || "-",
-              jamPulang: row.jam_pulang || row.waktu_pulang || "-",
-              status: row.status_kehadiran || row.status || "Hadir",
-              status_kehadiran: row.status_kehadiran || row.status || "Hadir",
-              metode: row.metode || "-",
-              keterangan: row.keterangan || "-",
-              createdAtSort: row.created_at || ""
-            }));
+            const userMap = {};
+            (usersData || []).forEach(u => {
+              const uid = String(u.id_user || "").trim();
+              if (uid) userMap[uid] = u;
+            });
 
-            const izinLogs = (izinData || []).map(row => handlers.mapIzinSakitToLog_(row, todayLocal));
+            const scanLogs = (scanData || []).map(row => {
+              const uid = String(row.id_user || row.user_id || "").trim();
+              const u = userMap[uid] || {};
+              return {
+                idAbsen: row.id_absen || row.id || "",
+                tanggal: row.created_at ? row.created_at.slice(0, 10) : todayLocal,
+                idUser: uid,
+                nama: row.nama || u.nama || "-",
+                peran: row.peran || u.peran || "Siswa",
+                kelasJabatan: row.kelas_jabatan || u.kelas_jabatan || "-",
+                jamMasuk: row.jam_masuk || row.waktu_masuk || "-",
+                jamPulang: row.jam_pulang || row.waktu_pulang || "-",
+                status: row.status_kehadiran || row.status || "Hadir",
+                status_kehadiran: row.status_kehadiran || row.status || "Hadir",
+                metode: row.metode || "-",
+                keterangan: row.keterangan || "-",
+                createdAtSort: row.created_at || ""
+              };
+            });
+
+            const izinLogs = (izinData || []).map(row => {
+              const mapped = handlers.mapIzinSakitToLog_(row, todayLocal);
+              const uid = String(mapped.idUser || row.id_user || row.user_id || "").trim();
+              const u = userMap[uid] || {};
+              if (!mapped.nama || mapped.nama === "-") mapped.nama = u.nama || "-";
+              if (!mapped.peran || mapped.peran === "-") mapped.peran = u.peran || "Siswa";
+              if (!mapped.kelasJabatan || mapped.kelasJabatan === "-") mapped.kelasJabatan = u.kelas_jabatan || "-";
+              return mapped;
+            });
 
             const combined = scanLogs.concat(izinLogs).sort((a, b) => {
               return String(b.createdAtSort || "").localeCompare(String(a.createdAtSort || ""));
@@ -1860,24 +1882,42 @@
             const kelasUnik = Array.from(new Set(siswaList.map(s => s.kelas).filter(Boolean))).sort();
             const kelasList = kelasUnik.map(k => ({ kelas: k, waliKelas: "-", keterangan: "Rombel " + k }));
 
-            const mapLog = (row) => ({
-              idAbsen: row.id_absen || row.id || "",
-              tanggal: row.created_at ? row.created_at.slice(0, 10) : todayLocal,
-              idUser: row.id_user || row.user_id || "",
-              nama: row.nama || "-",
-              peran: row.peran || "Siswa",
-              kelasJabatan: row.kelas_jabatan || "-",
-              jamMasuk: row.jam_masuk || row.waktu_masuk || "-",
-              jamPulang: row.jam_pulang || row.waktu_pulang || "-",
-              status: row.status_kehadiran || row.status || "Hadir",
-              status_kehadiran: row.status_kehadiran || row.status || "Hadir",
-              metode: row.metode || "-",
-              keterangan: row.keterangan || "-",
-              createdAtSort: row.created_at || ""
+            const userMap = {};
+            allUsers.forEach(u => {
+              const uid = String(u.id_user || "").trim();
+              if (uid) userMap[uid] = u;
             });
 
+            const mapLog = (row) => {
+              const uid = String(row.id_user || row.user_id || "").trim();
+              const u = userMap[uid] || {};
+              return {
+                idAbsen: row.id_absen || row.id || "",
+                tanggal: row.created_at ? row.created_at.slice(0, 10) : todayLocal,
+                idUser: uid,
+                nama: row.nama || u.nama || "-",
+                peran: row.peran || u.peran || "Siswa",
+                kelasJabatan: row.kelas_jabatan || u.kelas_jabatan || "-",
+                jamMasuk: row.jam_masuk || row.waktu_masuk || "-",
+                jamPulang: row.jam_pulang || row.waktu_pulang || "-",
+                status: row.status_kehadiran || row.status || "Hadir",
+                status_kehadiran: row.status_kehadiran || row.status || "Hadir",
+                metode: row.metode || "-",
+                keterangan: row.keterangan || "-",
+                createdAtSort: row.created_at || ""
+              };
+            };
+
             const scanLogsMapped = (logsData || []).map(mapLog);
-            const izinLogsMapped = (izinSakitData || []).map(row => handlers.mapIzinSakitToLog_(row, todayLocal));
+            const izinLogsMapped = (izinSakitData || []).map(row => {
+              const mapped = handlers.mapIzinSakitToLog_(row, todayLocal);
+              const uid = String(mapped.idUser || row.id_user || row.user_id || "").trim();
+              const u = userMap[uid] || {};
+              if (!mapped.nama || mapped.nama === "-") mapped.nama = u.nama || "-";
+              if (!mapped.peran || mapped.peran === "-") mapped.peran = u.peran || "Siswa";
+              if (!mapped.kelasJabatan || mapped.kelasJabatan === "-") mapped.kelasJabatan = u.kelas_jabatan || "-";
+              return mapped;
+            });
             const recentLogs = scanLogsMapped.concat(izinLogsMapped).sort((a, b) => {
               return String(b.createdAtSort || "").localeCompare(String(a.createdAtSort || ""));
             });
