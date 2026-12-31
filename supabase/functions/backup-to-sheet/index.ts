@@ -70,13 +70,14 @@ async function lookupUserFromSupabase(idUser: string): Promise<{ nama: string; p
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceKey) return { nama: "", peranKelas: "" };
 
-  // SESUAIKAN jika nama tabel master atau kolom ID Anda berbeda
+  // PASTIKAN nama tabel master Anda benar (ganti "users" jika di sidebar Table Editor namanya berbeda)
   const MASTER_TABLE = "users";
-  const ID_COLUMN = "id";
+  // SUDAH DISESUAIKAN dengan screenshot: kolom primary key-nya adalah id_user
+  const ID_COLUMN = "id_user";
 
   try {
     const res = await fetch(
-      `${supabaseUrl}/rest/v1/${MASTER_TABLE}?${ID_COLUMN}=eq.${encodeURIComponent(idUser)}&select=*&limit=1`,
+      `${supabaseUrl}/rest/v1/${MASTER_TABLE}?${ID_COLUMN}=eq.${encodeURIComponent(idUser)}&select=id_user,nama,kelas_jabatan,peran&limit=1`,
       {
         headers: {
           apikey: serviceKey,
@@ -85,11 +86,12 @@ async function lookupUserFromSupabase(idUser: string): Promise<{ nama: string; p
       }
     );
     const data = await res.json();
+    console.log("LOOKUP USER RESULT:", idUser, JSON.stringify(data));
     if (Array.isArray(data) && data.length > 0) {
       const u = data[0];
       return {
-        nama: u.nama ?? u.nama_lengkap ?? u.full_name ?? "",
-        peranKelas: u.kelas_jabatan ?? u.peran_kelas ?? u.kelas ?? u.jabatan ?? u.role ?? "",
+        nama: u.nama ?? "",
+        peranKelas: u.kelas_jabatan ?? u.peran ?? "",
       };
     }
   } catch (err) {
@@ -124,7 +126,6 @@ serve(async (req) => {
         r.metode ?? "QR Scanner",
       ];
     } else if (table === "izin_sakit") {
-      // Cek status persetujuan dengan cakupan nama kolom yang diperluas
       const statusApproval = String(
         r.status_persetujuan ??
           r.status_approval ??
@@ -162,7 +163,7 @@ serve(async (req) => {
       let namaUser = r.nama ?? r.nama_lengkap ?? "";
       let peranKelas = r.kelas_jabatan ?? r.peran_kelas ?? r.kelas ?? "";
 
-      // Jika nama atau peran/kelas kosong di tabel izin_sakit, ambil dari tabel master
+      // Ambil dari tabel master Supabase menggunakan id_user
       if ((!namaUser || !peranKelas) && idUser) {
         const found = await lookupUserFromSupabase(idUser);
         if (!namaUser) namaUser = found.nama;
@@ -185,8 +186,8 @@ serve(async (req) => {
 
     const token = await getGoogleAccessToken(email, privateKey);
 
-    // Ambil semua data A:B untuk cek apakah TANGGAL + ID sudah ada
-    const checkRange = encodeURIComponent("presensi!A:B");
+    // Ambil semua data A:D untuk cek duplikat sekaligus fallback nama
+    const checkRange = encodeURIComponent("presensi!A:D");
     const getRes = await fetch(
       `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${checkRange}`,
       { headers: { Authorization: `Bearer ${token}` } }
@@ -196,6 +197,20 @@ serve(async (req) => {
 
     const tanggalVal = String(row[0]);
     const idVal = String(row[1]);
+
+    // Fallback: jika izin_sakit & NAMA atau PERAN/KELAS masih kosong, ambil dari baris sebelumnya di Sheet
+    if (table === "izin_sakit" && idVal && (!row[2] || !row[3])) {
+      for (let i = rows.length - 1; i > 0; i--) {
+        const prevRow = rows[i];
+        if (String(prevRow[1] ?? "") === idVal) {
+          if (!row[2] && prevRow[2]) row[2] = prevRow[2];
+          if (!row[3] && prevRow[3]) row[3] = prevRow[3];
+          if (row[2] && row[3]) break;
+        }
+      }
+      console.log("HASIL FALLBACK SHEET:", JSON.stringify({ id: idVal, nama: row[2], peranKelas: row[3] }));
+    }
+
     // Cari nomor baris (index + 1 karena baris Google Sheet mulai dari 1)
     const rowIndex = rows.findIndex(
       (existingRow, idx) =>
