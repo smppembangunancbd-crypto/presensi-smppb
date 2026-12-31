@@ -1937,27 +1937,27 @@
             const startOfDay = `${tglMulai}T00:00:00+07:00`;
             const endOfDay   = `${tglSelesai}T23:59:59.999+07:00`;
 
-            const { data, error } = await sb
-              .from("scan_logs")
-              .select("*")
-              .gte("created_at", startOfDay)
-              .lte("created_at", endOfDay)
-              .order("created_at", { ascending: false });
+            // Query paralel ke scan_logs dan izin_sakit
+            const [
+              { data: scanData, error: scanErr },
+              { data: izinData, error: izinErr }
+            ] = await Promise.all([
+              sb.from("scan_logs")
+                .select("*")
+                .gte("created_at", startOfDay)
+                .lte("created_at", endOfDay)
+                .order("created_at", { ascending: false }),
+              sb.from("izin_sakit")
+                .select("*")
+                .gte("created_at", startOfDay)
+                .lte("created_at", endOfDay)
+                .order("created_at", { ascending: false })
+            ]);
 
-            if (error) {
-              console.error("Gagal load getRekapLaporan:", error);
-              return [];
-            }
+            if (scanErr) console.error("Gagal load scan_logs (laporan):", scanErr);
+            if (izinErr) console.error("Gagal load izin_sakit (laporan):", izinErr);
 
-            return (data || []).filter(row => {
-              const peranRow = String(row.peran || "Siswa").toLowerCase();
-              const kelasRow = String(row.kelas_jabatan || "-").toLowerCase();
-              const statusRow = String(row.status_kehadiran || row.status || "Hadir").toLowerCase();
-              if (filterPeran && filterPeran !== "semua" && filterPeran !== "all" && peranRow !== filterPeran) return false;
-              if (filterKelas && filterKelas !== "semua" && filterKelas !== "all" && kelasRow !== filterKelas) return false;
-              if (filterStatus && filterStatus !== "semua" && filterStatus !== "all" && statusRow !== filterStatus) return false;
-              return true;
-            }).map(row => ({
+            const scanLogs = (scanData || []).map(row => ({
               idAbsen: row.id_absen || row.id || "",
               tanggal: row.created_at ? row.created_at.slice(0, 10) : today,
               idUser: row.id_user || row.user_id || "",
@@ -1968,8 +1968,25 @@
               jamPulang: row.jam_pulang || row.waktu_pulang || "-",
               status: row.status_kehadiran || row.status || "Hadir",
               metode: row.metode || "-",
-              keterangan: row.keterangan || "-"
+              keterangan: row.keterangan || "-",
+              createdAtSort: row.created_at || ""
             }));
+
+            const izinLogs = (izinData || []).map(row => handlers.mapIzinSakitToLog_(row, today));
+
+            const combined = scanLogs.concat(izinLogs).sort((a, b) => {
+              return String(b.createdAtSort || "").localeCompare(String(a.createdAtSort || ""));
+            });
+
+            return combined.filter(row => {
+              const peranRow = String(row.peran || "Siswa").toLowerCase();
+              const kelasRow = String(row.kelasJabatan || "-").toLowerCase();
+              const statusRow = String(row.status || "Hadir").toLowerCase();
+              if (filterPeran && filterPeran !== "semua" && filterPeran !== "all" && peranRow !== filterPeran) return false;
+              if (filterKelas && filterKelas !== "semua" && filterKelas !== "all" && kelasRow !== filterKelas) return false;
+              if (filterStatus && filterStatus !== "semua" && filterStatus !== "all" && statusRow !== filterStatus) return false;
+              return true;
+            });
           } catch (err) {
             console.error("Error getRekapLaporan:", err);
             return [];
@@ -1985,14 +2002,35 @@
             const filterKelas = String(p.kelas || "").trim().toLowerCase();
             const kategori = String(p.kategori || "SEMUA").toUpperCase();
 
-            const [{ data: usersData }, { data: logsData, error }] = await Promise.all([
+            const [
+              { data: usersData },
+              { data: logsData, error },
+              { data: izinData }
+            ] = await Promise.all([
               sb.from("users").select("id_user, peran, nama, kelas_jabatan"),
-              sb.from("scan_logs").select("*").gte("created_at", start).lte("created_at", end)
+              sb.from("scan_logs").select("*").gte("created_at", start).lte("created_at", end),
+              sb.from("izin_sakit").select("*").gte("created_at", start).lte("created_at", end)
             ]);
             if (error) return { success: false, message: error.message, rows: [] };
 
             const logMap = {};
-            (logsData || []).forEach(l => { logMap[String(l.id_user)] = l; });
+            // Masukkan data izin_sakit terlebih dahulu agar otomatis dilewati (tidak dianggap Alpa/Tidak Absen)
+            (izinData || []).forEach(iz => {
+              const uid = String(iz.id_user || iz.user_id || "").trim();
+              if (uid) {
+                logMap[uid] = {
+                  id_user: uid,
+                  status: iz.status_kehadiran || iz.jenis || iz.status || "Izin",
+                  jam_masuk: "-",
+                  jam_pulang: "-"
+                };
+              }
+            });
+            // Data scan_logs menimpa jika ternyata tetap masuk sekolah
+            (logsData || []).forEach(l => {
+              const uid = String(l.id_user || l.user_id || "").trim();
+              if (uid) logMap[uid] = l;
+            });
 
             const rows = [];
             (usersData || []).forEach(u => {
@@ -2058,6 +2096,7 @@
             const [
               { data: usersData, error: uErr },
               { data: logsData, error: lErr },
+              { data: izinData },
               { data: liburData },
               { data: hteData },
               { data: jmData }
@@ -2066,6 +2105,10 @@
                 .select("id_user, peran, nama, kelas_jabatan")
                 .order("nama", { ascending: true }),
               sb.from("scan_logs")
+                .select("*")
+                .gte("created_at", `${startDate}T00:00:00+07:00`)
+                .lte("created_at", `${endDate}T23:59:59.999+07:00`),
+              sb.from("izin_sakit")
                 .select("*")
                 .gte("created_at", `${startDate}T00:00:00+07:00`)
                 .lte("created_at", `${endDate}T23:59:59.999+07:00`),
@@ -2136,8 +2179,24 @@
               return null;
             };
 
-            // 4. Kelompokkan log absensi per user & tanggal (WIB)
+            // 4. Kelompokkan log absensi & izin_sakit per user & tanggal (WIB)
             const logMap = {};
+            (izinData || []).forEach(iz => {
+              const uid = String(iz.id_user || iz.user_id || "").trim();
+              if (!uid) return;
+              let tglWib = iz.tanggal || "";
+              if (!tglWib && iz.created_at) {
+                const dtWib = new Date(new Date(iz.created_at).getTime() + (7 * 60 * 60 * 1000));
+                tglWib = dtWib.toISOString().slice(0, 10);
+              }
+              if (!tglWib) return;
+              if (!logMap[uid]) logMap[uid] = {};
+              logMap[uid][tglWib] = {
+                status_kehadiran: iz.status_kehadiran || iz.jenis || iz.status || "Izin",
+                jam_masuk: "-",
+                jam_pulang: "-"
+              };
+            });
             (logsData || []).forEach(l => {
               const uid = String(l.id_user || l.user_id || "").trim();
               if (!uid || !l.created_at) return;
@@ -2398,10 +2457,15 @@
 
           const [
             { data: usersData },
-            { data: logsData }
+            { data: logsData },
+            { data: izinData }
           ] = await Promise.all([
             sb.from("users").select("id_user, peran, nama, kelas_jabatan").order("nama", { ascending: true }),
             sb.from("scan_logs")
+              .select("*")
+              .gte("created_at", `${startDate}T00:00:00+07:00`)
+              .lte("created_at", `${endDate}T23:59:59.999+07:00`),
+            sb.from("izin_sakit")
               .select("*")
               .gte("created_at", `${startDate}T00:00:00+07:00`)
               .lte("created_at", `${endDate}T23:59:59.999+07:00`)
@@ -2415,10 +2479,11 @@
               if (!kelasMap[k]) kelasMap[k] = { kelas: k, jumlahSiswa: 0, hadir: 0, terlambat: 0, izin: 0, sakit: 0, alpa: 0 };
               kelasMap[k].jumlahSiswa++;
             });
-          (logsData || []).forEach(l => {
+          const allLogs = (logsData || []).concat(izinData || []);
+          allLogs.forEach(l => {
             const k = l.kelas_jabatan || "Tanpa Kelas";
             if (!kelasMap[k]) return;
-            const st = String(l.status_kehadiran || l.status || "").toLowerCase();
+            const st = String(l.status_kehadiran || l.status || l.jenis || "").toLowerCase();
             if (st.includes("hadir")) kelasMap[k].hadir++;
             else if (st.includes("terlambat")) kelasMap[k].terlambat++;
             else if (st.includes("izin")) kelasMap[k].izin++;
