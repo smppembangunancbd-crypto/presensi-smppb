@@ -37,4 +37,4 @@ jobs:
         run: supabase functions deploy telegram-webhook --remote=$PROJECT_ID --yes
 
       - name: Deploy backup-to-sheet
-        run: supabase functions deploy backup-to-sheet --no-verify-jwt --project-ref $PROJECT_ID
+        run: supabase functions deploy backup-to-sheet --no-verify-jwt --remote=$PROJECT_ID --yes
