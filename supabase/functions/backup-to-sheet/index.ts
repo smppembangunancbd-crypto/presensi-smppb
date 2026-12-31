@@ -78,7 +78,7 @@ serve(async (req) => {
     // Kolom: TANGGAL | ID | NAMA | PERAN / KELAS | MASUK | PULANG | STATUS | METODE
     let row: (string | number)[] = [];
 
-    if (table === "scan_log") {
+    if (table === "scan_logs") {
       row = [
         r.tanggal ?? "",
         r.id_user ?? r.id ?? "",
