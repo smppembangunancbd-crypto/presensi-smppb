@@ -15,6 +15,9 @@
     const SUPABASE_ANON_KEY = 'sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO';
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+    // Ganti "nama-fungsi-kamu" dengan slug Edge Function di Supabase
+    const SHEETS_EDGE_URL = `${SUPABASE_URL}/functions/v1/presensi-sheet-sync`;;
+
     // Helper tanggal lokal (WIB / timezone perangkat) format YYYY-MM-DD
     function getTodayLocalDate() {
       const d = new Date();
@@ -622,7 +625,7 @@
               <i class="fa-solid fa-database text-amber-600 text-xs"></i>
               <label for="repSourceSheetSelect" class="text-[11px] font-bold text-slate-600 whitespace-nowrap">Sumber Data:</label>
               <select id="repSourceSheetSelect" onchange="onLaporanSourceChange()" class="px-2.5 py-1 rounded-lg border bg-slate-50 text-slate-800 text-xs font-bold">
-                <option value="Absensi">Absensi (Aktif)</option>
+                <option value="SUPABASE">Supabase (Aktif)</option>
               </select>
             </div>
           </div>
@@ -1973,6 +1976,36 @@
             const filterPeran = String(p.peran || "").trim().toLowerCase();
             const filterKelas = String(p.kelas || p.kelasJabatan || "").trim().toLowerCase();
             const filterStatus = String(p.status || "").trim().toLowerCase();
+            const sheetName = String(p.sheetName || "SUPABASE").trim();
+
+            // Jika sumber data dipilih dari Google Sheet (bukan Supabase)
+            if (sheetName !== "SUPABASE") {
+              const url = `${SHEETS_EDGE_URL}?action=read&sheet=${encodeURIComponent(sheetName)}`;
+              const resp = await fetch(url, {
+                method: "GET",
+                headers: {
+                  "apikey": SUPABASE_ANON_KEY,
+                  "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
+                }
+              });
+              const json = await resp.json();
+              if (!json || !json.success || !Array.isArray(json.data)) return [];
+
+              return json.data
+                .map(normalizeAbsensiRecord)
+                .filter(Boolean)
+                .filter(row => {
+                  const tgl = row.tanggal || "";
+                  if (tgl && (tgl < tglMulai || tgl > tglSelesai)) return false;
+                  const peranRow = String(row.peran || "Siswa").toLowerCase();
+                  const kelasRow = String(row.kelasJabatan || "-").toLowerCase();
+                  const statusRow = String(row.status || "Hadir").toLowerCase();
+                  if (filterPeran && filterPeran !== "semua" && filterPeran !== "all" && peranRow !== filterPeran) return false;
+                  if (filterKelas && filterKelas !== "semua" && filterKelas !== "all" && kelasRow !== filterKelas) return false;
+                  if (filterStatus && filterStatus !== "semua" && filterStatus !== "all" && statusRow !== filterStatus) return false;
+                  return true;
+                });
+            }
 
             const startOfDay = `${tglMulai}T00:00:00+07:00`;
             const endOfDay   = `${tglSelesai}T23:59:59.999+07:00`;
@@ -2520,7 +2553,27 @@
           if (error) return { success: false, message: "Gagal hapus: " + error.message };
           return { success: true, message: "Catatan absensi manual berhasil dihapus dari Supabase." };
         },
-        getDaftarTabArsip: async function() { return ["Absensi"]; },
+        getDaftarTabArsip: async function() {
+          const list = ["SUPABASE"];
+          try {
+            const resp = await fetch(`${SHEETS_EDGE_URL}?action=list`, {
+              method: "GET",
+              headers: {
+                "apikey": SUPABASE_ANON_KEY,
+                "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
+              }
+            });
+            const json = await resp.json();
+            if (json && json.success && Array.isArray(json.sheets)) {
+              json.sheets.forEach(name => {
+                if (name && !list.includes(name)) list.push(name);
+              });
+            }
+          } catch (e) {
+            console.warn("Gagal memuat daftar sheet dari Edge Function:", e);
+          }
+          return list;
+        },
         getLaporanBulananPerKelas: async function(bulan) {
           const ym = bulan || getTodayLocalDate().substring(0, 7);
           const parts = ym.split("-");
@@ -3804,7 +3857,7 @@
     let activeLaporanSubTab = "harian";
     function getSelectedLaporanSheet_() {
       const el = document.getElementById("repSourceSheetSelect");
-      return (el && el.value) ? el.value : "Absensi";
+      return (el && el.value) ? el.value : "SUPABASE";
     }
     function onLaporanSourceChange() {
       showToast("Sumber data diubah ke: " + getSelectedLaporanSheet_(), "success");
