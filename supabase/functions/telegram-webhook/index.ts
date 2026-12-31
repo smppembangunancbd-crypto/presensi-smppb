@@ -2540,6 +2540,7 @@ async function triggerLeaveApprovedNotif(params: {
   jenis: LeaveJenis;
   tanggalMulai?: string;
   alasan?: string | null;
+  approverName?: string;
 }) {
   const tgl = params.tanggalMulai || getTodayWIB();
   const isGuru = params.isGuru ?? false;
@@ -2576,13 +2577,14 @@ async function triggerLeaveApprovedNotif(params: {
   if (PRESENSI_ENGINE_URL) {
     tasks.push(
       (async () => {
+        const approver = params.approverName || "TG_OPERATOR";
         const engineRes = await callPresensiEngine({
           action: "approve_leave",
           leave_id: params.leaveId,
           jenis: params.jenis,
           preserve_mode: "LEAVE",
-          approved_by: "TG_OPERATOR",
-          catatan_admin: "Dicatat langsung oleh operator via Telegram",
+          approved_by: approver,
+          catatan_admin: `Dicatat langsung via Telegram oleh ${approver}`,
           skip_notif: true,
         });
 
@@ -2602,6 +2604,23 @@ async function triggerLeaveApprovedNotif(params: {
   }
 
   await Promise.allSettled(tasks);
+}
+
+async function resolveApproverName(actorId: string): Promise<string> {
+  const cleanId = String(actorId || "").trim();
+  if (!cleanId) return "TG_OPERATOR";
+
+  const linked = await getLinkedUsersByChatId(cleanId);
+  if (linked.length > 0) {
+    const preferred =
+      linked.find((u) =>
+        isGuruOrTendik(u.peran, u.id_user, u.kelas_jabatan)
+      ) || linked[0];
+    if (preferred?.nama) {
+      return String(preferred.nama).trim();
+    }
+  }
+  return `TG_${cleanId}`;
 }
 
 async function processLeaveDecision(params: {
@@ -2653,6 +2672,7 @@ async function processLeaveDecision(params: {
   const alasanUser = String(leaveRow.alasan || "-").trim();
   const isGuru = isGuruOrTendik(siswa?.peran, idUser, kelasUser);
   const currentDbStatus = String(leaveRow.status || "").toUpperCase();
+  const approverName = await resolveApproverName(actorId);
 
   if (isApprove) {
     if (currentDbStatus === "APPROVED") {
@@ -2669,8 +2689,8 @@ async function processLeaveDecision(params: {
       .update({
         jenis: targetStatus,
         status: "APPROVED",
-        catatan_admin: `Disetujui via Telegram operator (${actorId})`,
-        approved_by: `TG_${actorId}`,
+        catatan_admin: `Disetujui via Telegram oleh ${approverName}`,
+        approved_by: approverName,
         approved_at: new Date().toISOString(),
       })
       .eq("id", leaveId);
@@ -2727,8 +2747,8 @@ async function processLeaveDecision(params: {
               leave_id: leaveId,
               jenis: targetStatus,
               preserve_mode: "LEAVE",
-              approved_by: `TG_${actorId}`,
-              catatan_admin: `Disetujui via Telegram operator (${actorId})`,
+              approved_by: approverName,
+              catatan_admin: `Disetujui via Telegram oleh ${approverName}`,
               skip_notif: true,
             });
 
@@ -2768,16 +2788,16 @@ async function processLeaveDecision(params: {
 
   const cleanCatatan = String(catatanAdmin || "").trim();
   const dbCatatan = cleanCatatan
-    ? `Ditolak via Telegram operator (${actorId}): ${cleanCatatan}`
-    : `Ditolak via Telegram operator (${actorId})`;
+    ? `Ditolak via Telegram oleh ${approverName}: ${cleanCatatan}`
+    : `Ditolak via Telegram oleh ${approverName}`;
 
- await supabase
+  await supabase
     .from("izin_sakit")
     .update({
       jenis: targetStatus,
       status: "REJECTED",
       catatan_admin: dbCatatan,
-      approved_by: `TG_${actorId}`,
+      approved_by: approverName,
       approved_at: new Date().toISOString(),
     })
     .eq("id", leaveId);
@@ -3310,7 +3330,8 @@ async function recordLeaveRequest(
   status: LeaveJenis,
   rawTargetId: string,
   keterangan: string,
-  sourceLabel: "operator" | "guru" | "ortu" = "operator"
+  sourceLabel: "operator" | "guru" | "ortu" = "operator",
+  actorId?: string
 ): Promise<{
   reply: string;
   notifyTargets: string[];
@@ -3391,6 +3412,10 @@ async function recordLeaveRequest(
     };
   }
 
+  const approverName = actorId
+    ? await resolveApproverName(actorId)
+    : "TG_OPERATOR";
+
   const { data: existingLeaveRows, error: eErr } = await supabase
     .from("izin_sakit")
     .select("id")
@@ -3418,8 +3443,8 @@ async function recordLeaveRequest(
         jenis: status,
         alasan: catatan,
         status: "APPROVED",
-        catatan_admin: "Dicatat langsung oleh operator",
-        approved_by: "TG_OPERATOR",
+        catatan_admin: `Dicatat langsung oleh ${approverName}`,
+        approved_by: approverName,
         approved_at: new Date().toISOString(),
       })
       .eq("id", leaveId);
@@ -3440,8 +3465,8 @@ async function recordLeaveRequest(
         tanggal_selesai: today,
         alasan: catatan,
         status: "APPROVED",
-        catatan_admin: "Dicatat langsung oleh operator",
-        approved_by: "TG_OPERATOR",
+        catatan_admin: `Dicatat langsung oleh ${approverName}`,
+        approved_by: approverName,
         approved_at: new Date().toISOString(),
       })
       .select("id")
@@ -3466,6 +3491,7 @@ async function recordLeaveRequest(
       jenis: status,
       tanggalMulai: today,
       alasan: catatan,
+      approverName,
     })
   );
 
@@ -4701,7 +4727,8 @@ Deno.serve(async (req: Request) => {
             jenis,
             targetUser.id_user,
             restText,
-            "operator"
+            "operator",
+            senderId
           );
           if (res.notifyText && res.notifyTargets.length > 0) {
             runInBackground(
