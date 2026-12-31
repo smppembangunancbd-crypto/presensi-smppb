@@ -355,7 +355,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: userRow, error: userErr } = await supabase
       .from("users")
-      .select("id_user, nama, kelas_jabatan, peran")
+      .select("id_user, nama, kelas_jabatan, peran, tanggal_lahir")
       .ilike("id_user", idUser)
       .maybeSingle();
 
@@ -367,6 +367,37 @@ Deno.serve(async (req: Request) => {
         }),
         { status: 404, headers: CORS_HEADERS }
       );
+    }
+
+    // Verifikasi Tanggal Lahir (dengan fallback jika data sekolah masih kosong)
+    const dbDobRaw = String(userRow.tanggal_lahir || "").trim();
+    const dbDob = dbDobRaw ? normalizeDateIso(dbDobRaw, "").slice(0, 10) : "";
+
+    if (dbDob) {
+      const inputDobRaw = String(body.tanggal_lahir || "").trim();
+      const inputDob = inputDobRaw ? normalizeDateIso(inputDobRaw, "").slice(0, 10) : "";
+
+      if (!inputDob) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            code: "DOB_REQUIRED",
+            message: "Tanggal lahir wajib diisi untuk verifikasi.",
+          }),
+          { status: 400, headers: CORS_HEADERS }
+        );
+      }
+
+      if (inputDob !== dbDob) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            code: "DOB_MISMATCH",
+            message: "Tanggal lahir tidak cocok dengan data sekolah.",
+          }),
+          { status: 403, headers: CORS_HEADERS }
+        );
+      }
     }
 
     const isGuru = isGuruOrTendik(userRow);
