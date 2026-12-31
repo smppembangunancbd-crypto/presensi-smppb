@@ -104,26 +104,64 @@ serve(async (req) => {
       return new Response(JSON.stringify({ ignored: true, table }), { status: 200 });
     }
 
-    const range = encodeURIComponent("presensi!A:H");
-    const sheetsRes = await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}:append?valueInputOption=USER_ENTERED`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ values: [row] }),
-      }
+    // Ambil semua data A:B untuk cek apakah TANGGAL + ID sudah ada
+    const checkRange = encodeURIComponent("presensi!A:B");
+    const getRes = await fetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${checkRange}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    const existing = await getRes.json();
+    const rows: string[][] = existing.values || [];
+
+    const tanggalVal = String(row[0]);
+    const idVal = String(row[1]);
+    // Cari nomor baris (index + 1 karena baris Google Sheet mulai dari 1)
+    const rowIndex = rows.findIndex(
+      (r, idx) => idx > 0 && String(r[0]) === tanggalVal && String(r[1]) === idVal
     );
 
-    const result = await sheetsRes.json();
-    if (!sheetsRes.ok) throw new Error(JSON.stringify(result));
-
-    return new Response(JSON.stringify({ success: true, table, result }), {
-      headers: { "Content-Type": "application/json" },
-      status: 200,
-    });
+    if (rowIndex !== -1) {
+      // Baris sudah ada -> UPDATE baris tersebut (termasuk kolom PULANG)
+      const sheetRowNumber = rowIndex + 1;
+      const updateRange = encodeURIComponent(`presensi!A${sheetRowNumber}:H${sheetRowNumber}`);
+      const sheetsRes = await fetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${updateRange}?valueInputOption=USER_ENTERED`,
+        {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ values: [row] }),
+        }
+      );
+      const result = await sheetsRes.json();
+      if (!sheetsRes.ok) throw new Error(JSON.stringify(result));
+      return new Response(JSON.stringify({ success: true, mode: "update", row: sheetRowNumber, result }), {
+        headers: { "Content-Type": "application/json" },
+        status: 200,
+      });
+    } else {
+      // Baris belum ada -> APPEND baris baru
+      const appendRange = encodeURIComponent("presensi!A:H");
+      const sheetsRes = await fetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${appendRange}:append?valueInputOption=USER_ENTERED`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ values: [row] }),
+        }
+      );
+      const result = await sheetsRes.json();
+      if (!sheetsRes.ok) throw new Error(JSON.stringify(result));
+      return new Response(JSON.stringify({ success: true, mode: "append", result }), {
+        headers: { "Content-Type": "application/json" },
+        status: 200,
+      });
+    }
   } catch (err) {
     return new Response(JSON.stringify({ success: false, error: String(err) }), {
       headers: { "Content-Type": "application/json" },
