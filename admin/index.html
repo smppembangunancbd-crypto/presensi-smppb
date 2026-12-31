@@ -2461,7 +2461,6 @@
         },
         importGuruBulk: async function(rows, mode) {
           try {
-            // Hilangkan duplikat NIP di dalam file Excel
             const uniqueMap = new Map();
             (rows || []).forEach(r => {
               const id = String(r.nip || "").trim();
@@ -2482,15 +2481,22 @@
               return { success: false, message: "Tidak ada baris guru valid (NIP dan Nama wajib diisi)." };
             }
         
-            const { error } = await sb
+            const { data, error } = await sb
               .from("users")
-              .upsert(formatted, { onConflict: "id_user", ignoreDuplicates: mode === "skip" });
+              .upsert(formatted, { onConflict: "id_user", ignoreDuplicates: mode === "skip" })
+              .select();
+        
+            console.log("HASIL UPSERT GURU:", { data, error, jumlahDikirim: formatted.length });
         
             if (error) {
               console.error("Error importGuruBulk:", error);
               return { success: false, message: "Gagal impor guru: " + error.message };
             }
-            return { success: true, message: formatted.length + " data guru berhasil diimpor ke Supabase." };
+        
+            return {
+              success: true,
+              message: (data ? data.length : 0) + " dari " + formatted.length + " data guru benar-benar tersimpan di Supabase."
+            };
           } catch (err) {
             return { success: false, message: "Error sistem: " + err.message };
           }
