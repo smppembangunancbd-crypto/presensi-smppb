@@ -2469,6 +2469,7 @@
               if (!id || !nama) return;
               uniqueMap.set(id, {
                 id_user: id,
+                qr_code: r.qrCode || ("GURU-" + id), // <-- Tambahkan baris ini
                 peran: "Guru",
                 nama: nama,
                 kelas_jabatan: String(r.jabatan || "Guru").trim(),
@@ -3521,7 +3522,7 @@
       };
       reader.readAsArrayBuffer(file);
     }
-    function executeBulkImportGuru() {
+    async function executeBulkImportGuru() {
       const btn = document.getElementById("btnExecuteImportGuru");
       const mode = document.getElementById("importGuruMode").value;
       if (!parsedImportGuruRows.length) {
@@ -3530,24 +3531,21 @@
       }
       btn.disabled = true;
       btn.textContent = "Mengimpor...";
-      google.script.run
-        .withSuccessHandler(function(res) {
-          btn.disabled = false;
-          btn.textContent = "Impor ke Supabase";
-          if (res && res.success) {
-            closeModal("modalImportGuru");
-            showToast(res.message, "success");
-            loadAdminDashboard();
-          } else {
-            showToast(res ? res.message : "Gagal mengimpor guru.", "error");
-          }
-        })
-        .withFailureHandler(function(err) {
-          btn.disabled = false;
-          btn.textContent = "Impor ke Supabase";
-          showToast("Error: " + (err && err.message ? err.message : String(err)), "error");
-        })
-        .importGuruBulk(parsedImportGuruRows, mode);
+      try {
+        const res = await importGuruBulk(parsedImportGuruRows, mode); // sesuaikan nama objek jika dibungkus (misal: db.importGuruBulk)
+        if (res && res.success) {
+          closeModal("modalImportGuru");
+          showToast(res.message, "success");
+          loadAdminDashboard();
+        } else {
+          showToast(res ? res.message : "Gagal mengimpor guru.", "error");
+        }
+      } catch (err) {
+        showToast("Error: " + (err && err.message ? err.message : String(err)), "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Impor ke Supabase";
+      }
     }
     function exportSiswaExcel() {
       if (!adminDataCache || !adminDataCache.siswaList || !adminDataCache.siswaList.length) {
