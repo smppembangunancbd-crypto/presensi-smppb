@@ -2281,15 +2281,40 @@
           return { success: true, message: nisList.length + " siswa berhasil dihapus dari Supabase." };
         },
         importSiswaBulk: async function(rows, mode) {
-          const formatted = (rows || []).map(r => ({
-            id_user: String(r.nis).trim(),
-            peran: "Siswa",
-            nama: String(r.nama).trim(),
-            kelas_jabatan: String(r.kelas).trim()
-          })).filter(r => r.id_user && r.nama);
-          const { error } = await sb.from("users").upsert(formatted, { onConflict: "id_user", ignoreDuplicates: mode === "skip" });
-          if (error) return { success: false, message: "Gagal impor: " + error.message };
-          return { success: true, message: formatted.length + " data siswa berhasil diimpor ke Supabase." };
+          try {
+            // Hilangkan duplikat NIS di dalam file Excel agar Supabase tidak error
+            const uniqueMap = new Map();
+            (rows || []).forEach(r => {
+              const id = String(r.nis || "").trim();
+              const nama = String(r.nama || "").trim();
+              if (!id || !nama) return;
+              uniqueMap.set(id, {
+                id_user: id,
+                peran: "Siswa",
+                nama: nama,
+                kelas_jabatan: String(r.kelas || "").trim(),
+                tanggal_lahir: r.tanggalLahir ? String(r.tanggalLahir).trim() : null,
+                foto_url: r.fotoUrl ? String(r.fotoUrl).trim() : null
+              });
+            });
+        
+            const formatted = Array.from(uniqueMap.values());
+            if (!formatted.length) {
+              return { success: false, message: "Tidak ada baris siswa valid (NIS dan Nama wajib diisi)." };
+            }
+        
+            const { error } = await sb
+              .from("users")
+              .upsert(formatted, { onConflict: "id_user", ignoreDuplicates: mode === "skip" });
+        
+            if (error) {
+              console.error("Error importSiswaBulk:", error);
+              return { success: false, message: "Gagal impor siswa: " + error.message };
+            }
+            return { success: true, message: formatted.length + " data siswa berhasil diimpor ke Supabase." };
+          } catch (err) {
+            return { success: false, message: "Error sistem: " + err.message };
+          }
         },
         saveGuru: async function(payload, isEdit) {
           const row = {
@@ -2313,15 +2338,40 @@
           return { success: true, message: nipList.length + " guru berhasil dihapus dari Supabase." };
         },
         importGuruBulk: async function(rows, mode) {
-          const formatted = (rows || []).map(r => ({
-            id_user: String(r.nip).trim(),
-            peran: "Guru",
-            nama: String(r.nama).trim(),
-            kelas_jabatan: String(r.jabatan || "Guru").trim()
-          })).filter(r => r.id_user && r.nama);
-          const { error } = await sb.from("users").upsert(formatted, { onConflict: "id_user", ignoreDuplicates: mode === "skip" });
-          if (error) return { success: false, message: "Gagal impor: " + error.message };
-          return { success: true, message: formatted.length + " data guru berhasil diimpor ke Supabase." };
+          try {
+            // Hilangkan duplikat NIP di dalam file Excel
+            const uniqueMap = new Map();
+            (rows || []).forEach(r => {
+              const id = String(r.nip || "").trim();
+              const nama = String(r.nama || "").trim();
+              if (!id || !nama) return;
+              uniqueMap.set(id, {
+                id_user: id,
+                peran: "Guru",
+                nama: nama,
+                kelas_jabatan: String(r.jabatan || "Guru").trim(),
+                tanggal_lahir: r.tanggalLahir ? String(r.tanggalLahir).trim() : null,
+                foto_url: r.fotoUrl ? String(r.fotoUrl).trim() : null
+              });
+            });
+        
+            const formatted = Array.from(uniqueMap.values());
+            if (!formatted.length) {
+              return { success: false, message: "Tidak ada baris guru valid (NIP dan Nama wajib diisi)." };
+            }
+        
+            const { error } = await sb
+              .from("users")
+              .upsert(formatted, { onConflict: "id_user", ignoreDuplicates: mode === "skip" });
+        
+            if (error) {
+              console.error("Error importGuruBulk:", error);
+              return { success: false, message: "Gagal impor guru: " + error.message };
+            }
+            return { success: true, message: formatted.length + " data guru berhasil diimpor ke Supabase." };
+          } catch (err) {
+            return { success: false, message: "Error sistem: " + err.message };
+          }
         },
         // REVISI: Menggunakan rentang created_at WIB
         deleteManualAbsenItem: async function(idUser, tanggal) {
@@ -3205,6 +3255,20 @@
       );
     }
 
+    function normalizeExcelDate_(val) {
+      if (!val) return "";
+      if (typeof val === "number") {
+        // Konversi serial date Excel ke YYYY-MM-DD
+        const d = new Date(Math.round((val - 25569) * 86400 * 1000));
+        return isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+      }
+      const s = String(val).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (m) return m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0");
+      return "";
+    }
+
     function handleImportFilePreview(e) {
       const file = e.target.files[0];
       if (!file) return;
@@ -3213,17 +3277,53 @@
         const wb = XLSX.read(new Uint8Array(evt.target.result), { type: "array" });
         parsedImportSiswaRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" }).map(function(r) {
           const nis = String(r.NIS || r.nis || "").trim();
-          return { nis: nis, qrCode: r.QR_Code || r.qr_code || generateUniqueQrString("Siswa", nis), nama: r.Nama || r.nama, kelas: r.Kelas || r.kelas, noWaOrtu: r.No_WA_Ortu || r.no_wa_ortu, statusAktif: r.Status_Aktif || "Aktif" };
-        });
-        document.getElementById("importPreviewBody").innerHTML = parsedImportSiswaRows.map(function(r) {
-          return '<tr><td class="p-1 font-mono">' + r.nis + '</td><td class="p-1 font-mono text-emerald-700">' + r.qrCode + '</td><td class="p-1 font-bold">' + r.nama + '</td><td class="p-1">' + r.kelas + '</td></tr>';
-        }).join("");
+          return {
+            nis: nis,
+            qrCode: r.QR_Code || r.qr_code || generateUniqueQrString("Siswa", nis),
+            nama: String(r.Nama || r.nama || "").trim(),
+            kelas: String(r.Kelas || r.kelas || "").trim(),
+            tanggalLahir: normalizeExcelDate_(r.Tanggal_Lahir || r.tanggal_lahir || ""),
+            fotoUrl: String(r.Foto_URL || r.foto_url || "").trim()
+          };
+        }).filter(function(r) { return r.nis !== "" && r.nama !== ""; });
+    
+        document.getElementById("importPreviewBody").innerHTML = parsedImportSiswaRows.length
+          ? parsedImportSiswaRows.map(function(r) {
+              return '<tr><td class="p-1 font-mono">' + r.nis + '</td><td class="p-1 font-bold">' + r.nama + '</td><td class="p-1">' + r.kelas + '</td><td class="p-1 font-mono">' + (r.tanggalLahir || "-") + '</td></tr>';
+            }).join("")
+          : '<tr><td colspan="4" class="p-3 text-center text-rose-500">Header tidak sesuai. Gunakan kolom: NIS, Nama, Kelas, Tanggal_Lahir, Foto_URL</td></tr>';
+    
         document.getElementById("btnExecuteImportSiswa").disabled = parsedImportSiswaRows.length === 0;
       };
       reader.readAsArrayBuffer(file);
     }
     function executeBulkImportSiswa() {
-      google.script.run.withSuccessHandler(function(res) { closeModal("modalImportSiswa"); showToast(res.message, "success"); loadAdminDashboard(); }).importSiswaBulk(parsedImportSiswaRows, document.getElementById("importSiswaMode").value);
+      const btn = document.getElementById("btnExecuteImportSiswa");
+      const mode = document.getElementById("importSiswaMode").value;
+      if (!parsedImportSiswaRows.length) {
+        showToast("Pilih file Excel yang valid terlebih dahulu.", "error");
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "Mengimpor...";
+      google.script.run
+        .withSuccessHandler(function(res) {
+          btn.disabled = false;
+          btn.textContent = "Impor ke Supabase";
+          if (res && res.success) {
+            closeModal("modalImportSiswa");
+            showToast(res.message, "success");
+            loadAdminDashboard();
+          } else {
+            showToast(res ? res.message : "Gagal mengimpor siswa.", "error");
+          }
+        })
+        .withFailureHandler(function(err) {
+          btn.disabled = false;
+          btn.textContent = "Impor ke Supabase";
+          showToast("Error: " + (err && err.message ? err.message : String(err)), "error");
+        })
+        .importSiswaBulk(parsedImportSiswaRows, mode);
     }
 
     function openImportGuruModal() { const m = document.getElementById("modalImportGuru"); m.classList.remove("hidden"); m.classList.add("flex"); }
@@ -3247,19 +3347,54 @@
         const wb = XLSX.read(new Uint8Array(evt.target.result), { type: "array" });
         parsedImportGuruRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" }).map(function(r) {
           const nip = String(r.NIP || r.nip || "").trim();
-          return { nip: nip, qrCode: r.QR_Code || r.qr_code || generateUniqueQrString("Guru", nip), nama: r.Nama || r.nama, jabatan: r.Jabatan || r.jabatan, noWa: r.No_WA || r.no_wa, statusAktif: r.Status_Aktif || "Aktif" };
-        });
-        document.getElementById("importGuruPreviewBody").innerHTML = parsedImportGuruRows.map(function(r) {
-          return '<tr><td class="p-1 font-mono">' + r.nip + '</td><td class="p-1 font-mono text-indigo-700">' + r.qrCode + '</td><td class="p-1 font-bold">' + r.nama + '</td><td class="p-1">' + r.jabatan + '</td></tr>';
-        }).join("");
+          return {
+            nip: nip,
+            qrCode: r.QR_Code || r.qr_code || generateUniqueQrString("Guru", nip),
+            nama: String(r.Nama || r.nama || "").trim(),
+            jabatan: String(r.Jabatan || r.jabatan || "Guru").trim(),
+            tanggalLahir: normalizeExcelDate_(r.Tanggal_Lahir || r.tanggal_lahir || ""),
+            fotoUrl: String(r.Foto_URL || r.foto_url || "").trim()
+          };
+        }).filter(function(r) { return r.nip !== "" && r.nama !== ""; });
+    
+        document.getElementById("importGuruPreviewBody").innerHTML = parsedImportGuruRows.length
+          ? parsedImportGuruRows.map(function(r) {
+              return '<tr><td class="p-1 font-mono">' + r.nip + '</td><td class="p-1 font-bold">' + r.nama + '</td><td class="p-1">' + r.jabatan + '</td><td class="p-1 font-mono">' + (r.tanggalLahir || "-") + '</td></tr>';
+            }).join("")
+          : '<tr><td colspan="4" class="p-3 text-center text-rose-500">Header tidak sesuai. Gunakan kolom: NIP, Nama, Jabatan, Tanggal_Lahir, Foto_URL</td></tr>';
+    
         document.getElementById("btnExecuteImportGuru").disabled = parsedImportGuruRows.length === 0;
       };
       reader.readAsArrayBuffer(file);
     }
     function executeBulkImportGuru() {
-      google.script.run.withSuccessHandler(function(res) { closeModal("modalImportGuru"); showToast(res.message, "success"); loadAdminDashboard(); }).importGuruBulk(parsedImportGuruRows, document.getElementById("importGuruMode").value);
+      const btn = document.getElementById("btnExecuteImportGuru");
+      const mode = document.getElementById("importGuruMode").value;
+      if (!parsedImportGuruRows.length) {
+        showToast("Pilih file Excel yang valid terlebih dahulu.", "error");
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "Mengimpor...";
+      google.script.run
+        .withSuccessHandler(function(res) {
+          btn.disabled = false;
+          btn.textContent = "Impor ke Supabase";
+          if (res && res.success) {
+            closeModal("modalImportGuru");
+            showToast(res.message, "success");
+            loadAdminDashboard();
+          } else {
+            showToast(res ? res.message : "Gagal mengimpor guru.", "error");
+          }
+        })
+        .withFailureHandler(function(err) {
+          btn.disabled = false;
+          btn.textContent = "Impor ke Supabase";
+          showToast("Error: " + (err && err.message ? err.message : String(err)), "error");
+        })
+        .importGuruBulk(parsedImportGuruRows, mode);
     }
-
     function exportSiswaExcel() {
       if (!adminDataCache || !adminDataCache.siswaList || !adminDataCache.siswaList.length) {
         showToast("Tidak ada data siswa untuk di-export.", "error");
