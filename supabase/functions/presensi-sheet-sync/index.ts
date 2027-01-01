@@ -411,6 +411,9 @@ serve(async (req) => {
         );
         const result = await sheetsRes.json();
         if (!sheetsRes.ok) throw new Error(JSON.stringify(result));
+
+        await updateGsheetStatus(table, r, "SYNCED");
+        
         return new Response(
           JSON.stringify({ success: true, mode: "update", row: sheetRowNumber, result }),
           {
