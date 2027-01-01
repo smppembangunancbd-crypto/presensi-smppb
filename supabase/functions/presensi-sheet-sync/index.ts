@@ -124,6 +124,17 @@ function cleanMetode(val: any): string {
   return s.replace(/\s*[•·-]\s*\d{4}-\d{2}-\d{2}.*$/i, "").trim();
 }
 
+// Helper normalisasi tanggal: "2027-01-01", "01/01/2027", "1/1/2027" -> "2027-01-01"
+function normTanggal(val: any): string {
+  const s = String(val ?? "").trim();
+  if (!s) return "";
+  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (iso) return `${iso[1]}-${iso[2].padStart(2, "0")}-${iso[3].padStart(2, "0")}`;
+  const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+  return s;
+}
+
 // Helper update kolom gsheet_status di Supabase setelah sukses masuk Google Sheet
 async function updateGsheetStatus(
   table: string,
@@ -134,7 +145,6 @@ async function updateGsheetStatus(
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceKey) return;
 
-  // Prioritaskan filter pakai primary key 'id' jika ada, jika tidak pakai kombinasi id_user + tanggal
   let filter = "";
   if (record.id !== undefined && record.id !== null) {
     filter = `id=eq.${encodeURIComponent(String(record.id))}`;
@@ -197,7 +207,6 @@ serve(async (req) => {
           .map((s: any) => String(s.properties?.title || ""))
           .filter((title: string) => title.toLowerCase().startsWith("presensi"))
           .sort((a: string, b: string) => {
-            // Taruh tab aktif "presensi" paling atas, lalu arsip terbaru di bawahnya
             if (a.toLowerCase() === "presensi") return -1;
             if (b.toLowerCase() === "presensi") return 1;
             return b.localeCompare(a);
@@ -246,7 +255,7 @@ serve(async (req) => {
           metode: cleanMetode(row[8]),
         });
       }
-      
+
       return new Response(JSON.stringify({ success: true, sheet: sheetName, data }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
         status: 200,
@@ -258,15 +267,36 @@ serve(async (req) => {
     // =========================================================================
     if (req.method === "POST") {
       const payload = await req.json();
+      const eventType = String(payload.type || "").toUpperCase();
       const table = payload.table || "unknown";
       const r = payload.record || {};
 
-      console.log("RECORD:", table, JSON.stringify(r));
+      // Jika data di Supabase (scan_logs / izin_sakit) DIHAPUS, JANGAN hapus di Google Sheet
+      if (eventType === "DELETE") {
+        console.log("DIABAIKAN: Event DELETE pada tabel", table);
+        return new Response(
+          JSON.stringify({ ignored: true, reason: "delete_event_preserved_in_sheet", table }),
+          { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
+        );
+      }
+
+      // Cegah looping webhook: abaikan UPDATE yang hanya mengubah gsheet_status menjadi SYNCED
+      if (eventType === "UPDATE" && String(r.gsheet_status ?? "").toUpperCase() === "SYNCED") {
+        const oldRec = payload.old_record || {};
+        if (String(oldRec.gsheet_status ?? "").toUpperCase() !== "SYNCED") {
+          return new Response(
+            JSON.stringify({ ignored: true, reason: "gsheet_status_already_synced" }),
+            { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
+          );
+        }
+      }
+
+      console.log("RECORD:", eventType, table, JSON.stringify(r));
 
       let row: (string | number)[] = [];
 
       if (table === "scan_logs") {
-        const idUser = String(r.id_user ?? r.id ?? "");
+        const idUser = String(r.id_user ?? r.id ?? "").trim();
         let namaUser = r.nama ?? "";
         let kelasVal = r.kelas_jabatan ?? r.peran_kelas ?? r.kelas ?? "";
         let peranVal = r.peran ?? "";
@@ -282,7 +312,7 @@ serve(async (req) => {
         }
 
         row = [
-          r.tanggal ?? "",
+          normTanggal(r.tanggal ?? ""),
           idUser,
           namaUser,
           peranVal || "-",
@@ -326,12 +356,11 @@ serve(async (req) => {
           );
         }
 
-        const idUser = String(r.id_user ?? r.id ?? "");
+        const idUser = String(r.id_user ?? r.id ?? "").trim();
         let namaUser = r.nama ?? r.nama_lengkap ?? "";
         let peranVal = r.peran ?? "";
         let kelasVal = r.kelas_jabatan ?? r.peran_kelas ?? r.kelas ?? "";
 
-        // Ambil dari tabel master Supabase menggunakan id_user
         if ((!namaUser || !peranVal || !kelasVal) && idUser) {
           const found = await lookupUserFromSupabase(idUser);
           if (!namaUser) namaUser = found.nama;
@@ -343,7 +372,7 @@ serve(async (req) => {
         }
 
         row = [
-          r.tanggal ?? r.tgl_mulai ?? r.tanggal_mulai ?? r.tgl ?? "",
+          normTanggal(r.tanggal ?? r.tgl_mulai ?? r.tanggal_mulai ?? r.tgl ?? ""),
           idUser,
           namaUser,
           peranVal || "-",
@@ -371,35 +400,37 @@ serve(async (req) => {
       const existing = await getRes.json();
       const rows: string[][] = existing.values || [];
 
-      const tanggalVal = String(row[0]);
-      const idVal = String(row[1]);
+      const tanggalNorm = normTanggal(row[0]);
+      const idNorm = String(row[1] ?? "").trim();
 
       // Fallback: jika izin_sakit & NAMA, PERAN, atau KELAS masih kosong, ambil dari baris sebelumnya di Sheet
-      if (table === "izin_sakit" && idVal && (!row[2] || !row[3] || !row[4])) {
+      if (table === "izin_sakit" && idNorm && (!row[2] || !row[3] || !row[4])) {
         for (let i = rows.length - 1; i > 0; i--) {
           const prevRow = rows[i];
-          if (String(prevRow[1] ?? "") === idVal) {
+          if (String(prevRow[1] ?? "").trim() === idNorm) {
             if (!row[2] && prevRow[2]) row[2] = prevRow[2];
             if (!row[3] && prevRow[3]) row[3] = prevRow[3];
             if (!row[4] && prevRow[4]) row[4] = prevRow[4];
             if (row[2] && row[3] && row[4]) break;
           }
         }
-        console.log("HASIL FALLBACK SHEET:", JSON.stringify({ id: idVal, nama: row[2], peran: row[3], kelas: row[4] }));
+        console.log("HASIL FALLBACK SHEET:", JSON.stringify({ id: idNorm, nama: row[2], peran: row[3], kelas: row[4] }));
       }
 
-      // Cari nomor baris (index + 1 karena baris Google Sheet mulai dari 1)
+      // Cari nomor baris dengan tanggal yang sudah dinormalisasi & ID yang di-trim
       const rowIndex = rows.findIndex(
         (existingRow, idx) =>
-          idx > 0 && String(existingRow[0]) === tanggalVal && String(existingRow[1]) === idVal
+          idx > 0 &&
+          normTanggal(existingRow[0]) === tanggalNorm &&
+          String(existingRow[1] ?? "").trim() === idNorm
       );
 
       if (rowIndex !== -1) {
-        // Baris sudah ada -> UPDATE baris tersebut
+        // Baris sudah ada -> UPDATE baris tersebut (valueInputOption=RAW agar format tanggal/ID tidak berubah)
         const sheetRowNumber = rowIndex + 1;
         const updateRange = encodeURIComponent(`presensi!A${sheetRowNumber}:I${sheetRowNumber}`);
         const sheetsRes = await fetch(
-          `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${updateRange}?valueInputOption=USER_ENTERED`,
+          `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${updateRange}?valueInputOption=RAW`,
           {
             method: "PUT",
             headers: {
@@ -413,7 +444,7 @@ serve(async (req) => {
         if (!sheetsRes.ok) throw new Error(JSON.stringify(result));
 
         await updateGsheetStatus(table, r, "SYNCED");
-        
+
         return new Response(
           JSON.stringify({ success: true, mode: "update", row: sheetRowNumber, result }),
           {
@@ -422,10 +453,10 @@ serve(async (req) => {
           }
         );
       } else {
-        // Baris belum ada -> APPEND baris baru
+        // Baris belum ada -> APPEND baris baru (valueInputOption=RAW)
         const appendRange = encodeURIComponent("presensi!A:I");
         const sheetsRes = await fetch(
-          `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${appendRange}:append?valueInputOption=USER_ENTERED`,
+          `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${appendRange}:append?valueInputOption=RAW`,
           {
             method: "POST",
             headers: {
@@ -437,6 +468,9 @@ serve(async (req) => {
         );
         const result = await sheetsRes.json();
         if (!sheetsRes.ok) throw new Error(JSON.stringify(result));
+
+        await updateGsheetStatus(table, r, "SYNCED");
+
         return new Response(
           JSON.stringify({ success: true, mode: "append", result }),
           {
