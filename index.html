@@ -2880,6 +2880,10 @@
     }
 
     function updateHidStatusCard(params) {
+      const slotNorm = normalizeScannerSourceType(params.scannerSlot || hidUnitState.activeSlot);
+      // Abaikan jika bukan jalur USB HID (Scanner 1 CR atau Scanner 2 Tab)
+      if (slotNorm !== "HID_CR" && slotNorm !== "HID_TAB") return;
+
       const card = document.getElementById("scannerCard1");
       const dot = document.getElementById("scannerDot1");
       const badge = document.getElementById("scannerBadge1");
@@ -2892,7 +2896,6 @@
       const photoIconEl = document.getElementById("scannerPhotoIcon1");
       if (!card || !dot || !badge || !nameEl || !subEl || !timeEl) return;
     
-      const slotNorm = normalizeScannerSourceType(params.scannerSlot || hidUnitState.activeSlot);
       hidUnitState.lastTs = Date.now();
       hidUnitState.activeSlot = slotNorm;
       if (params.rawCode) hidUnitState.activeCode = String(params.rawCode).trim().toUpperCase();
@@ -2971,6 +2974,39 @@
         badge.className = "text-[10px] font-extrabold uppercase px-2 sm:px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300";
         badge.textContent = "SIAP";
       }, 2200);
+    }
+
+    function resetHidStatusCardToIdle() {
+      hidUnitState.activeCode = "";
+      hidUnitState.lastTs = 0;
+
+      const card = document.getElementById("scannerCard1");
+      const dot = document.getElementById("scannerDot1");
+      const badge = document.getElementById("scannerBadge1");
+      const nameEl = document.getElementById("scannerName1");
+      const subEl = document.getElementById("scannerSub1");
+      const timeEl = document.getElementById("scannerTime1");
+      const photoWrapEl = document.getElementById("scannerPhotoWrap1");
+      const photoEl = document.getElementById("scannerPhoto1");
+      const photoIconEl = document.getElementById("scannerPhotoIcon1");
+
+      if (card) card.className = "bg-slate-950/90 border border-slate-800 rounded-2xl p-3 sm:p-3.5 space-y-2 transition-all";
+      if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0";
+      if (badge) {
+        badge.className = "text-[10px] font-extrabold uppercase px-2 sm:px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300";
+        badge.textContent = "SIAP";
+      }
+      if (photoWrapEl) {
+        photoWrapEl.className = "relative w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-slate-800 ring-2 ring-slate-700 flex items-center justify-center text-slate-400 text-lg shrink-0 overflow-hidden shadow-md cursor-pointer hover:scale-105 active:scale-95 transition-all";
+      }
+      if (photoEl) {
+        photoEl.removeAttribute("src");
+        photoEl.classList.add("hidden");
+      }
+      if (photoIconEl) photoIconEl.classList.remove("hidden");
+      if (nameEl) nameEl.textContent = "Menunggu tembakan QR (S1: CR / S2: Tab)...";
+      if (subEl) subEl.innerHTML = `<span class="truncate">1 Jalur Terpusat • Anti-Duplikat Harian</span>`;
+      if (timeEl) timeEl.textContent = "--:--:--";
     }
 
     function getTodayWibDateStr() {
@@ -5496,21 +5532,24 @@
           countEl.textContent = `S1(CR): ${hidUnitState.count1} • S2(Tab): ${hidUnitState.count2}`;
         }
 
-        // Tampilkan foto & data scan terakhir dari S1/S2 saat load awal
-        // Selalu sinkronkan badge status kartu scanner dengan data terbaru dari Live Feed
+        // Hanya ambil log dari jalur USB HID (HID_CR atau HID_TAB)
+        const hidOnlyLogs = mergedLogs.filter(
+          i => i.sourceType === "HID_CR" || i.sourceType === "HID_TAB"
+        );
+
         const targetHidLog = hidUnitState.activeCode
-          ? mergedLogs.find(i => (i.sourceType === "HID_CR" || i.sourceType === "HID_TAB") && i.rawCode === hidUnitState.activeCode)
-          : mergedLogs.find(i => i.sourceType === "HID_CR" || i.sourceType === "HID_TAB");
+          ? hidOnlyLogs.find(i => i.rawCode === hidUnitState.activeCode) || hidOnlyLogs[0]
+          : hidOnlyLogs[0];
 
         if (targetHidLog) {
-          const isInitialLoad = !hidUnitState.activeCode;
+          const isSameActive = hidUnitState.activeCode === targetHidLog.rawCode;
           const cachedProf = getCachedUserProfile(targetHidLog.rawCode);
           const slotMeta = getScannerSlotMeta(targetHidLog.sourceType);
           const displaySub = cachedProf && cachedProf.kelas_jabatan
             ? `${cachedProf.kelas_jabatan} • ${targetHidLog.rawCode} • ${slotMeta.shortBadge}`
-            : targetHidLog.detail;
+            : `${targetHidLog.rawCode} • ${slotMeta.shortBadge}`;
 
-          if (isInitialLoad) {
+          if (!isSameActive) {
             updateHidStatusCard({
               rawCode: targetHidLog.rawCode,
               scannerSlot: targetHidLog.sourceType,
@@ -5528,11 +5567,12 @@
             const subEl = document.getElementById("scannerSub1");
             if (subEl) {
               const badgesHtml = buildSyncBadgesHtml(targetHidLog.tgStatus, targetHidLog.gsheetStatus);
-              subEl.innerHTML = displaySub
-                ? `<span class="truncate">${escapeHtmlAttr(displaySub)}</span>${badgesHtml}`
-                : badgesHtml;
+              subEl.innerHTML = `<span class="truncate">${escapeHtmlAttr(displaySub)}</span>${badgesHtml}`;
             }
           }
+        } else {
+          // Jika belum ada scan dari S1/S2 hari ini (atau baru di-reset), kembalikan ke SIAP
+          resetHidStatusCardToIdle();
         }
 
         renderHistoryList();
