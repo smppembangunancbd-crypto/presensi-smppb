@@ -3030,70 +3030,112 @@
     }
 
     async function fetchTodayScheduleFromSupabase() {
-      if (!isAuthenticated || !navigator.onLine) return;
-      const todayStr = getTodayWibDateStr();
-      const hariIni = getWibDayNameId();
-
-      try {
-        const [
-          liburRes,
-          tidakEfektifRes,
-          mingguanRes,
-          pulangAwalRes
-        ] = await Promise.all([
-          sb.from("hari_libur").select("*").eq("tanggal", todayStr).maybeSingle(),
-          sb.from("hari_tidak_efektif").select("*").eq("tanggal", todayStr).maybeSingle(),
-          sb.from("jadwal_mingguan").select("*").eq("hari", hariIni).maybeSingle(),
-          sb.from("jadwal_pulang_awal").select("*").eq("tanggal", todayStr).maybeSingle()
-        ]);
-
-        const libur = !liburRes.error ? liburRes.data : null;
-        const tidakEfektif = !tidakEfektifRes.error ? tidakEfektifRes.data : null;
-        const mingguan = !mingguanRes.error ? mingguanRes.data : null;
-        const pulangAwal = !pulangAwalRes.error ? pulangAwalRes.data : null;
-
-        let statusHari = "Aktif";
-        if (libur || tidakEfektif) {
-          statusHari = "Libur";
-        }
-
-        const isPulangAwal = Boolean(pulangAwal);
-        const alasanPulangAwal = pulangAwal
-          ? String(pulangAwal.alasan || pulangAwal.keterangan || pulangAwal.nama_kegiatan || "Pulang Awal").trim()
-          : "";
-
-        const jamPulangMingguan = mingguan
-          ? String(mingguan.jam_pulang || mingguan.jam_pulang_siswa || "14:00").replace(/\./g, ":")
-          : "14:00";
-
-        const jamPulangFinal = (pulangAwal && (pulangAwal.jam_pulang || pulangAwal.jam_pulang_awal))
-          ? String(pulangAwal.jam_pulang || pulangAwal.jam_pulang_awal).replace(/\./g, ":")
-          : jamPulangMingguan;
-
-        todayScheduleConfig = {
-          dateStr: todayStr,
-          hari: hariIni,
-          jamMasuk: SISWA_JAM_MASUK_DEFAULT,
-          toleransi: SISWA_TOLERANSI_DEFAULT,
-          jamPulang: jamPulangFinal,
-          statusHari,
-          isPulangAwal,
-          alasanPulangAwal
+      const now = new Date();
+      const todayStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); // YYYY-MM-DD
+      const dayInt = Number(
+        new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jakarta', weekday: 'short' })
+          .format(now)
+          .replace('Sun', 0).replace('Mon', 1).replace('Tue', 2)
+          .replace('Wed', 3).replace('Thu', 4).replace('Fri', 5).replace('Sat', 6)
+      );
+    
+      // 1. Cek hari_libur (libur nasional berlaku untuk semua)
+      const { data: liburData } = await supabaseClient
+        .from('hari_libur')
+        .select('keterangan')
+        .eq('tanggal', todayStr)
+        .limit(1);
+    
+      if (liburData && liburData.length > 0) {
+        return {
+          isLiburNasional: true,
+          keterangan: liburData[0].keterangan || 'Hari Libur Nasional',
+          todayStr,
+          dayInt,
+          hariTidakEfektif: [],
+          jadwalMingguan: {},
+          jadwalPulangAwal: {}
         };
-
-        const defGuru = buildDefaultGuruSchedule();
-        todayGuruScheduleConfig = Object.assign({}, defGuru, {
-          dateStr: todayStr,
-          statusHari,
-          jamMasuk: (mingguan && mingguan.jam_masuk_guru) ? String(mingguan.jam_masuk_guru).replace(/\./g, ":") : defGuru.jamMasuk,
-          jamPulang: (mingguan && mingguan.jam_pulang_guru) ? String(mingguan.jam_pulang_guru).replace(/\./g, ":") : defGuru.jamPulang
-        });
-
-        saveScheduleCache();
-        evaluateAutoScanMode();
-      } catch (e) {
-        console.warn("[Schedule] Gagal memuat jadwal dari Supabase:", e);
       }
+    
+      // 2. Cek hari_tidak_efektif (rentang tanggal_mulai - tanggal_selesai)
+      const { data: tidakEfektifData } = await supabaseClient
+        .from('hari_tidak_efektif')
+        .select('keterangan, target')
+        .lte('tanggal_mulai', todayStr)
+        .gte('tanggal_selesai', todayStr);
+    
+      // 3. Ambil semua jadwal_mingguan hari ini, simpan sebagai map berdasarkan target_key
+      const { data: mingguanData } = await supabaseClient
+        .from('jadwal_mingguan')
+        .select('target_key, status_hari, jam_masuk, toleransi, jam_pulang')
+        .eq('hari', dayInt);
+    
+      const jadwalMingguan = {};
+      (mingguanData || []).forEach(row => {
+        jadwalMingguan[String(row.target_key).trim()] = row;
+      });
+    
+      // 4. Ambil jadwal_pulang_awal hari ini, simpan sebagai map berdasarkan target_key
+      const { data: pulangAwalData } = await supabaseClient
+        .from('jadwal_pulang_awal')
+        .select('target_key, jam_pulang, alasan')
+        .eq('tanggal', todayStr);
+    
+      const jadwalPulangAwal = {};
+      (pulangAwalData || []).forEach(row => {
+        jadwalPulangAwal[String(row.target_key).trim()] = row;
+      });
+    
+      return {
+        isLiburNasional: false,
+        todayStr,
+        dayInt,
+        hariTidakEfektif: tidakEfektifData || [],
+        jadwalMingguan,
+        jadwalPulangAwal
+      };
+    }
+    
+    /**
+     * Mengambil jadwal efektif untuk satu orang (Siswa / Tendik / Kepsek / Guru per ID)
+     * @param {string} userId   - ID unik (untuk guru misal "2019071099")
+     * @param {string} roleKey  - "SISWA" | "TENDIK" | "KEPSEK" | "GURU"
+     * @param {object} schedule - hasil dari fetchTodayScheduleFromSupabase()
+     */
+    function resolveScheduleForUser(userId, roleKey, schedule) {
+      if (schedule.isLiburNasional) {
+        return { aktif: false, alasan: schedule.keterangan };
+      }
+    
+      const idKey = String(userId || '').trim();
+      const groupKey = String(roleKey || '').trim().toUpperCase();
+    
+      // Cek hari_tidak_efektif (target berupa array)
+      const blokir = schedule.hariTidakEfektif.find(item => {
+        const targets = Array.isArray(item.target) ? item.target.map(t => String(t).trim().toUpperCase()) : [];
+        return targets.includes('ALL') || targets.includes(groupKey) || targets.includes(idKey.toUpperCase());
+      });
+      if (blokir) {
+        return { aktif: false, alasan: blokir.keterangan || 'Hari Tidak Efektif' };
+      }
+    
+      // Prioritas: ID spesifik (guru) -> roleKey (SISWA / TENDIK / KEPSEK)
+      const base = schedule.jadwalMingguan[idKey] || schedule.jadwalMingguan[groupKey];
+      if (!base || String(base.status_hari).toLowerCase() !== 'aktif') {
+        return { aktif: false, alasan: 'Tidak ada jadwal aktif hari ini' };
+      }
+    
+      // Cek pulang awal: prioritaskan ID spesifik, lalu roleKey
+      const pulangAwal = schedule.jadwalPulangAwal[idKey] || schedule.jadwalPulangAwal[groupKey];
+    
+      return {
+        aktif: true,
+        jam_masuk: base.jam_masuk,
+        toleransi: Number(base.toleransi || 0),
+        jam_pulang: pulangAwal ? pulangAwal.jam_pulang : base.jam_pulang,
+        alasan_pulang_awal: pulangAwal ? pulangAwal.alasan : null
+      };
     }
 
     function detectRoleFromFields(code, roleField, kelasJabatanField) {
