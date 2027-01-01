@@ -28,13 +28,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Deploy presensi-engine
-        run: supabase functions deploy presensi-engine --remote=$PROJECT_ID --yes
+        run: supabase functions deploy presensi-engine --project-ref $PROJECT_ID
 
       - name: Deploy submit-izin-web
-        run: supabase functions deploy submit-izin-web --remote=$PROJECT_ID --yes
+        run: supabase functions deploy submit-izin-web --project-ref $PROJECT_ID
 
       - name: Deploy telegram-webhook
-        run: supabase functions deploy telegram-webhook --remote=$PROJECT_ID --yes
+        run: supabase functions deploy telegram-webhook --project-ref $PROJECT_ID
 
       - name: Deploy presensi-sheet-sync
-        run: supabase functions deploy presensi-sheet-sync --no-verify-jwt --remote=$PROJECT_ID --yes
+        run: supabase functions deploy presensi-sheet-sync --no-verify-jwt --project-ref $PROJECT_ID
