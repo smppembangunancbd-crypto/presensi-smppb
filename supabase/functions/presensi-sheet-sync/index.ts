@@ -106,6 +106,14 @@ async function lookupUserFromSupabase(idUser: string): Promise<{ nama: string; p
   return { nama: "", peranKelas: "" };
 }
 
+// Helper potong detik: "02:16:43" -> "02:16"
+function formatJamTanpaDetik(val: any): string {
+  const s = String(val ?? "").trim();
+  if (!s || s === "-") return "-";
+  const match = s.match(/^(\d{1,2}:\d{2})/);
+  return match ? match[1] : s;
+}
+
 serve(async (req) => {
   // Handle CORS preflight dari browser
   if (req.method === "OPTIONS") {
@@ -178,13 +186,13 @@ serve(async (req) => {
           id_user: String(row[1] ?? ""),
           nama: row[2] ?? "",
           kelas_jabatan: row[3] ?? "",
-          jam_masuk: row[4] ?? "-",
-          jam_pulang: row[5] ?? "-",
+          jam_masuk: formatJamTanpaDetik(row[4]),
+          jam_pulang: formatJamTanpaDetik(row[5]),
           status: row[6] ?? "",
           metode: row[7] ?? "",
         });
       }
-
+      
       return new Response(JSON.stringify({ success: true, sheet: sheetName, data }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
         status: 200,
@@ -209,8 +217,8 @@ serve(async (req) => {
           r.id_user ?? r.id ?? "",
           r.nama ?? "",
           r.kelas_jabatan ?? r.peran_kelas ?? "",
-          r.jam_masuk ?? r.masuk ?? "-",
-          r.jam_pulang ?? r.pulang ?? "-",
+          formatJamTanpaDetik(r.jam_masuk ?? r.masuk),
+          formatJamTanpaDetik(r.jam_pulang ?? r.pulang),
           r.status_kehadiran ?? r.status ?? "HADIR",
           r.metode ?? "QR Scanner",
         ];
