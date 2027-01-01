@@ -897,8 +897,11 @@
     const FACE_IDB_NAME = "smp_pembangunan_face_db";
     const FACE_IDB_STORE = "descriptors";
 
+    let _faceDbPromise = null;
+
     function openFaceDB() {
-      return new Promise((resolve, reject) => {
+      if (_faceDbPromise) return _faceDbPromise;
+      _faceDbPromise = new Promise((resolve, reject) => {
         if (!window.indexedDB) {
           reject(new Error("IndexedDB tidak didukung browser ini."));
           return;
@@ -911,8 +914,12 @@
           }
         };
         req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
+        req.onerror = () => {
+          _faceDbPromise = null;
+          reject(req.error);
+        };
       });
+      return _faceDbPromise;
     }
 
     async function idbGetFaceDescriptors() {
@@ -1579,11 +1586,20 @@
       };
 
       try {
+        const modal = document.getElementById("faceScanModal");
+        let stream;
         try {
-          faceVideoStream = await navigator.mediaDevices.getUserMedia(hdConstraints);
+          stream = await navigator.mediaDevices.getUserMedia(hdConstraints);
         } catch (hdErr) {
-          faceVideoStream = await navigator.mediaDevices.getUserMedia(fallbackConstraints);
+          stream = await navigator.mediaDevices.getUserMedia(fallbackConstraints);
         }
+
+        // Guard: matikan kamera jika modal sudah ditutup saat menunggu popup izin
+        if (!modal || modal.classList.contains("hidden")) {
+          stream.getTracks().forEach(t => t.stop());
+          return;
+        }
+        faceVideoStream = stream;
 
         const track = faceVideoStream.getVideoTracks()[0];
         if (track && typeof track.getCapabilities === "function") {
@@ -3541,7 +3557,7 @@
     /* ================= 1 JALUR HID: PEMBEDA SUFFIX CR (SCANNER 1) VS TAB (SCANNER 2) ================= */
 
     function cleanSingleScannedCode(rawText) {
-      return String(rawText || "").replace(/[\r\n\t]+/g, "").trim();
+      return String(rawText || "").replace(/[\x00-\x1F\x7F]+/g, "").trim();
     }
 
     function commitSingleScannerCode(rawCode, slotType = "HID_CR") {
@@ -3585,7 +3601,14 @@
         multiInput.addEventListener("blur", function() {
           if (!isAuthenticated) return;
           if (deviceMode === "MULTI_SCANNER" && !isAnyBlockingOverlayOpen()) {
-            setTimeout(keepScannerInputFocused, 40);
+            setTimeout(() => {
+              const active = document.activeElement;
+              const tag = active ? active.tagName.toLowerCase() : "";
+              if (["select", "button", "textarea", "input"].includes(tag) && active.id !== "multiScannerInput") {
+                return;
+              }
+              keepScannerInputFocused();
+            }, 100);
           }
         });
 
@@ -3607,12 +3630,12 @@
             const val = cleanSingleScannedCode(multiInput.value);
             if (val.length >= 2) {
               e.preventDefault();
-              multiInput.value = "";
+              setTimeout(() => { multiInput.value = ""; }, 0);
               const slotType = isTab ? "HID_TAB" : "HID_CR";
               commitSingleScannerCode(val, slotType);
             } else if (isTab) {
               e.preventDefault();
-              multiInput.value = "";
+              setTimeout(() => { multiInput.value = ""; }, 0);
             }
           }
         });
@@ -3687,7 +3710,7 @@
         }
 
         if (e.key.length === 1) {
-          if (hwScanBuffer.length > 0 && (now - hwLastKeyTime) > 120) {
+          if (hwScanBuffer.length > 0 && (now - hwLastKeyTime) > 60) {
             hwScanBuffer = "";
           }
           hwScanBuffer += e.key;
@@ -3697,7 +3720,7 @@
           hwFlushTimer = setTimeout(function() {
             hwScanBuffer = "";
             hwLastKeyTime = 0;
-          }, 120);
+          }, 60);
         }
       });
     }
@@ -3787,11 +3810,38 @@
       }
     });
 
+    // 1. PINDAHKAN KE LUAR (DI ATAS) bootstrapScannerApp()
+    let clockInterval = null;
+    let scheduleInterval = null;
+    let autoModeInterval = null;
+    let mapCleanupInterval = null;
+
+    function startKioskIntervals() {
+      if (clockInterval) clearInterval(clockInterval);
+      if (scheduleInterval) clearInterval(scheduleInterval);
+      if (autoModeInterval) clearInterval(autoModeInterval);
+      if (mapCleanupInterval) clearInterval(mapCleanupInterval);
+
+      clockInterval = setInterval(renderWibClockUI, 1000);
+
+      scheduleInterval = setInterval(() => {
+        if (navigator.onLine) fetchTodayScheduleFromSupabase();
+      }, 180000);
+
+      autoModeInterval = setInterval(evaluateAutoScanMode, 10000);
+
+      mapCleanupInterval = setInterval(() => {
+        const now = Date.now();
+        for (const [key, ts] of recentSubmittedMap.entries()) {
+          if (now - ts > 60000) recentSubmittedMap.delete(key);
+        }
+      }, 60000);
+    }
+
     function bootstrapScannerApp() {
       applyRolePermissions(getSessionRole() || "PIKET");
 
-      renderWibClockUI();
-      setInterval(renderWibClockUI, 1000);
+      // (setInterval duplikat #1 di sini SUDAH DIHAPUS)
 
       loadScheduleCache();
       loadUsersCache();
@@ -3805,9 +3855,8 @@
         syncUsersDirectoryFromSupabase();
         syncFaceDescriptorsFromSupabase();
       }
-      setInterval(() => {
-        if (navigator.onLine) fetchTodayScheduleFromSupabase();
-      }, 180000);
+
+      // (setInterval duplikat #2 di sini SUDAH DIHAPUS)
 
       const isAndroidOrMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") || window.innerWidth < 768;
       setDeviceMode(isAndroidOrMobile ? "CAMERA" : "MULTI_SCANNER", false);
@@ -3837,8 +3886,14 @@
       }
 
       setupHardwareScannerListener();
+
+      // 2. Render awal langsung jalan tanpa menunggu 1–10 detik
+      renderWibClockUI();
       evaluateAutoScanMode();
-      setInterval(evaluateAutoScanMode, 10000);
+
+      // 3. Panggil satu kali untuk menjalankan semua interval secara aman
+      startKioskIntervals();
+
       if (navigator.onLine) {
         subscribeScanLogsRealtime();
       }
@@ -5355,7 +5410,7 @@
         const cachedProf = item.rawCode ? getCachedUserProfile(item.rawCode) : null;
         const avatarUrl = (cachedProf && cachedProf.foto_url) ? cachedProf.foto_url : "";
         const avatarHtml = avatarUrl
-          ? `<img src="${escapeHtmlAttr(avatarUrl)}" alt="Foto" onclick="event.stopPropagation(); openPhotoPreviewModal('${escapeHtmlAttr(avatarUrl)}', '${escapeHtmlAttr(item.title)}')" title="Klik untuk perbesar foto" class="w-9 h-9 rounded-full object-cover border border-slate-600/80 shrink-0 shadow cursor-pointer hover:scale-110 active:scale-95 transition" onerror="this.outerHTML='<div class=&quot;w-9 h-9 rounded-full bg-slate-800 border border-slate-700 text-slate-400 flex items-center justify-center text-xs shrink-0&quot;><i class=&quot;fa-solid fa-user&quot;></i></div>'" />`
+          ? `<img src="${escapeHtmlAttr(avatarUrl)}" loading="lazy" decoding="async" alt="Foto" onclick="event.stopPropagation(); openPhotoPreviewModal('${escapeHtmlAttr(avatarUrl)}', '${escapeHtmlAttr(item.title)}')" title="Klik untuk perbesar foto" class="w-9 h-9 rounded-full object-cover border border-slate-600/80 shrink-0 shadow cursor-pointer hover:scale-110 active:scale-95 transition" onerror="this.outerHTML='<div class=&quot;w-9 h-9 rounded-full bg-slate-800 border border-slate-700 text-slate-400 flex items-center justify-center text-xs shrink-0&quot;><i class=&quot;fa-solid fa-user&quot;></i></div>'" />`
           : `<div class="w-9 h-9 rounded-full bg-slate-800 border border-slate-700 text-slate-400 flex items-center justify-center text-xs shrink-0"><i class="fa-solid fa-user"></i></div>`;
 
         const timeDisplay = String(item.time || "").slice(0, 5);
@@ -5699,9 +5754,15 @@
       }
     });
 
+    let scanLogsRealtimeChannel = null;
+
     function subscribeScanLogsRealtime() {
       try {
-        sb.channel("scan_logs_live_channel")
+        if (scanLogsRealtimeChannel) {
+          sb.removeChannel(scanLogsRealtimeChannel);
+          scanLogsRealtimeChannel = null;
+        }
+        scanLogsRealtimeChannel = sb.channel("scan_logs_live_channel")
           .on(
             "postgres_changes",
             { event: "*", schema: "public", table: "scan_logs" },
