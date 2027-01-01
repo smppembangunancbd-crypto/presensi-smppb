@@ -887,9 +887,10 @@
       });
     }
 
-    const KIOSK_PIN_CODE = "0790";
-    const ADMIN_BYPASS_PIN = "0106";
     const KIOSK_SESSION_KEY = "smp_pembangunan_pin_unlocked_v2";
+    // PIN kini diverifikasi melalui RPC Supabase verify_kiosk_pin (tidak disimpan di HTML)
+    let isVerifyingPin = false;
+    let verifiedAdminPinInMemory = "";
     const DEV_SCAN_TEST_MODE_KEY = "smp_pembangunan_dev_scan_test_mode_v1";
     const FACE_DESCRIPTORS_CACHE_KEY = "smp_pembangunan_face_descriptors_v1";
 
@@ -1931,6 +1932,7 @@
     }
 
     function lockKioskSession() {
+      verifiedAdminPinInMemory = "";
       try {
         sessionStorage.removeItem(KIOSK_SESSION_KEY);
       } catch (e) {}
@@ -1941,8 +1943,18 @@
       showPinOverlay();
     }
 
-    function pressPinDigit(digit) {
-      if (currentPinBuffer.length >= 4) return;
+    async function verifyPinWithServer(pinInput) {
+      const { data, error } = await sb.rpc("verify_kiosk_pin", { p_pin: String(pinInput || "") });
+      if (error) throw new Error(error.message);
+      const row = Array.isArray(data) ? data[0] : data;
+      if (row && row.valid && (row.role === "ADMIN" || row.role === "PIKET")) {
+        return row.role;
+      }
+      return "";
+    }
+
+    async function pressPinDigit(digit) {
+      if (currentPinBuffer.length >= 4 || isVerifyingPin) return;
 
       unlockScannerAudio();
       const errEl = document.getElementById("pinErrorMsg");
@@ -1952,32 +1964,43 @@
       updatePinDotsUI(false);
 
       if (currentPinBuffer.length === 4) {
-        const isAdminPin = currentPinBuffer === ADMIN_BYPASS_PIN;
-        const isPiketPinValid = currentPinBuffer === KIOSK_PIN_CODE;
-
-        if (isAdminPin || isPiketPinValid) {
-          playBeep(true);
-          const roleType = isAdminPin ? "ADMIN" : "PIKET";
-          setTimeout(() => {
-            unlockKioskSessionSuccess(roleType);
-          }, 120);
-        } else {
-          playBeep(false);
-          updatePinDotsUI(true);
-          const card = document.getElementById("pinKeypadCard");
-          if (card) {
-            card.classList.remove("animate-pin-shake");
-            void card.offsetWidth;
-            card.classList.add("animate-pin-shake");
+        isVerifyingPin = true;
+        const pinToCheck = currentPinBuffer;
+        try {
+          const roleType = await verifyPinWithServer(pinToCheck);
+          if (roleType) {
+            if (roleType === "ADMIN") verifiedAdminPinInMemory = pinToCheck;
+            playBeep(true);
+            setTimeout(() => {
+              unlockKioskSessionSuccess(roleType);
+            }, 120);
+          } else {
+            playBeep(false);
+            updatePinDotsUI(true);
+            const card = document.getElementById("pinKeypadCard");
+            if (card) {
+              card.classList.remove("animate-pin-shake");
+              void card.offsetWidth;
+              card.classList.add("animate-pin-shake");
+            }
+            if (errEl) {
+              errEl.textContent = "PIN 4 digit salah! Silakan ulangi.";
+              errEl.classList.remove("hidden");
+            }
+            setTimeout(() => {
+              currentPinBuffer = "";
+              updatePinDotsUI(false);
+            }, 420);
           }
+        } catch (err) {
           if (errEl) {
-            errEl.textContent = "PIN 4 digit salah! Silakan ulangi.";
+            errEl.textContent = "Gagal verifikasi PIN (cek koneksi internet).";
             errEl.classList.remove("hidden");
           }
-          setTimeout(() => {
-            currentPinBuffer = "";
-            updatePinDotsUI(false);
-          }, 420);
+          currentPinBuffer = "";
+          updatePinDotsUI(false);
+        } finally {
+          isVerifyingPin = false;
         }
       }
     }
@@ -2313,7 +2336,8 @@
               action: "reset_scan_today",
               id_user: idUser,
               mode: mode,
-              tanggal: todayDate
+              tanggal: todayDate,
+              admin_pin: verifiedAdminPinInMemory
             })
           });
 
@@ -2409,8 +2433,8 @@
       keepScannerInputFocused();
     }
 
-    function pressManualPinDigit(digit) {
-      if (manualPinBuffer.length >= 4) return;
+    async function pressManualPinDigit(digit) {
+      if (manualPinBuffer.length >= 4 || isVerifyingPin) return;
       unlockScannerAudio();
 
       const errEl = document.getElementById("manualPinGateError");
@@ -2420,33 +2444,44 @@
       updateManualPinDotsUI(false);
 
       if (manualPinBuffer.length === 4) {
-        const isAdminPin = manualPinBuffer === ADMIN_BYPASS_PIN;
-        const isPiketPin = manualPinBuffer === KIOSK_PIN_CODE;
-
-        if (isAdminPin || isPiketPin) {
-          playBeep(true);
-          verifiedManualActorRole = isAdminPin ? "ADMIN" : "PIKET";
-          setTimeout(() => {
-            closeManualPinGate();
-            openManualAttendanceFormModal();
-          }, 110);
-        } else {
-          playBeep(false);
-          updateManualPinDotsUI(true);
-          const card = document.getElementById("manualPinGateCard");
-          if (card) {
-            card.classList.remove("animate-pin-shake");
-            void card.offsetWidth;
-            card.classList.add("animate-pin-shake");
+        isVerifyingPin = true;
+        const pinToCheck = manualPinBuffer;
+        try {
+          const roleType = await verifyPinWithServer(pinToCheck);
+          if (roleType) {
+            playBeep(true);
+            verifiedManualActorRole = roleType;
+            setTimeout(() => {
+              closeManualPinGate();
+              openManualAttendanceFormModal();
+            }, 110);
+          } else {
+            playBeep(false);
+            updateManualPinDotsUI(true);
+            const card = document.getElementById("manualPinGateCard");
+            if (card) {
+              card.classList.remove("animate-pin-shake");
+              void card.offsetWidth;
+              card.classList.add("animate-pin-shake");
+            }
+            if (errEl) {
+              errEl.textContent = "PIN salah! Masukkan PIN Piket atau Admin.";
+              errEl.classList.remove("hidden");
+            }
+            setTimeout(() => {
+              manualPinBuffer = "";
+              updateManualPinDotsUI(false);
+            }, 400);
           }
+        } catch (err) {
           if (errEl) {
-            errEl.textContent = "PIN salah! Masukkan PIN Piket atau Admin.";
+            errEl.textContent = "Gagal verifikasi PIN (cek koneksi internet).";
             errEl.classList.remove("hidden");
           }
-          setTimeout(() => {
-            manualPinBuffer = "";
-            updateManualPinDotsUI(false);
-          }, 400);
+          manualPinBuffer = "";
+          updateManualPinDotsUI(false);
+        } finally {
+          isVerifyingPin = false;
         }
       }
     }
@@ -5446,7 +5481,7 @@
 
         const canShowRowReset = isAdminSession() && isDevScanTestEnabled() && Boolean(item.rawCode);
         const resetBtnHtml = canShowRowReset
-          ? `<button type="button" onclick="event.stopPropagation(); openResetAbsenModal('${escapeHtml(item.rawCode)}', '${escapeHtml(item.mode || "ALL")}')" class="ml-1.5 px-1.5 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-extrabold text-[9px] shrink-0 transition" title="Reset presensi ${escapeHtml(item.rawCode)}">
+          ? `<button type="button" onclick="event.stopPropagation(); openResetAbsenModal('${escapeHtmlAttr(item.rawCode)}', '${escapeHtmlAttr(item.mode || "ALL")}')" class="ml-1.5 px-1.5 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-extrabold text-[9px] shrink-0 transition" title="Reset presensi ${escapeHtmlAttr(item.rawCode)}">
               <i class="fa-solid fa-rotate-left"></i>
             </button>`
           : "";
