@@ -2215,8 +2215,7 @@
             .from("scan_logs")
             .delete({ count: "exact" })
             .eq("id_user", idUser)
-            .gte("created_at", startWib)
-            .lte("created_at", endWib);
+            .eq("tanggal", todayDate);
 
           if (mode === "IN" || mode === "OUT") {
             query = query.eq("mode", mode);
@@ -3050,10 +3049,7 @@
         const parsed = JSON.parse(raw);
         const todayStr = getTodayWibDateStr();
         if (parsed && parsed.siswa && parsed.siswa.dateStr === todayStr) {
-          todayScheduleConfig = Object.assign({}, todayScheduleConfig, parsed.siswa, {
-            jamMasuk: SISWA_JAM_MASUK_DEFAULT,
-            toleransi: SISWA_TOLERANSI_DEFAULT
-          });
+          todayScheduleConfig = Object.assign({}, todayScheduleConfig, parsed.siswa);
         }
         if (parsed && parsed.guru && parsed.guru.dateStr === todayStr) {
           todayGuruScheduleConfig = Object.assign({}, todayGuruScheduleConfig, parsed.guru);
@@ -3074,6 +3070,8 @@
       } catch (e) {}
     }
 
+    let todayRawSchedule = null;
+
     async function fetchTodayScheduleFromSupabase() {
       const now = new Date();
       const todayStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); // YYYY-MM-DD
@@ -3083,16 +3081,18 @@
           .replace('Sun', 0).replace('Mon', 1).replace('Tue', 2)
           .replace('Wed', 3).replace('Thu', 4).replace('Fri', 5).replace('Sat', 6)
       );
-    
+
+      let result;
+
       // 1. Cek hari_libur (libur nasional berlaku untuk semua)
       const { data: liburData } = await sb
         .from('hari_libur')
         .select('keterangan')
         .eq('tanggal', todayStr)
         .limit(1);
-    
+
       if (liburData && liburData.length > 0) {
-        return {
+        result = {
           isLiburNasional: true,
           keterangan: liburData[0].keterangan || 'Hari Libur Nasional',
           todayStr,
@@ -3101,45 +3101,87 @@
           jadwalMingguan: {},
           jadwalPulangAwal: {}
         };
+      } else {
+        // 2. Cek hari_tidak_efektif (rentang tanggal_mulai - tanggal_selesai)
+        const { data: tidakEfektifData } = await sb
+          .from('hari_tidak_efektif')
+          .select('keterangan, target')
+          .lte('tanggal_mulai', todayStr)
+          .gte('tanggal_selesai', todayStr);
+
+        // 3. Ambil semua jadwal_mingguan hari ini
+        const { data: mingguanData } = await sb
+          .from('jadwal_mingguan')
+          .select('target_key, status_hari, jam_masuk, toleransi, jam_pulang')
+          .eq('hari', dayInt);
+
+        const jadwalMingguan = {};
+        (mingguanData || []).forEach(row => {
+          jadwalMingguan[String(row.target_key).trim()] = row;
+        });
+
+        // 4. Ambil jadwal_pulang_awal hari ini
+        const { data: pulangAwalData } = await sb
+          .from('jadwal_pulang_awal')
+          .select('target_key, jam_pulang, alasan')
+          .eq('tanggal', todayStr);
+
+        const jadwalPulangAwal = {};
+        (pulangAwalData || []).forEach(row => {
+          jadwalPulangAwal[String(row.target_key).trim()] = row;
+        });
+
+        result = {
+          isLiburNasional: false,
+          todayStr,
+          dayInt,
+          hariTidakEfektif: tidakEfektifData || [],
+          jadwalMingguan,
+          jadwalPulangAwal
+        };
       }
-    
-      // 2. Cek hari_tidak_efektif (rentang tanggal_mulai - tanggal_selesai)
-      const { data: tidakEfektifData } = await sb
-        .from('hari_tidak_efektif')
-        .select('keterangan, target')
-        .lte('tanggal_mulai', todayStr)
-        .gte('tanggal_selesai', todayStr);
-    
-      // 3. Ambil semua jadwal_mingguan hari ini, simpan sebagai map berdasarkan target_key
-      const { data: mingguanData } = await sb
-        .from('jadwal_mingguan')
-        .select('target_key, status_hari, jam_masuk, toleransi, jam_pulang')
-        .eq('hari', dayInt);
-    
-      const jadwalMingguan = {};
-      (mingguanData || []).forEach(row => {
-        jadwalMingguan[String(row.target_key).trim()] = row;
-      });
-    
-      // 4. Ambil jadwal_pulang_awal hari ini, simpan sebagai map berdasarkan target_key
-      const { data: pulangAwalData } = await sb
-        .from('jadwal_pulang_awal')
-        .select('target_key, jam_pulang, alasan')
-        .eq('tanggal', todayStr);
-    
-      const jadwalPulangAwal = {};
-      (pulangAwalData || []).forEach(row => {
-        jadwalPulangAwal[String(row.target_key).trim()] = row;
-      });
-    
-      return {
-        isLiburNasional: false,
-        todayStr,
-        dayInt,
-        hariTidakEfektif: tidakEfektifData || [],
-        jadwalMingguan,
-        jadwalPulangAwal
+
+      // Sinkronkan ke state global agar checkLateStatus / getEffectiveScheduleForUser / evaluateAutoScanMode ikut ter-update
+      todayRawSchedule = result;
+
+      const siswaJadwal = resolveScheduleForUser("SISWA", "SISWA", result);
+      todayScheduleConfig = {
+        dateStr: todayStr,
+        hari: getWibDayNameId(),
+        jamMasuk: siswaJadwal.aktif ? (siswaJadwal.jam_masuk || SISWA_JAM_MASUK_DEFAULT) : SISWA_JAM_MASUK_DEFAULT,
+        toleransi: siswaJadwal.aktif ? Number(siswaJadwal.toleransi || 0) : SISWA_TOLERANSI_DEFAULT,
+        jamPulang: siswaJadwal.aktif ? (siswaJadwal.jam_pulang || "14:00") : "14:00",
+        statusHari: siswaJadwal.aktif ? "Aktif" : "Libur",
+        isPulangAwal: Boolean(siswaJadwal.alasan_pulang_awal),
+        alasanPulangAwal: siswaJadwal.alasan_pulang_awal || ""
       };
+
+      const guruJadwal = resolveScheduleForUser("GURU", "GURU", result);
+      todayGuruScheduleConfig = {
+        dateStr: todayStr,
+        jamMasuk: guruJadwal.aktif ? (guruJadwal.jam_masuk || "07:00") : "07:00",
+        toleransi: guruJadwal.aktif ? Number(guruJadwal.toleransi || 15) : 15,
+        jamPulang: guruJadwal.aktif ? (guruJadwal.jam_pulang || "13:30") : "13:30",
+        statusHari: guruJadwal.aktif ? "Aktif" : "Libur",
+        isPulangAwal: Boolean(guruJadwal.alasan_pulang_awal),
+        alasanPulangAwal: guruJadwal.alasan_pulang_awal || ""
+      };
+
+      const userMap = {};
+      Object.keys(result.jadwalMingguan || {}).forEach(k => {
+        const row = result.jadwalMingguan[k];
+        userMap[k.toUpperCase()] = {
+          jamMasuk: row.jam_masuk,
+          jamPulang: (result.jadwalPulangAwal[k] && result.jadwalPulangAwal[k].jam_pulang) || row.jam_pulang,
+          toleransi: row.toleransi,
+          statusHari: row.status_hari
+        };
+      });
+      todayUserSchedulesMap = userMap;
+
+      saveScheduleCache();
+      evaluateAutoScanMode();
+      return result;
     }
     
     /**
