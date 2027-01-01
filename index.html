@@ -2914,7 +2914,7 @@
           photoEl.classList.remove("hidden");
           photoIconEl.classList.add("hidden");
         } else {
-          photoEl.src = "";
+          photoEl.removeAttribute("src");
           photoEl.classList.add("hidden");
           photoIconEl.classList.remove("hidden");
         }
@@ -4413,15 +4413,14 @@
       const isDirectOutWithoutIn = (effectiveMode === "OUT" && !hasCheckedInToday);
       const lateInfo = checkLateStatus(effectiveMode, waktuScan, cachedProfile, cleanCode);
 
-      if ((!isManualEntry || isDevTest) && isHidSlot) {
+      if (isHidSlot) {
         const initialSyncStatus = isDevTest ? "OK" : (navigator.onLine ? "PENDING" : "OFFLINE");
         updateHidStatusCard({
           rawCode: cleanCode,
           scannerSlot: resolvedSource,
           status: lateInfo.isLate ? "late" : "success",
           badgeText: isDevTest
-            ? `UJI ${slotMeta.suffixText} • ${modeLabel}`
-            : (lateInfo.isLate ? `TERLAMBAT (${slotMeta.suffixText})` : `${slotMeta.suffixText} • ${modeLabel}`),
+            ? `UJI ${slotMeta.suffixText} • ${modeLabel}` : (lateInfo.isLate ? `TERLAMBAT (${slotMeta.suffixText})` : `${slotMeta.suffixText} •${modeLabel}`),
           title: displayNameMain,
           subtitle: displaySubInfo,
           tgStatus: initialSyncStatus,
@@ -5442,6 +5441,22 @@
         const countEl = document.getElementById("scannerCount1");
         if (countEl) {
           countEl.textContent = `S1(CR): ${hidUnitState.count1} • S2(Tab): ${hidUnitState.count2}`;
+        }
+
+        // Tampilkan foto & data scan terakhir dari S1/S2 saat load awal
+        const lastHidLog = mergedLogs.find(i => i.sourceType === "HID_CR" || i.sourceType === "HID_TAB");
+        if (lastHidLog && !hidUnitState.activeCode) {
+          updateHidStatusCard({
+            rawCode: lastHidLog.rawCode,
+            scannerSlot: lastHidLog.sourceType,
+            status: String(lastHidLog.status || "").includes("TERLAMBAT") ? "late" : "success",
+            badgeText: lastHidLog.sourceType === "HID_TAB" ? "S2 • TAB" : "S1 • CR",
+            title: lastHidLog.title,
+            subtitle: lastHidLog.detail,
+            tgStatus: lastHidLog.tgStatus,
+            timeText: lastHidLog.time,
+            incrementCount: false
+          });
         }
 
         renderHistoryList();
