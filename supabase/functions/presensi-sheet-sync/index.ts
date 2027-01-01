@@ -181,11 +181,16 @@ serve(async (req) => {
       for (let i = 1; i < rows.length; i++) {
         const row = rows[i];
         if (!row[0] && !row[1]) continue;
+
+        const kelasJabatan = String(row[3] ?? "-").trim();
+        const peran = /guru|staf|tendik|kepala/i.test(kelasJabatan) ? "Guru" : "Siswa";
+
         data.push({
           tanggal: row[0] ?? "",
           id_user: String(row[1] ?? ""),
           nama: row[2] ?? "",
-          kelas_jabatan: row[3] ?? "",
+          peran: peran,
+          kelas_jabatan: kelasJabatan,
           jam_masuk: formatJamTanpaDetik(row[4]),
           jam_pulang: formatJamTanpaDetik(row[5]),
           status: row[6] ?? "",
