@@ -3440,11 +3440,14 @@
 
         const data = res.data;
         if (!res.error && Array.isArray(data)) {
+          let hasUpdates = false;
           data.forEach(u => {
             if (u.id_user && u.nama) {
-              saveCachedUserProfile(u.id_user, u.nama, u.kelas_jabatan, u.peran || "", u.foto_url || "");
+              saveCachedUserProfile(u.id_user, u.nama, u.kelas_jabatan, u.peran || "", u.foto_url || "", true);
+              hasUpdates = true;
             }
           });
+          if (hasUpdates) persistUsersCache();
           if (isModalOpen("manualAttendanceModal")) {
             populateManualPersonDropdown();
           }
