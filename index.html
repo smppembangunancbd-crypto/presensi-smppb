@@ -65,8 +65,8 @@
       animation: pinShake 0.35s ease-in-out;
     }
 
-    /* Badge status ringkas untuk Sheet / Tele / Push */
-   .sync-badges {
+    /* Badge status ringkas untuk Tele / Push */
+    .sync-badges {
       display: inline-flex;
       flex-wrap: nowrap;
       align-items: center;
@@ -188,7 +188,7 @@
           </div>
         </div>
         <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
-         <!-- Pilihan 1: Verifikasi Identitas / Wajah -->
+          <!-- Pilihan 1: Verifikasi Identitas / Wajah -->
           <button type="button" id="btnHeaderFaceScan" onclick="openFaceScanModal()" class="min-w-[36px] min-h-[36px] p-2 sm:p-2.5 rounded-xl bg-fuchsia-500/20 hover:bg-fuchsia-500/30 active:scale-95 border border-fuchsia-500/40 text-fuchsia-300 text-sm flex items-center justify-center transition" title="Lupa Kartu (Scan Wajah)">
             <i class="fa-solid fa-user-check"></i>
           </button>
@@ -221,15 +221,6 @@
 
     <!-- Konten Utama -->
     <main class="max-w-lg lg:max-w-6xl w-full mx-auto px-3 sm:px-4 py-3 sm:py-4 flex-1 space-y-2.5 sm:space-y-3.5">
-
-      <!-- Peringatan URL GAS (Khusus Admin) -->
-      <div id="alertNoUrl" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-2xl p-3 sm:p-3.5 text-xs text-amber-200 flex items-start gap-2.5 sm:gap-3">
-        <i class="fa-solid fa-triangle-exclamation text-amber-400 text-base mt-0.5 shrink-0"></i>
-        <div class="flex-1 min-w-0">
-          <p class="font-bold text-amber-300">URL Web App Google Apps Script Belum Diatur</p>
-          <p class="mt-0.5 leading-relaxed">Klik tombol <b>URL GAS</b> di kanan atas dan tempelkan link deployment <code>/exec</code> Anda.</p>
-        </div>
-      </div>
 
       <!-- Banner Mode Offline -->
       <div id="offlineBanner" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-2xl px-3 sm:px-3.5 py-2.5 text-[11px] sm:text-xs text-amber-200 flex items-center justify-between gap-2.5">
@@ -414,7 +405,7 @@
               <div class="min-w-0 flex-1">
                 <span id="resultBadge" class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">MENUNGGU SCAN</span>
                 <h2 id="resultTitle" class="font-extrabold text-[13px] sm:text-sm text-white truncate mt-0.5">Arahkan Scanner ke QR Code</h2>
-                <p id="resultDesc" class="text-[11px] sm:text-xs text-slate-400 truncate">Otomatis tersimpan ke Supabase, Notif (TG/Web) &amp; Sheet</p>
+                <p id="resultDesc" class="text-[11px] sm:text-xs text-slate-400 truncate">Otomatis tersimpan ke Supabase &amp; Notif (TG/Web)</p>
               </div>
             </div>
           </div>
@@ -432,10 +423,6 @@
                   <button type="button" id="btnResetAbsenHeader" onclick="openResetAbsenModal()" class="hidden min-h-[28px] px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-[10px] font-extrabold inline-flex items-center gap-1 transition" title="Reset presensi hari ini untuk NIS/NIP tertentu (Mode Dev: ON)">
                     <i class="fa-solid fa-rotate-left"></i>
                     <span>Reset</span>
-                  </button>
-                  <button type="button" id="btnRetryGas" onclick="triggerManualRetryGas()" class="min-h-[28px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-slate-300 text-[10px] font-extrabold inline-flex items-center gap-1 transition" title="Kirim ulang log gagal (GAS_REJECTED) ke Google Sheets">
-                    <i id="retryGasIcon" class="fa-solid fa-cloud-arrow-up"></i>
-                    <span id="retryGasLabel">Retry GAS</span>
                   </button>
                   <button type="button" onclick="fetchLiveAttendanceFeed(true)" class="min-w-[28px] min-h-[28px] p-1 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 text-[11px] flex items-center justify-center" title="Segarkan Sekarang">
                     <i id="liveRefreshIcon" class="fa-solid fa-arrows-rotate"></i>
@@ -510,7 +497,7 @@
             </select>
             <select
               id="devTestBackendSelect"
-              title="Pilih Jalur Uji Coba (Lokal: tanpa Supabase, Notif & Sheet | Online: Supabase, Notif & Sheet)"
+              title="Pilih Jalur Uji Coba (Lokal: tanpa Supabase & Notif | Online: Supabase & Notif)"
               class="min-h-[40px] sm:min-h-0 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-cyan-200 text-xs font-bold focus:outline-none focus:border-amber-400 cursor-pointer"
             >
               <option value="LOCAL_ONLY">Lokal</option>
@@ -569,7 +556,7 @@
         </div>
       </div>
 
-     <!-- Panel Aksi Otomatis (Tanpa Tombol Pindai) -->
+      <!-- Panel Aksi Otomatis (Tanpa Tombol Pindai) -->
       <div id="faceActionAuto" class="space-y-2">
         <p class="w-full py-2 px-3 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-300 text-[11px] text-center font-semibold">
           Wajah otomatis dicocokkan dari foto profil Supabase. Jika tidak cocok, gunakan <b>Input Manual</b>.
@@ -892,24 +879,6 @@
     </div>
   </div>
 
-  <!-- Modal Pengaturan URL GAS (Khusus Admin) -->
-  <div id="configModal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-3.5 sm:p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-4 sm:p-5 space-y-4 shadow-2xl">
-      <div class="flex justify-between items-center pb-2 border-b border-slate-800">
-        <h3 class="font-extrabold text-sm text-white"><i class="fa-solid fa-gear text-emerald-400 mr-1.5"></i> Pengaturan Koneksi Spreadsheet</h3>
-        <button type="button" onclick="toggleConfigModal()" class="min-w-[32px] min-h-[32px] text-slate-400 hover:text-white flex items-center justify-center"><i class="fa-solid fa-xmark text-lg"></i></button>
-      </div>
-      <div class="space-y-2 text-xs text-slate-300">
-        <label class="block font-bold text-slate-200">URL Web App Google Apps Script (<code>/exec</code>)</label>
-        <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/AKfycb.../exec" class="min-h-[42px] w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm sm:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-      </div>
-      <div class="flex justify-end gap-2 pt-2">
-        <button type="button" onclick="toggleConfigModal()" class="min-h-[40px] px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Batal</button>
-        <button type="button" onclick="saveGasUrl()" class="min-h-[40px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">Simpan URL</button>
-      </div>
-    </div>
-  </div>
-
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
@@ -919,7 +888,6 @@
 
     const KIOSK_PIN_CODE = "0790";
     const ADMIN_BYPASS_PIN = "0106";
-    const KIOSK_BACKEND_TOKEN = "SMPPB-GERBANG-2026";
     const KIOSK_SESSION_KEY = "smp_pembangunan_pin_unlocked_v2";
     const DEV_SCAN_TEST_MODE_KEY = "smp_pembangunan_dev_scan_test_mode_v1";
     const FACE_DESCRIPTORS_CACHE_KEY = "smp_pembangunan_face_descriptors_v1";
@@ -963,22 +931,13 @@
       return getSessionRole() === "ADMIN";
     }
 
-    function getActiveKioskBackendToken() {
-      return KIOSK_BACKEND_TOKEN;
-    }
-
     function applyRolePermissions(roleType = "PIKET") {
       const admin = roleType === "ADMIN";
 
-      const btnConfig = document.getElementById("btnConfigGas");
-      const btnRetry = document.getElementById("btnRetryGas");
       const btnResetHeader = document.getElementById("btnResetAbsenHeader");
       const btnToggleDev = document.getElementById("btnToggleDevMode");
       const btnManualHeader = document.getElementById("btnHeaderManualInput");
-      const alertNoUrl = document.getElementById("alertNoUrl");
 
-      if (btnConfig) btnConfig.classList.toggle("hidden", !admin);
-      if (btnRetry) btnRetry.classList.toggle("hidden", !admin);
       if (btnManualHeader) {
         btnManualHeader.classList.remove("hidden");
         btnManualHeader.classList.add("flex");
@@ -987,11 +946,6 @@
       if (btnToggleDev) {
         btnToggleDev.classList.toggle("hidden", !admin);
         btnToggleDev.classList.toggle("inline-flex", admin);
-      }
-      if (alertNoUrl && !admin) {
-        alertNoUrl.classList.add("hidden");
-      } else if (alertNoUrl && admin) {
-        updateUrlAlertVisibility();
       }
       if (typeof syncDevScanTestPanelVisibility === "function") {
         syncDevScanTestPanelVisibility();
@@ -1129,18 +1083,13 @@
       });
     }
 
-    /**
-     * Helper: Memuat gambar dengan aman dari error CORS & tainted canvas
-     */
     async function loadImageCorsSafe(url) {
       const cleanUrl = String(url || "").trim();
       if (!cleanUrl) throw new Error("URL foto kosong");
     
-      // Tambahkan cache-buster ringan agar browser tidak memakai cache tanpa header CORS
       const sep = cleanUrl.includes("?") ? "&" : "?";
       const targetUrl = `${cleanUrl}${sep}cb=${Date.now()}`;
     
-      // Strategi 1: Fetch sebagai Blob lalu buat ObjectURL (paling aman untuk face-api.js)
       try {
         const res = await fetch(targetUrl, {
           mode: "cors",
@@ -1164,7 +1113,6 @@
           img.src = objUrl;
         });
       } catch (fetchErr) {
-        // Strategi 2: Fallback langsung via Image dengan crossOrigin = "anonymous"
         return await new Promise((resolve, reject) => {
           const img = new Image();
           img.crossOrigin = "anonymous";
@@ -1176,28 +1124,23 @@
       }
     }
     
-    /**
-     * Sinkronisasi Face Descriptor dari kolom foto_url di tabel users_public
-     */
     async function syncFaceDescriptorsFromSupabase(forceRefresh = false) {
-      const sb = (typeof getSupabaseClient === "function" ? getSupabaseClient() : null)
+      const sbClient = (typeof getSupabaseClient === "function" ? getSupabaseClient() : null)
         || (typeof getSb === "function" ? getSb() : null)
         || (typeof supabaseClient !== "undefined" ? supabaseClient : null)
         || (typeof window !== "undefined" ? (window.sb || window.supabaseClient) : null);
       
-      if (typeof sb === "undefined" || !sb) {
+      if (typeof sbClient === "undefined" || !sbClient) {
         console.warn("[FaceSync] Supabase client belum siap.");
         return [];
       }
     
-      // Pastikan model face-api.js sudah dimuat
       if (typeof faceapi === "undefined" || !faceapi.nets || !faceapi.nets.tinyFaceDetector) {
         console.warn("[FaceSync] Library face-api.js belum dimuat.");
         return [];
       }
     
-      // 1. Ambil seluruh user yang punya foto_url
-      const { data: users, error } = await sb
+      const { data: users, error } = await sbClient
         .from("users_public")
         .select("id_user, nama, kelas_jabatan, peran, foto_url")
         .not("foto_url", "is", null)
@@ -1213,7 +1156,6 @@
         return [];
       }
     
-      // 2. Muat cache descriptor yang sudah tersimpan di localStorage (1x baca)
       const CACHE_KEY = FACE_DESCRIPTORS_CACHE_KEY;
       let cachedMap = {};
       if (!forceRefresh) {
@@ -1233,12 +1175,10 @@
         const fotoUrl = String(u.foto_url || "").trim();
         if (!code || !fotoUrl) continue;
     
-        // Simpan ke cache profil user (ikut update nama, peran, & foto_url)
         if (typeof saveCachedUserProfile === "function") {
           saveCachedUserProfile(code, u.nama || "", u.kelas_jabatan || "", u.peran || "", fotoUrl);
         }
     
-        // Jika URL foto sama dan descriptor sudah ada di cache, langsung pakai!
         const existing = cachedMap[code];
         if (!forceRefresh && existing && existing.foto_url === fotoUrl && Array.isArray(existing.descriptor)) {
           results.push({
@@ -1250,7 +1190,6 @@
           continue;
         }
     
-        // Ekstrak descriptor baru dari foto_url
         try {
           const img = await loadImageCorsSafe(fotoUrl);
           const detection = await faceapi
@@ -1285,7 +1224,6 @@
         }
       }
     
-      // 3. Perbarui memori & simpan cache descriptor ke localStorage
       if (typeof window !== "undefined") {
         window.__faceDescriptorsCache = results;
       }
@@ -1734,6 +1672,7 @@
         if (btn) btn.disabled = false;
       }
     }
+
     async function resetUserFace(idUser) {
       const cleanId = String(idUser || "").trim().toUpperCase();
       if (!cleanId) return;
@@ -1780,7 +1719,7 @@
           "success",
           "RESET WAJAH SELESAI",
           displayUser,
-          `Data wajah (${idUser}) sudah dihapus dari Supabase & cache lokal.`,
+          `Data wajah (${idUser}) sudah dihapus dari cache lokal.`,
           idUser
         );
       } catch (err) {
@@ -2221,7 +2160,7 @@
       }
 
       if (!navigator.onLine) {
-        showResetFeedback("Tidak ada koneksi internet. Hubungkan internet agar database Supabase & Sheet ikut terhapus.", false);
+        showResetFeedback("Tidak ada koneksi internet. Hubungkan internet agar database Supabase ikut terhapus.", false);
         return;
       }
 
@@ -2283,46 +2222,6 @@
           messageResult = deletedCount > 0
             ? `Supabase: ${deletedCount} log dihapus (${idUser}).`
             : `Supabase: 0 log ditemukan untuk ${idUser}.`;
-        }
-
-        const gasUrl = typeof getGasUrl === "function" ? getGasUrl() : "";
-        if (gasUrl && gasUrl.startsWith("http")) {
-          try {
-            const gasRes = await fetch(gasUrl, {
-              method: "POST",
-              headers: { "Content-Type": "text/plain;charset=utf-8" },
-              body: JSON.stringify({
-                action: "reset_scan_today",
-                token: typeof getActiveKioskBackendToken === "function" ? getActiveKioskBackendToken() : "",
-                id_user: idUser,
-                mode: mode,
-                tanggal: todayDate
-              })
-            });
-            const gasText = await gasRes.text();
-            let gasJson = null;
-            try {
-              gasJson = JSON.parse(gasText);
-            } catch (parseErr) {}
-
-            if (gasJson && gasJson.success) {
-              const sheetAffected =
-                Number(gasJson.deleted_count ?? gasJson.deleted ?? 0) +
-                Number(gasJson.updated_count ?? 0);
-              messageResult += sheetAffected > 0
-                ? ` Sheet Presensi: ${sheetAffected} data dihapus.`
-                : ` Sheet Presensi: tidak ada baris cocok (${todayDate}).`;
-            } else {
-              const errDetail = (gasJson && gasJson.message)
-                ? gasJson.message
-                : "Respon GAS bukan JSON (cek versi deployment GAS).";
-              messageResult += ` [Sheet Gagal: ${errDetail}]`;
-            }
-          } catch (gasErr) {
-            messageResult += ` [Koneksi GAS Error: ${gasErr.message}]`;
-          }
-        } else {
-          messageResult += " [URL GAS belum diatur]";
         }
 
         clearUserLocalAttendanceState(idUser, mode);
@@ -2682,12 +2581,10 @@
     const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
     const SUPABASE_API_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
     const EDGE_PRESENSI_ENGINE_URL = `${SUPABASE_URL}/functions/v1/presensi-engine`;
-    const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbxoHDxpP-2ozkzJWzfujR8SA2iqJc-ToHCo5cLsNFTFD3r5EyIWtqItsxrvxPbBGnM/exec";
 
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_API_KEY);
     window.sb = sb;
 
-    const GAS_URL_KEY = "smp_pembangunan_gas_webapp_url";
     const DAILY_LOCK_PREFIX = "smp_pembangunan_absen_harian_";
     const OFFLINE_QUEUE_KEY = "smp_pembangunan_offline_sync_queue_v1";
     const USERS_CACHE_KEY = "smp_pembangunan_users_cache_v2";
@@ -2743,6 +2640,23 @@
         weekday: "short"
       }).format(new Date());
       return dayStr === "Fri" ? 5 : 1;
+    }
+
+    function getWibDayNameId() {
+      const dayMap = {
+        Sun: "Minggu",
+        Mon: "Senin",
+        Tue: "Selasa",
+        Wed: "Rabu",
+        Thu: "Kamis",
+        Fri: "Jumat",
+        Sat: "Sabtu"
+      };
+      const shortDay = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Asia/Jakarta",
+        weekday: "short"
+      }).format(new Date());
+      return dayMap[shortDay] || "Senin";
     }
 
     function renderWibClockUI() {
@@ -2837,10 +2751,7 @@
 
     let syncQueue = [];
     let isSyncWorkerRunning = false;
-    let isManualRetryGasRunning = false;
-    let failedGasCountToday = 0;
     let offlineRetryTimer = null;
-    let autoGasRetryTimer = null;
     let livePollTimer = null;
     let isFetchingLiveFeed = false;
 
@@ -3007,12 +2918,11 @@
       }
       if (countEl) countEl.textContent = `S1(CR): ${hidUnitState.count1} • S2(Tab): ${hidUnitState.count2}`;
     
-      const gsVal = params.gsheetStatus || "";
       const tgVal = params.tgStatus || "";
       const rawSub = String(params.subtitle || "").trim();
       const cleanSubText = /^lupa\s*kartu$/i.test(rawSub) ? "" : rawSub;
-      const badgesHtml = (gsVal || tgVal || params.rawCode)
-        ? buildSyncBadgesHtml(gsVal || "PENDING", tgVal || "PENDING")
+      const badgesHtml = (tgVal || params.rawCode)
+        ? buildSyncBadgesHtml(tgVal || "PENDING")
         : "";
     
       nameEl.textContent = params.title || "Terdeteksi";
@@ -3119,73 +3029,70 @@
       } catch (e) {}
     }
 
-    async function fetchTodayScheduleFromGas() {
+    async function fetchTodayScheduleFromSupabase() {
       if (!isAuthenticated || !navigator.onLine) return;
-      const gasUrl = getGasUrl();
-      if (!gasUrl || !gasUrl.startsWith("http")) return;
+      const todayStr = getTodayWibDateStr();
+      const hariIni = getWibDayNameId();
 
-      const actionsToTry = ["liveFeed", "getSchedule"];
-      for (const actionName of actionsToTry) {
-        try {
-          const sep = gasUrl.includes("?") ? "&" : "?";
-          const res = await fetch(`${gasUrl}${sep}action=${encodeURIComponent(actionName)}`, { cache: "no-store" });
-          const json = await res.json();
-          const todayStr = getTodayWibDateStr();
+      try {
+        const [
+          liburRes,
+          tidakEfektifRes,
+          mingguanRes,
+          pulangAwalRes
+        ] = await Promise.all([
+          sb.from("hari_libur").select("*").eq("tanggal", todayStr).maybeSingle(),
+          sb.from("hari_tidak_efektif").select("*").eq("tanggal", todayStr).maybeSingle(),
+          sb.from("jadwal_mingguan").select("*").eq("hari", hariIni).maybeSingle(),
+          sb.from("jadwal_pulang_awal").select("*").eq("tanggal", todayStr).maybeSingle()
+        ]);
 
-          if (!json || json.success === false) continue;
+        const libur = !liburRes.error ? liburRes.data : null;
+        const tidakEfektif = !tidakEfektifRes.error ? tidakEfektifRes.data : null;
+        const mingguan = !mingguanRes.error ? mingguanRes.data : null;
+        const pulangAwal = !pulangAwalRes.error ? pulangAwalRes.data : null;
 
-          const root = (json.data && typeof json.data === "object") ? json.data : json;
-          const schedContainer = (root.schedule && typeof root.schedule === "object") ? root.schedule : root;
+        let statusHari = "Aktif";
+        if (libur || tidakEfektif) {
+          statusHari = "Libur";
+        }
 
-          const s = schedContainer.siswa || json.schedule || json.siswaSchedule || null;
-          if (s && typeof s === "object") {
-            todayScheduleConfig = {
-              dateStr: todayStr,
-              hari: String(s.hari || ""),
-              jamMasuk: SISWA_JAM_MASUK_DEFAULT,
-              toleransi: SISWA_TOLERANSI_DEFAULT,
-              jamPulang: String(s.jamPulang || "14:00").replace(/\./g, ":"),
-              statusHari: String(s.statusHari || "Aktif"),
-              isPulangAwal: Boolean(s.isPulangAwal),
-              alasanPulangAwal: String(s.alasanPulangAwal || "").trim()
-            };
-          }
+        const isPulangAwal = Boolean(pulangAwal);
+        const alasanPulangAwal = pulangAwal
+          ? String(pulangAwal.alasan || pulangAwal.keterangan || pulangAwal.nama_kegiatan || "Pulang Awal").trim()
+          : "";
 
-          const g = schedContainer.guru || json.guruSchedule || null;
-          if (g && typeof g === "object") {
-            const tolGuru = Number(g.toleransi);
-            todayGuruScheduleConfig = {
-              dateStr: todayStr,
-              jamMasuk: String(g.jamMasuk || "07:00").replace(/\./g, ":"),
-              toleransi: !isNaN(tolGuru) ? tolGuru : 15,
-              jamPulang: String(g.jamPulang || buildDefaultGuruSchedule().jamPulang).replace(/\./g, ":"),
-              statusHari: String(g.statusHari || todayScheduleConfig.statusHari || "Aktif"),
-              isPulangAwal: Boolean(g.isPulangAwal),
-              alasanPulangAwal: String(g.alasanPulangAwal || "").trim()
-            };
-          } else {
-            const defGuru = buildDefaultGuruSchedule();
-            todayGuruScheduleConfig = Object.assign({}, defGuru, {
-              statusHari: todayScheduleConfig.statusHari || "Aktif"
-            });
-          }
+        const jamPulangMingguan = mingguan
+          ? String(mingguan.jam_pulang || mingguan.jam_pulang_siswa || "14:00").replace(/\./g, ":")
+          : "14:00";
 
-          const mergedUserSchedules = Object.assign(
-            {},
-            normalizeUserSchedulesPayload(json.guruSchedules),
-            normalizeUserSchedulesPayload(json.userSchedules),
-            normalizeUserSchedulesPayload(schedContainer.byUserId),
-            normalizeUserSchedulesPayload(root.userSchedules)
-          );
+        const jamPulangFinal = (pulangAwal && (pulangAwal.jam_pulang || pulangAwal.jam_pulang_awal))
+          ? String(pulangAwal.jam_pulang || pulangAwal.jam_pulang_awal).replace(/\./g, ":")
+          : jamPulangMingguan;
 
-          if (Object.keys(mergedUserSchedules).length > 0) {
-            todayUserSchedulesMap = mergedUserSchedules;
-          }
+        todayScheduleConfig = {
+          dateStr: todayStr,
+          hari: hariIni,
+          jamMasuk: SISWA_JAM_MASUK_DEFAULT,
+          toleransi: SISWA_TOLERANSI_DEFAULT,
+          jamPulang: jamPulangFinal,
+          statusHari,
+          isPulangAwal,
+          alasanPulangAwal
+        };
 
-          saveScheduleCache();
-          evaluateAutoScanMode();
-          break;
-        } catch (e) {}
+        const defGuru = buildDefaultGuruSchedule();
+        todayGuruScheduleConfig = Object.assign({}, defGuru, {
+          dateStr: todayStr,
+          statusHari,
+          jamMasuk: (mingguan && mingguan.jam_masuk_guru) ? String(mingguan.jam_masuk_guru).replace(/\./g, ":") : defGuru.jamMasuk,
+          jamPulang: (mingguan && mingguan.jam_pulang_guru) ? String(mingguan.jam_pulang_guru).replace(/\./g, ":") : defGuru.jamPulang
+        });
+
+        saveScheduleCache();
+        evaluateAutoScanMode();
+      } catch (e) {
+        console.warn("[Schedule] Gagal memuat jadwal dari Supabase:", e);
       }
     }
 
@@ -3370,151 +3277,6 @@
       }
     }
 
-    function updateRetryGasButtonUI() {
-      const btn = document.getElementById("btnRetryGas");
-      const icon = document.getElementById("retryGasIcon");
-      const label = document.getElementById("retryGasLabel");
-      if (!btn || !icon || !label) return;
-
-      btn.disabled = isManualRetryGasRunning;
-
-      if (isManualRetryGasRunning) {
-        btn.className = "min-h-[28px] px-2 py-1 rounded-lg bg-amber-500/25 border border-amber-500/50 text-amber-200 text-[10px] font-extrabold inline-flex items-center gap-1 cursor-wait";
-        icon.className = "fa-solid fa-spinner fa-spin";
-        return;
-      }
-
-      if (failedGasCountToday > 0) {
-        btn.className = "min-h-[28px] px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 text-[10px] font-extrabold inline-flex items-center gap-1 transition";
-        icon.className = "fa-solid fa-cloud-arrow-up";
-        label.textContent = `Retry GAS (${failedGasCountToday})`;
-      } else {
-        btn.className = "min-h-[28px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[10px] font-extrabold inline-flex items-center gap-1 transition";
-        icon.className = "fa-solid fa-cloud-arrow-up";
-        label.textContent = "Retry GAS";
-      }
-    }
-
-    async function runGasRetryBatchLoop(isManualUserClick = false) {
-      if (!navigator.onLine) return { synced: 0, failed: 0 };
-
-      let totalSynced = 0;
-      let totalFailed = 0;
-      let batch = 1;
-      const todayDate = getTodayWibDateStr();
-      const label = document.getElementById("retryGasLabel");
-
-      while (true) {
-        if (label) label.textContent = `Sync B${batch}...`;
-        const res = await fetch(EDGE_PRESENSI_ENGINE_URL, {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${SUPABASE_API_KEY}`,
-            "apikey": SUPABASE_API_KEY,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            action: "retry_gas",
-            tanggal: todayDate,
-            limit: 10
-          })
-        });
-
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
-
-        const data = await res.json();
-        totalSynced += Number(data.synced || 0);
-        totalFailed = Number(data.failed || 0);
-
-        if (!data.remaining || Number(data.synced || 0) === 0) {
-          break;
-        }
-        batch++;
-      }
-
-      await fetchLiveAttendanceFeed(true);
-
-      if (isManualUserClick) {
-        if (totalSynced > 0) {
-          showResult(
-            "success",
-            "RETRY GAS SELESAI",
-            `${totalSynced} Data Berhasil Masuk Spreadsheet`,
-            totalFailed > 0
-              ? `Masih tersisa ${totalFailed} antrean yang belum siap, akan dicoba ulang otomatis.`
-              : "Seluruh antrean GAS_REJECTED hari ini sudah tersinkron."
-          );
-        } else {
-          showResult(
-            "success",
-            "SHEET SUDAH SINKRON",
-            "Tidak Ada Antrean GAS_REJECTED",
-            "Seluruh data kehadiran hari ini sudah tersimpan di Google Sheets."
-          );
-        }
-      }
-
-      return { synced: totalSynced, failed: totalFailed };
-    }
-
-    function scheduleAutoGasRetryAfterSync() {
-      if (!isAuthenticated || !navigator.onLine) return;
-      if (autoGasRetryTimer) clearTimeout(autoGasRetryTimer);
-
-      autoGasRetryTimer = setTimeout(async () => {
-        if (!isAuthenticated || !navigator.onLine || isManualRetryGasRunning || syncQueue.length > 0) return;
-        await fetchLiveAttendanceFeed(false);
-        if (failedGasCountToday <= 0) return;
-
-        isManualRetryGasRunning = true;
-        updateRetryGasButtonUI();
-        try {
-          await runGasRetryBatchLoop(false);
-        } catch (e) {
-        } finally {
-          isManualRetryGasRunning = false;
-          updateRetryGasButtonUI();
-        }
-      }, 1500);
-    }
-
-    async function triggerManualRetryGas() {
-      if (!isAdminSession()) {
-        denyNonAdminAccess("Retry GAS manual");
-        return;
-      }
-
-      if (isManualRetryGasRunning) return;
-      if (!navigator.onLine) {
-        showResult("error", "OFFLINE", "Tidak Ada Koneksi Internet", "Hubungkan internet terlebih dahulu sebelum menjalankan Retry GAS.");
-        return;
-      }
-
-      isManualRetryGasRunning = true;
-      const label = document.getElementById("retryGasLabel");
-      if (label) label.textContent = "Sync GAS...";
-      updateRetryGasButtonUI();
-
-      try {
-        if (syncQueue.length > 0) {
-          await processSyncQueue();
-        }
-        await runGasRetryBatchLoop(true);
-      } catch (err) {
-        showResult(
-          "error",
-          "GAGAL RETRY GAS",
-          "Koneksi Edge Function Terganggu",
-          `Silakan klik Retry GAS kembali (${err.message || err}).`
-        );
-      } finally {
-        isManualRetryGasRunning = false;
-        updateRetryGasButtonUI();
-      }
-    }
-
     function isAnyBlockingOverlayOpen() {
       const activeEl = document.activeElement;
       const isInteractingWithDevPanel = Boolean(
@@ -3522,7 +3284,6 @@
       );
       return (
         isInteractingWithDevPanel ||
-        isModalOpen("configModal") ||
         isModalOpen("manualPinGateModal") ||
         isModalOpen("manualAttendanceModal") ||
         isModalOpen("modalResetAbsen") ||
@@ -3808,13 +3569,12 @@
     window.addEventListener("online", () => {
       updateNetworkUI();
       if (!isAuthenticated) return;
-      fetchTodayScheduleFromGas();
+      fetchTodayScheduleFromSupabase();
       syncUsersDirectoryFromSupabase();
       syncFaceDescriptorsFromSupabase();
       if (syncQueue.length > 0) {
         processSyncQueue();
       } else {
-        scheduleAutoGasRetryAfterSync();
         fetchLiveAttendanceFeed(false);
       }
     });
@@ -3848,10 +3608,6 @@
     });
 
     function bootstrapScannerApp() {
-      try { localStorage.removeItem(GAS_URL_KEY); } catch (e) {}
-      const gasInp = document.getElementById("gasUrlInput");
-      if (gasInp) gasInp.value = DEFAULT_GAS_URL;
-      updateUrlAlertVisibility();
       applyRolePermissions(getSessionRole() || "PIKET");
 
       renderWibClockUI();
@@ -3863,15 +3619,14 @@
       loadOfflineQueue();
       updateNetworkUI();
       updateSyncBadge();
-      updateRetryGasButtonUI();
 
       if (navigator.onLine) {
-        fetchTodayScheduleFromGas();
+        fetchTodayScheduleFromSupabase();
         syncUsersDirectoryFromSupabase();
         syncFaceDescriptorsFromSupabase();
       }
       setInterval(() => {
-        if (navigator.onLine) fetchTodayScheduleFromGas();
+        if (navigator.onLine) fetchTodayScheduleFromSupabase();
       }, 180000);
 
       const isAndroidOrMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") || window.innerWidth < 768;
@@ -3912,52 +3667,6 @@
       setTimeout(() => {
         if (navigator.onLine) ensureFaceModelsLoaded().catch(() => {});
       }, 2500);
-    }
-
-    function getGasUrl() {
-      return DEFAULT_GAS_URL.trim();
-    }
-
-    function updateUrlAlertVisibility() {
-      const alertEl = document.getElementById("alertNoUrl");
-      if (!alertEl) return;
-      if (!isAdminSession()) {
-        alertEl.classList.add("hidden");
-        return;
-      }
-      const hasUrl = getGasUrl().startsWith("http");
-      alertEl.classList.toggle("hidden", hasUrl);
-    }
-
-    function toggleConfigModal() {
-      if (!isAdminSession()) {
-        denyNonAdminAccess("pengaturan URL GAS");
-        return;
-      }
-
-      const modal = document.getElementById("configModal");
-      modal.classList.toggle("hidden");
-      modal.classList.toggle("flex");
-      if (modal.classList.contains("hidden")) {
-        keepScannerInputFocused();
-      }
-    }
-
-    function saveGasUrl() {
-      if (!isAdminSession()) {
-        denyNonAdminAccess("penyimpanan URL GAS");
-        return;
-      }
-
-      const val = document.getElementById("gasUrlInput").value.trim();
-      localStorage.setItem(GAS_URL_KEY, val);
-      updateUrlAlertVisibility();
-      toggleConfigModal();
-      if (navigator.onLine) {
-        fetchTodayScheduleFromGas();
-        processSyncQueue();
-        fetchLiveAttendanceFeed(true);
-      }
     }
 
     function timeToMinutes(hhmm) {
@@ -4665,7 +4374,6 @@
             : (lateInfo.isLate ? `TERLAMBAT (${slotMeta.suffixText})` : `${slotMeta.suffixText} • ${modeLabel}`),
           title: displayNameMain,
           subtitle: displaySubInfo,
-          gsheetStatus: initialSyncStatus,
           tgStatus: initialSyncStatus,
           timeText: timeNow,
           incrementCount: true
@@ -4678,7 +4386,7 @@
         const simBadge = lateInfo.isLate
           ? `LOKAL TERLAMBAT • ${modeLabel}`
           : `LOKAL • ${modeLabel}`;
-        const simDesc = `Uji coba lokal (${resolvedSourceLabel}) • Tanpa Supabase, Notif & Sheet`;
+        const simDesc = `Uji coba lokal (${resolvedSourceLabel}) • Tanpa Supabase & Notif`;
         const logId = "dev_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
 
         showResult(lateInfo.isLate ? "late" : "success", simBadge, displayTitleFull, simDesc, cleanCode);
@@ -4701,7 +4409,7 @@
         prependHistory(
           waktuScan,
           displayTitleFull,
-          `[LOKAL] Presensi ${modeLabel} • ${resolvedSourceLabel} • Tanpa Supabase, Notif & Sheet`,
+          `[LOKAL] Presensi ${modeLabel} • ${resolvedSourceLabel} • Tanpa Supabase & Notif`,
           true,
           logId,
           lateInfo.isLate ? "TERLAMBAT (LOKAL)" : "LOKAL",
@@ -4761,7 +4469,7 @@
       
       const historyDetail = isOfflineNow
         ? `${shortLabel} • Offline ⏳`
-        : `${shortLabel} • Sheet ⏳ • Notif ⏳`;
+        : `${shortLabel} • Notif ⏳`;
 
       prependHistory(
         waktuScan,
@@ -4828,7 +4536,6 @@
           }
     
           try {
-            // 1. Lengkapi cache profil user (termasuk peran & foto_url) jika belum lengkap
             let effectiveProfile = getCachedUserProfile(job.code);
             if (!effectiveProfile || !effectiveProfile.nama || !effectiveProfile.foto_url) {
               const userRes = await sb
@@ -4850,7 +4557,6 @@
               }
             }
     
-            // 2. Siapkan nilai untuk 1 baris scan_logs (kolom asli)
             const tanggalScan = job.tanggalScan || getTodayWibDateStr();
             const waktuScan = String(job.waktuScan || "00:00").slice(0, 5);
             const timeHMS = String(job.timeNow || `${waktuScan}:00`).padEnd(8, ":00").slice(0, 8);
@@ -4872,7 +4578,6 @@
             if (job.isOfflineScan) keteranganParts.push(`Offline Scan (${tanggalScan} ${waktuScan} WIB)`);
             const keteranganVal = keteranganParts.length > 0 ? keteranganParts.join(" • ") : null;
     
-            // 3. Cari baris user hari ini berdasarkan kolom `tanggal`
             const { data: existingRow, error: findErr } = await sb
               .from("scan_logs")
               .select("id, mode, jam_masuk, jam_pulang, metode_masuk, metode_pulang, alasan, status_kehadiran, keterangan")
@@ -4892,7 +4597,6 @@
                 mode: job.mode,
                 metode: metodeVal,
                 updated_at: nowIso,
-                gsheet_status: "PENDING",
                 tg_push_status: "PENDING"
               };
     
@@ -4948,7 +4652,6 @@
                 alasan: alasanVal,
                 status_kehadiran: statusVal,
                 keterangan: keteranganVal,
-                gsheet_status: "PENDING",
                 tg_push_status: "PENDING",
                 updated_at: nowIso
               };
@@ -4963,7 +4666,6 @@
     
             if (dbErr) throw new Error(dbErr.message);
     
-            // 4. Hapus job yang berhasil dari antrean lokal
             syncQueue.shift();
             persistOfflineQueue();
             updateSyncBadge();
@@ -5060,201 +4762,176 @@
       const photoEl = document.getElementById(`notifPhoto_${safeKey}`);
       const iconEl = document.getElementById(`notifIcon_${safeKey}`);
       const badgeEl = document.getElementById(`notifStatusBadgeIcon_${safeKey}`);
-
       if (photoEl) {
-        photoEl.onerror = null;
-        photoEl.onload = null;
-        photoEl.removeAttribute("src");
         photoEl.classList.add("hidden");
-        photoEl.classList.remove("block");
-        photoEl.style.display = "none";
+        photoEl.removeAttribute("src");
       }
-      if (iconEl) {
-        iconEl.classList.remove("hidden");
-        iconEl.style.display = "";
-      }
-      if (badgeEl) {
-        badgeEl.classList.add("hidden");
-      }
+      if (iconEl) iconEl.classList.remove("hidden");
+      if (badgeEl) badgeEl.classList.add("hidden");
     };
 
-    function resolveValidNotifPhotoUrl(rawUrl) {
-      const trimmed = String(rawUrl || "").trim();
-      if (!trimmed) return "";
+    function renderCenterNotif(opts) {
+      const slotMeta = getScannerSlotMeta(opts.sourceType);
+      const slotKey = slotMeta.cardSlot;
 
-      if (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(trimmed)) {
-        return trimmed;
+      const cardEl = document.getElementById(`notifSlotCard_${slotKey}`);
+      const tagEl = document.getElementById(`notifSourceTag_${slotKey}`);
+      const timerEl = document.getElementById(`notifTimer_${slotKey}`);
+      const circle = document.getElementById(`notifIconCircle_${slotKey}`);
+      const photo = document.getElementById(`notifPhoto_${slotKey}`);
+      const icon = document.getElementById(`notifIcon_${slotKey}`);
+      const statusBadgeIcon = document.getElementById(`notifStatusBadgeIcon_${slotKey}`);
+      const badge = document.getElementById(`notifBadge_${slotKey}`);
+      const nameEl = document.getElementById(`notifName_${slotKey}`);
+      const subInfoEl = document.getElementById(`notifSubInfo_${slotKey}`);
+      const detailEl = document.getElementById(`notifDetail_${slotKey}`);
+      const lateNoteEl = document.getElementById(`notifLateNote_${slotKey}`);
+
+      if (!cardEl || !circle || !icon || !badge || !nameEl || !detailEl) return;
+
+      clearSlotTimers(slotKey);
+      notifSlotVisible[slotKey] = true;
+      activeNotifSlotCode[slotKey] = String(opts.rawCode || "").trim().toUpperCase();
+
+      if (tagEl) {
+        tagEl.textContent = opts.sourceLabel || slotMeta.overlayTag;
       }
 
-      try {
-        const parsed = new URL(trimmed, window.location.origin);
-        const isHttp = parsed.protocol === "https:" || parsed.protocol === "http:";
-        const isRootPage =
-          parsed.origin === window.location.origin &&
-          (parsed.pathname === "/" || parsed.pathname === "") &&
-          !parsed.search;
+      const cachedProfile = opts.rawCode ? getCachedUserProfile(opts.rawCode) : null;
+      const userPhotoUrl = (cachedProfile && cachedProfile.foto_url) ? cachedProfile.foto_url : "";
+      const hasPhoto = Boolean(photo && userPhotoUrl);
 
-        if (!isHttp || isRootPage) return "";
-        return parsed.href;
-      } catch {
-        return "";
-      }
-    }
-
-    function renderCenterNotif(item) {
-      const slotMeta = getScannerSlotMeta(item.sourceType || item.sourceLabel);
-      const cardSlotKey = slotMeta.cardSlot;
-      const isCenterSlot = cardSlotKey === "CENTER";
-
-      const card = document.getElementById(`notifSlotCard_${cardSlotKey}`);
-      const sourceTag = document.getElementById(`notifSourceTag_${cardSlotKey}`);
-      const timerBadge = document.getElementById(`notifTimer_${cardSlotKey}`);
-      const circle = document.getElementById(`notifIconCircle_${cardSlotKey}`);
-      const icon = document.getElementById(`notifIcon_${cardSlotKey}`);
-      const badge = document.getElementById(`notifBadge_${cardSlotKey}`);
-      const nameEl = document.getElementById(`notifName_${cardSlotKey}`);
-      const subEl = document.getElementById(`notifSubInfo_${cardSlotKey}`);
-      const detailEl = document.getElementById(`notifDetail_${cardSlotKey}`);
-      const lateNoteEl = document.getElementById(`notifLateNote_${cardSlotKey}`);
-      if (!card) return;
-
-      const photoEl = document.getElementById(`notifPhoto_${cardSlotKey}`);
-      const badgeIconWrap = document.getElementById(`notifStatusBadgeIcon_${cardSlotKey}`);
-      const profileForPhoto = item.rawCode ? getCachedUserProfile(item.rawCode) : null;
-      const rawPhotoUrl =
-        item.fotoUrl ??
-        item.foto_url ??
-        (profileForPhoto && profileForPhoto.foto_url) ??
-        "";
-      const userPhotoUrl = resolveValidNotifPhotoUrl(rawPhotoUrl);
-      const hasPhoto = Boolean(userPhotoUrl);
-
-      activeNotifSlotCode[cardSlotKey] = item.rawCode || "";
-      if (sourceTag) {
-        sourceTag.textContent = item.sourceLabel || slotMeta.overlayTag;
+      if (photo) {
+        photo.onerror = () => window.handleNotifPhotoError(slotKey);
+        if (hasPhoto) {
+          photo.src = userPhotoUrl;
+          photo.classList.remove("hidden");
+          icon.classList.add("hidden");
+        } else {
+          photo.classList.add("hidden");
+          photo.removeAttribute("src");
+          icon.classList.remove("hidden");
+        }
       }
 
-      if (item.kind === "error") {
-        card.className = isCenterSlot
+      let badgeGlyphClass = "fa-solid fa-check";
+      let badgeBubbleColorClass = "bg-emerald-500 text-slate-950";
+      let sizeCls = slotKey === "CENTER"
+        ? "w-24 h-24 sm:w-28 sm:h-28"
+        : "w-20 h-20 sm:w-24 sm:h-24";
+
+      if (opts.kind === "error") {
+        cardEl.className = slotKey === "CENTER"
           ? "fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-1.75rem)] max-w-md bg-slate-900 border-2 border-rose-500 rounded-3xl p-5 sm:p-6 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all"
-          : "bg-slate-900 border-2 border-rose-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all opacity-100";
-        circle.className = "relative w-full h-full rounded-full bg-rose-500 text-white flex items-center justify-center text-3xl sm:text-4xl shadow-lg overflow-hidden ring-4 ring-rose-400/50";
-        icon.className = "fa-solid fa-xmark";
+          : "bg-slate-900 border-2 border-rose-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all visible opacity-100";
+        circle.className = `relative ${sizeCls} mx-auto rounded-full bg-rose-500 text-white flex items-center justify-center text-2xl sm:text-3xl shadow-lg overflow-hidden ring-4 ring-rose-500/40`;
+        icon.className = hasPhoto ? "hidden fa-solid fa-xmark" : "fa-solid fa-xmark";
+        badgeGlyphClass = "fa-solid fa-xmark";
+        badgeBubbleColorClass = "bg-rose-500 text-white";
         badge.className = "inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-rose-500/20 text-rose-300";
-        badge.textContent = "PRESENSI DITOLAK";
-        nameEl.textContent = item.title;
-        detailEl.textContent = item.detail;
-        subEl.classList.add("hidden");
-        lateNoteEl.classList.add("hidden");
+        badge.textContent = "PRESENSI DITOLAK / DUPLIKAT";
+      } else if (opts.isLate) {
+        cardEl.className = slotKey === "CENTER"
+          ? "fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-1.75rem)] max-w-md bg-slate-900 border-2 border-amber-500 rounded-3xl p-5 sm:p-6 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all"
+          : "bg-slate-900 border-2 border-amber-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all visible opacity-100";
+        circle.className = `relative ${sizeCls} mx-auto rounded-full bg-amber-500 text-slate-950 flex items-center justify-center text-2xl sm:text-3xl shadow-lg overflow-hidden ring-4 ring-amber-400/50`;
+        icon.className = hasPhoto ? "hidden fa-solid fa-clock" : "fa-solid fa-clock";
+        badgeGlyphClass = "fa-solid fa-clock";
+        badgeBubbleColorClass = "bg-amber-500 text-slate-950";
+        badge.className = "inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300";
+        badge.textContent = "MASUK • TERLAMBAT";
       } else {
-        const isLate = Boolean(item.isLate);
-        const isOut = item.mode === "OUT";
-        const isPulangAwal = isOut && Boolean(item.isPulangAwal);
-        const isFaceSlot = slotMeta.code === "FACE";
-        const isManualSlot = slotMeta.code === "MANUAL";
-        const isTabSlot = cardSlotKey === "HID_TAB";
+        const isOut = opts.mode === "OUT";
+        let borderColor = slotKey === "HID_TAB"
+          ? (isOut ? "border-sky-400" : "border-cyan-400")
+          : slotKey === "CENTER"
+            ? (isOut ? "border-indigo-400" : "border-purple-400")
+            : (isOut ? "border-blue-500" : "border-emerald-500");
 
-        if (isLate) {
-          card.className = isCenterSlot
-            ? "fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-1.75rem)] max-w-md bg-slate-900 border-2 border-amber-500 rounded-3xl p-5 sm:p-6 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all"
-            : "bg-slate-900 border-2 border-amber-500 rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all opacity-100";
-          circle.className = "relative w-full h-full rounded-full bg-amber-500 text-slate-950 flex items-center justify-center text-3xl sm:text-4xl shadow-lg overflow-hidden ring-4 ring-amber-400/50";
-          icon.className = "fa-solid fa-clock";
-          badge.className = "inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300";
-          badge.textContent = "PRESENSI MASUK • TERLAMBAT";
-          lateNoteEl.textContent = `Catatan: ${item.lateText || "Melewati batas waktu masuk"}`;
+        let circleBg = slotKey === "HID_TAB"
+          ? "bg-cyan-500 text-slate-950 ring-cyan-400/40"
+          : slotKey === "CENTER"
+            ? "bg-purple-500 text-white ring-purple-400/40"
+            : (isOut ? "bg-blue-500 text-white ring-blue-400/40" : "bg-emerald-500 text-slate-950 ring-emerald-400/40");
+
+        let badgeColor = slotKey === "HID_TAB"
+          ? "bg-cyan-500/20 text-cyan-300"
+          : slotKey === "CENTER"
+            ? "bg-purple-500/20 text-purple-300"
+            : (isOut ? "bg-blue-500/20 text-blue-300" : "bg-emerald-500/20 text-emerald-300");
+
+        cardEl.className = slotKey === "CENTER"
+          ? `fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-1.75rem)] max-w-md bg-slate-900 border-2 ${borderColor} rounded-3xl p-5 sm:p-6 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all`
+          : `bg-slate-900 border-2 ${borderColor} rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all visible opacity-100`;
+        circle.className = `relative ${sizeCls} mx-auto rounded-full ${circleBg} flex items-center justify-center text-2xl sm:text-3xl shadow-lg overflow-hidden ring-4`;
+        icon.className = hasPhoto
+          ? `hidden fa-solid ${isOut ? "fa-right-from-bracket" : "fa-check"}`
+          : `fa-solid ${isOut ? "fa-right-from-bracket" : "fa-check"}`;
+        badgeGlyphClass = isOut ? "fa-solid fa-right-from-bracket" : "fa-solid fa-check";
+        badgeBubbleColorClass = slotKey === "HID_TAB"
+          ? "bg-cyan-400 text-slate-950"
+          : slotKey === "CENTER"
+            ? "bg-purple-500 text-white"
+            : (isOut ? "bg-blue-500 text-white" : "bg-emerald-500 text-slate-950");
+        badge.className = `inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider ${badgeColor}`;
+        badge.textContent = isOut
+          ? (opts.isPulangAwal ? "PRESENSI PULANG AWAL" : "PRESENSI PULANG BERHASIL")
+          : "PRESENSI MASUK BERHASIL";
+      }
+
+      if (statusBadgeIcon) {
+        if (hasPhoto) {
+          statusBadgeIcon.className = `absolute -bottom-1 -right-1 w-7 h-7 sm:w-8 sm:h-8 rounded-full ${badgeBubbleColorClass} border-2 border-slate-900 flex items-center justify-center text-xs sm:text-sm shadow-lg z-20`;
+          statusBadgeIcon.innerHTML = `<i class="${badgeGlyphClass}"></i>`;
+          statusBadgeIcon.classList.remove("hidden");
+        } else {
+          statusBadgeIcon.classList.add("hidden");
+        }
+      }
+
+      nameEl.textContent = opts.title || "-";
+
+      if (subInfoEl) {
+        if (opts.subInfoText) {
+          subInfoEl.textContent = opts.subInfoText;
+          subInfoEl.classList.remove("hidden");
+        } else {
+          subInfoEl.classList.add("hidden");
+        }
+      }
+
+      detailEl.textContent = opts.detail || "";
+
+      if (lateNoteEl) {
+        if (opts.kind !== "error" && opts.isLate && opts.lateText) {
+          lateNoteEl.textContent = `Catatan: ${opts.lateText}`;
           lateNoteEl.classList.remove("hidden");
         } else {
-          const borderCls = isPulangAwal ? "border-amber-500" : (isOut ? "border-blue-500" : (isFaceSlot ? "border-fuchsia-500" : (isManualSlot ? "border-amber-500" : (isCenterSlot ? "border-purple-500" : (isTabSlot ? "border-cyan-500" : "border-emerald-500")))));
-          const circleBg = isPulangAwal ? "bg-amber-500 text-slate-950" : (isOut ? "bg-blue-500 text-white" : (isFaceSlot ? "bg-fuchsia-500 text-white" : (isManualSlot ? "bg-amber-500 text-slate-950" : (isCenterSlot ? "bg-purple-500 text-white" : (isTabSlot ? "bg-cyan-500 text-slate-950" : "bg-emerald-500 text-slate-950")))));
-          const badgeBg = isPulangAwal ? "bg-amber-500/20 text-amber-300" : (isOut ? "bg-blue-500/20 text-blue-300" : (isFaceSlot ? "bg-fuchsia-500/20 text-fuchsia-300" : (isManualSlot ? "bg-amber-500/20 text-amber-300" : (isCenterSlot ? "bg-purple-500/20 text-purple-300" : (isTabSlot ? "bg-cyan-500/20 text-cyan-300" : "bg-emerald-500/20 text-emerald-300")))));
-
-          card.className = isCenterSlot
-            ? `fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[calc(100%-1.75rem)] max-w-md bg-slate-900 border-2 ${borderCls} rounded-3xl p-5 sm:p-6 text-center shadow-2xl flex flex-col justify-center space-y-2.5 cursor-pointer transition-all`
-            : `bg-slate-900 border-2 ${borderCls} rounded-3xl p-4 sm:p-5 text-center shadow-2xl flex flex-col justify-center space-y-2 cursor-pointer transition-all opacity-100`;
-          circle.className = `relative w-full h-full rounded-full ${circleBg} flex items-center justify-center text-3xl sm:text-4xl shadow-lg overflow-hidden ring-4 ring-white/20`;
-          icon.className = isPulangAwal ? "fa-solid fa-door-open" : "fa-solid fa-check";
-          badge.className = `inline-block mx-auto px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider ${badgeBg}`;
-          badge.textContent = isPulangAwal ? "PULANG LEBIH AWAL" : (isOut ? "PRESENSI PULANG BERHASIL" : "PRESENSI MASUK BERHASIL");
           lateNoteEl.classList.add("hidden");
         }
-
-        nameEl.textContent = item.title;
-        if (item.subInfoText) {
-          subEl.textContent = item.subInfoText;
-          subEl.classList.remove("hidden");
-        } else {
-          subEl.classList.add("hidden");
-        }
-        detailEl.textContent = item.detail;
       }
 
-      if (photoEl) {
-        photoEl.referrerPolicy = "no-referrer";
-        photoEl.alt = item.title || "Foto";
-
-        if (hasPhoto) {
-          photoEl.onerror = () => window.handleNotifPhotoError(cardSlotKey);
-          photoEl.onload = () => {
-            if (photoEl.naturalWidth > 0) {
-              photoEl.classList.remove("hidden");
-              photoEl.classList.add("block", "z-10");
-              photoEl.style.display = "block";
-              if (icon) {
-                icon.classList.add("hidden");
-                icon.style.display = "none";
-              }
-            } else {
-              window.handleNotifPhotoError(cardSlotKey);
-            }
-          };
-
-          photoEl.classList.remove("hidden");
-          photoEl.classList.add("block", "z-10");
-          photoEl.style.display = "block";
-          if (icon) {
-            icon.classList.add("hidden");
-            icon.style.display = "none";
-          }
-          // Paksa assign ulang agar browser selalu memproses URL terbaru (termasuk ?t=... cache buster)
-          photoEl.src = "";
-          photoEl.src = userPhotoUrl;
-        } else {
-          window.handleNotifPhotoError(cardSlotKey);
-        }
-      }
-
-      if (badgeIconWrap) {
-        badgeIconWrap.innerHTML = "";
-        badgeIconWrap.classList.add("hidden");
-        badgeIconWrap.style.display = "none";
-      }
-
-      clearSlotTimers(cardSlotKey);
-      notifSlotVisible[cardSlotKey] = true;
       syncNotifOverlayVisibility();
 
-      const totalMs = item.durationMs || NOTIF_DURATION_SUCCESS_MS;
-      let remainingMs = totalMs;
-      if (timerBadge) timerBadge.textContent = `${(remainingMs / 1000).toFixed(1)}s`;
+      const totalMs = opts.durationMs || NOTIF_DURATION_SUCCESS_MS;
+      const endTs = Date.now() + totalMs;
+      if (timerEl) timerEl.textContent = `${(totalMs / 1000).toFixed(1)}s`;
+      notifSlotCountdownIntervals[slotKey] = setInterval(() => {
+        const rem = Math.max(0, endTs - Date.now());
+        if (timerEl) timerEl.textContent = `${(rem / 1000).toFixed(1)}s`;
+      }, 150);
 
-      notifSlotCountdownIntervals[cardSlotKey] = setInterval(() => {
-        remainingMs = Math.max(0, remainingMs - 100);
-        if (timerBadge) timerBadge.textContent = `${(remainingMs / 1000).toFixed(1)}s`;
-      }, 100);
-
-      notifSlotTimers[cardSlotKey] = setTimeout(() => {
-        hideSlotNotif(cardSlotKey);
+      notifSlotTimers[slotKey] = setTimeout(() => {
+        hideSlotNotif(slotKey);
       }, totalMs);
     }
 
-    function showSuccessModal(mode, title, detail, lateInfo, subInfoText = "", rawCode = "", isPulangAwal = false, sourceType = "HID_CR") {
-      const isLate = Boolean(lateInfo && lateInfo.isLate);
+    function showSuccessModal(mode, title, detail, lateInfo = null, subInfoText = "", rawCode = "", isPulangAwal = false, sourceType = "HID_CR") {
       const slotMeta = getScannerSlotMeta(sourceType);
+      const isLate = Boolean(lateInfo && lateInfo.isLate);
       renderCenterNotif({
         kind: "success",
         sourceLabel: slotMeta.overlayTag,
-        sourceType: slotMeta.code,
         mode,
         title,
         detail,
@@ -5263,20 +4940,23 @@
         subInfoText,
         rawCode,
         isPulangAwal,
-        durationMs: isLate ? NOTIF_DURATION_LATE_MS : NOTIF_DURATION_SUCCESS_MS
+        durationMs: isLate ? NOTIF_DURATION_LATE_MS : NOTIF_DURATION_SUCCESS_MS,
+        sourceType
       });
     }
 
-    function showErrorModal(title, detail, rawCode = "", sourceType = "HID_CR") {
+    function showErrorModal(title, message, rawCode = "", sourceType = "HID_CR") {
       const slotMeta = getScannerSlotMeta(sourceType);
       renderCenterNotif({
         kind: "error",
         sourceLabel: slotMeta.overlayTag,
-        sourceType: slotMeta.code,
+        mode: scanMode,
         title,
-        detail,
+        detail: message,
+        isLate: false,
         rawCode,
-        durationMs: NOTIF_DURATION_ERROR_MS
+        durationMs: NOTIF_DURATION_ERROR_MS,
+        sourceType
       });
     }
 
@@ -5286,521 +4966,444 @@
       const photoEl = document.getElementById("resultPhoto");
       const glyphEl = document.getElementById("resultIconGlyph");
       const badge = document.getElementById("resultBadge");
-      const t = document.getElementById("resultTitle");
-      const d = document.getElementById("resultDesc");
-
-      card.dataset.activeCode = rawCode || "";
-
-      const profileForPhoto = rawCode ? getCachedUserProfile(rawCode) : null;
-      const userPhotoUrl = (profileForPhoto && profileForPhoto.foto_url) ? profileForPhoto.foto_url : "";
-      const hasPhoto = Boolean(userPhotoUrl);
-
-      let ringClass = "ring-slate-700";
-      let iconBgClass = "bg-blue-500/20 text-blue-400";
-      let glyphClass = "fa-solid fa-spinner fa-spin";
-
-      if (type === "success") {
-        card.className = "bg-emerald-950/50 rounded-2xl border border-emerald-500/60 p-3 sm:p-3.5 transition-all";
-        ringClass = "ring-emerald-400/80";
-        iconBgClass = "bg-emerald-500 text-slate-950";
-        glyphClass = "fa-solid fa-check";
-        badge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300";
-      } else if (type === "late") {
-        card.className = "bg-amber-950/50 rounded-2xl border border-amber-500/60 p-3 sm:p-3.5 transition-all";
-        ringClass = "ring-amber-400/80";
-        iconBgClass = "bg-amber-500 text-slate-950";
-        glyphClass = "fa-solid fa-clock";
-        badge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300";
-      } else if (type === "error") {
-        card.className = "bg-rose-950/50 rounded-2xl border border-rose-500/60 p-3 sm:p-3.5 transition-all";
-        ringClass = "ring-rose-500/80";
-        iconBgClass = "bg-rose-500 text-white";
-        glyphClass = "fa-solid fa-xmark";
-        badge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300";
-      } else {
-        card.className = "bg-slate-900 rounded-2xl border border-slate-700 p-3 sm:p-3.5 transition-all";
-        badge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300";
-      }
-
-      icon.className = `relative w-12 h-12 sm:w-14 sm:h-14 rounded-full ${hasPhoto ? "bg-slate-800" : iconBgClass} ring-2 ${ringClass} flex items-center justify-center text-xl shrink-0 overflow-hidden shadow-md cursor-pointer hover:scale-105 active:scale-95 transition-all`;
-
-      if (glyphEl) {
-        glyphEl.className = glyphClass;
-      }
+      const cachedProfile = rawCode ? getCachedUserProfile(rawCode) : null;
+      const userPhotoUrl = (cachedProfile && cachedProfile.foto_url) ? cachedProfile.foto_url : "";
+      const hasPhoto = Boolean(photoEl && userPhotoUrl);
 
       if (photoEl && glyphEl) {
         if (hasPhoto) {
           photoEl.src = userPhotoUrl;
-          photoEl.dataset.userCode = rawCode || "";
-          photoEl.dataset.userName = (profileForPhoto && profileForPhoto.nama) ? profileForPhoto.nama : title;
           photoEl.classList.remove("hidden");
           glyphEl.classList.add("hidden");
         } else {
           photoEl.src = "";
-          photoEl.dataset.userCode = "";
-          photoEl.dataset.userName = "";
           photoEl.classList.add("hidden");
           glyphEl.classList.remove("hidden");
         }
       }
 
+      if (type === "success") {
+        card.className = "bg-emerald-950/50 rounded-2xl border-2 border-emerald-500/70 p-3 sm:p-3.5 transition-all";
+        icon.className = "relative w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-emerald-500 text-slate-950 ring-2 ring-emerald-400 flex items-center justify-center text-xl shrink-0 overflow-hidden shadow-md cursor-pointer hover:scale-105 active:scale-95 transition-all";
+        if (glyphEl) glyphEl.className = hasPhoto ? "hidden" : "fa-solid fa-check";
+        badge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300";
+      } else if (type === "late") {
+        card.className = "bg-amber-950/50 rounded-2xl border-2 border-amber-500/70 p-3 sm:p-3.5 transition-all";
+        icon.className = "relative w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-amber-500 text-slate-950 ring-2 ring-amber-400 flex items-center justify-center text-xl shrink-0 overflow-hidden shadow-md cursor-pointer hover:scale-105 active:scale-95 transition-all";
+        if (glyphEl) glyphEl.className = hasPhoto ? "hidden" : "fa-solid fa-clock";
+        badge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300";
+      } else if (type === "error") {
+        card.className = "bg-rose-950/50 rounded-2xl border-2 border-rose-500/70 p-3 sm:p-3.5 transition-all";
+        icon.className = "relative w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-rose-500 text-white ring-2 ring-rose-400 flex items-center justify-center text-xl shrink-0 overflow-hidden shadow-md cursor-pointer hover:scale-105 active:scale-95 transition-all";
+        if (glyphEl) glyphEl.className = hasPhoto ? "hidden" : "fa-solid fa-xmark";
+        badge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300";
+      } else {
+        card.className = "bg-slate-900 rounded-2xl border border-blue-500/50 p-3 sm:p-3.5 transition-all";
+        icon.className = "relative w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-blue-500/20 text-blue-400 ring-2 ring-blue-400/50 flex items-center justify-center text-xl shrink-0 overflow-hidden shadow-md cursor-pointer hover:scale-105 active:scale-95 transition-all";
+        if (glyphEl) glyphEl.className = hasPhoto ? "hidden" : "fa-solid fa-spinner fa-spin";
+        badge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300";
+      }
+
       badge.textContent = badgeText;
-      t.textContent = title;
-      d.textContent = desc;
+      document.getElementById("resultTitle").textContent = title;
+      document.getElementById("resultDesc").textContent = desc;
     }
 
-    function getDailyFeedKey(row = {}) {
-      const idUser = String(row.id_user ?? row.code ?? "").trim().toUpperCase();
-      const tanggal = String(row.tanggal ?? row.tanggalScan ?? "")
-        .trim()
-        .slice(0, 10);
-      return idUser && tanggal ? `${idUser}_${tanggal}` : String(row.id ?? row.logId ?? "");
-    }
-    
-    function collapseDailyFeedLogs(rows = []) {
-      const map = new Map();
-    
-      for (const r of rows) {
-        const idUser = String(r.id_user ?? r.code ?? "").trim().toUpperCase();
-        const tanggal = String(r.tanggal ?? r.tanggalScan ?? "")
-          .trim()
-          .slice(0, 10);
-        if (!idUser || !tanggal) continue;
-    
-        const key = `${idUser}_${tanggal}`;
-        const prev = map.get(key) || {
-          key,
-          id: r.id || r.logId || key,
-          logId: r.logId || r.id || key,
-          id_user: idUser,
-          code: idUser,
-          tanggal,
-          tanggalScan: tanggal,
-          nama: r.nama || r.title || idUser,
-          kelas_jabatan: r.kelas_jabatan || "",
-          jam_masuk: null,
-          jam_pulang: null,
-          status_kehadiran: "MASUK",
-          metode: r.metode || r.sourceLabel || "",
-          keterangan: "",
-          gsheet_status: r.gsheet_status || "PENDING",
-          created_at: r.created_at || "",
-        };
-    
-        const jamMasuk = r.jam_masuk || (r.mode === "IN" ? (r.waktuScan || null) : null);
-        const jamPulang = r.jam_pulang || (r.mode === "OUT" ? (r.waktuScan || null) : null);
-    
-        prev.nama = (prev.nama && prev.nama !== idUser) ? prev.nama : (r.nama || prev.nama);
-        prev.kelas_jabatan = prev.kelas_jabatan || r.kelas_jabatan || "";
-        prev.jam_masuk = prev.jam_masuk || jamMasuk;
-        prev.jam_pulang = jamPulang || prev.jam_pulang;
-        prev.metode = r.metode || prev.metode;
-        prev.gsheet_status = r.gsheet_status || prev.gsheet_status;
-    
-        if (r.keterangan) {
-          const mergedKet = new Set(
-            `${prev.keterangan} • ${r.keterangan}`
-              .split("•")
-              .map((s) => s.trim())
-              .filter(Boolean)
-          );
-          prev.keterangan = [...mergedKet].join(" • ");
-        }
-    
-        const upperStatus = String(r.status_kehadiran || "").toUpperCase();
-        if (prev.jam_masuk && prev.jam_pulang) {
-          prev.status_kehadiran = "HADIR";
-        } else if (prev.jam_pulang || upperStatus === "PULANG" || upperStatus === "PULANG AWAL") {
-          prev.status_kehadiran = upperStatus || "PULANG";
-        } else {
-          prev.status_kehadiran = upperStatus === "TERLAMBAT" ? "TERLAMBAT" : "MASUK";
-        }
-    
-        if (r.created_at && (!prev.created_at || r.created_at > prev.created_at)) {
-          prev.created_at = r.created_at;
-          prev.id = r.id || prev.id;
-        }
-    
-        map.set(key, prev);
-      }
-    
-      return [...map.values()].sort((a, b) =>
-        String(b.created_at || "").localeCompare(String(a.created_at || ""))
-      );
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
     }
 
-    function prependHistory(time, title, detail, isOk, id = "", badge = "", rawCode = "", scannerSlot = "HID_CR", mode = "IN") {
-      const slotNorm = normalizeScannerSourceType(scannerSlot);
-      sessionLogs.unshift({
-        id: id || Date.now(),
-        time,
-        title,
-        detail,
-        isOk,
-        badge: badge || (isOk ? "OK" : "Gagal"),
-        isSyncing: true,
-        isOptimistic: true,
-        rawCode: rawCode || "",
-        mode: mode || "IN",
-        scannerSlot: slotNorm,
-        isNew: true
-      });
-      if (sessionLogs.length > 100) sessionLogs.pop();
-      renderHistoryList();
+    function cleanShortAlasan(rawAlasan, fallback = "Pulang Awal") {
+      const s = String(rawAlasan || "").trim();
+      if (!s) return fallback;
+      const cleaned = s.replace(/\s*\([^)]*\)\s*/g, " ").trim();
+      return cleaned || fallback;
     }
 
-    function updateHistoryItem(id, title, detail, isOk, badge, isSyncing = false, isOptimistic = false) {
-      const item = sessionLogs.find(x => x.id === id);
-      if (!item) return;
-      item.title = title;
-      item.detail = detail;
-      item.isOk = isOk;
-      item.badge = badge || (isOk ? "OK" : "Gagal");
-      item.isSyncing = isSyncing;
-      item.isOptimistic = isOptimistic;
-      renderHistoryList();
+    function resolveSyncState(rawStatus) {
+      const v = String(rawStatus || "").trim().toUpperCase();
+      if (!v || v === "PENDING" || v === "QUEUED" || v === "SENDING" || v === "RETRY") return "pending";
+      if (v === "OK" || v === "SENT" || v === "SUCCESS" || v === "DONE" || v === "SYNCED" || v === "SUDAH") return "ok";
+      if (v.includes("FAIL") || v.includes("ERR") || v.includes("GAGAL") || v.includes("REJECT")) return "fail";
+      if (v === "SKIP" || v === "OFF" || v === "NONE" || v === "NO_CHAT_ID" || v === "N/A") return "muted";
+      return "pending";
     }
 
-    function formatIsoToWibParts(isoStr) {
-      const d = new Date(isoStr);
-      if (isNaN(d.getTime())) return { date: getTodayWibDateStr(), time: "--:--" };
-      const parts = new Intl.DateTimeFormat("en-GB", {
-        timeZone: "Asia/Jakarta",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false
-      }).formatToParts(d);
-      const map = {};
-      parts.forEach(p => { map[p.type] = p.value; });
-      return {
-        date: `${map.year}-${map.month}-${map.day}`,
-        time: `${map.hour}:${map.minute}`
-      };
+    function buildSyncBadge(label, rawStatus) {
+      const state = resolveSyncState(rawStatus);
+      const symbol = state === "ok" ? "✓" : state === "fail" ? "!" : state === "muted" ? "–" : "";
+      const titleText = `${label}: ${rawStatus || "PENDING"}`;
+      return `<span class="sync-badge sync-badge--${state}" title="${escapeHtml(titleText)}"><span class="sync-badge__dot"></span>${escapeHtml(label)}${symbol ? " " + symbol : ""}</span>`;
     }
 
-    function mergeSessionSyncStatus(primaryStatus, fallbackStatus) {
-      const p = String(primaryStatus ?? "").trim();
-      const f = String(fallbackStatus ?? "").trim();
-      if (!p) return f;
-      const pUp = p.toUpperCase();
-      // Jika status sesi baru masih kosong/pending, pertahankan status sesi sebelumnya agar tidak "mundur"
-      if (pUp === "PENDING" || pUp === "QUEUE" || pUp === "PROCESSING") {
-        return f || p;
-      }
-      return p;
+    function buildSyncBadgesHtml(tgStatus) {
+      return `<div class="sync-badges">${buildSyncBadge("Tele", tgStatus)}${buildSyncBadge("Push", tgStatus)}</div>`;
     }
 
-    function resolveSyncState(statusVal, mode = "default") {
-      const s = String(statusVal ?? "").trim().toUpperCase();
-      if (!s) return { state: "muted", symbol: "-" };
+    function formatCompactSyncTags(tgStatus) {
+      const t = String(tgStatus || "PENDING").toUpperCase();
+      const tg = (t === "OK" || t === "SENT" || t === "SUCCESS") ? "Tele ✓"
+        : (t.includes("FAIL") || t.includes("ERR")) ? "Tele ✗"
+        : (t === "SKIP" || t === "OFF") ? "Tele –"
+        : "Tele ⏳";
+      const ps = (t === "OK" || t === "SENT" || t === "SUCCESS") ? "Push ✓"
+        : (t.includes("FAIL") || t.includes("ERR")) ? "Push ✗"
+        : (t === "SKIP" || t === "OFF") ? "Push –"
+        : "Push ⏳";
+      return `${tg} • ${ps}`;
+    }
 
-      if (mode === "sheet") {
-        if (s === "SYNCED" || s === "SENT" || s === "SUCCESS" || s === "OK" || s.includes("SYNCED") || s.includes("SENT")) {
-          return { state: "ok", symbol: "✓" };
-        }
-        if (s.includes("REJECTED") || s.includes("FAILED") || s.includes("ERROR")) {
-          return { state: "fail", symbol: "✗" };
-        }
-        return { state: "pending", symbol: "↻" };
+    function stripLegacySyncText(rawDetail) {
+      return String(rawDetail || "")
+        .split("•")
+        .map(part => part.trim())
+        .filter(part => {
+          if (!part) return false;
+          if (/^(Sheet|GSheet|Tele|TG|Telegram|Push|Notif|Offline|Supabase)\b/i.test(part)) return false;
+          if (/^Lupa\s*Kartu$/i.test(part)) return false;
+          if (/^PRESENSI\s+(MASUK|PULANG)$/i.test(part)) return false;
+          if (/^(MASUK|PULANG)$/i.test(part)) return false;
+          return true;
+        })
+        .join(" • ");
+    }
+
+    function renderHistoryList() {
+      const list = document.getElementById("sessionHistoryList");
+      if (!list) return;
+
+      const count1 = sessionLogs.filter(i => i.sourceType === "HID_CR").length;
+      const count2 = sessionLogs.filter(i => i.sourceType === "HID_TAB").length;
+      const countCam = sessionLogs.filter(i => i.sourceType === "CAM").length;
+      const countFace = sessionLogs.filter(i => i.sourceType === "FACE").length;
+
+      const summaryEl = document.getElementById("historySlotSummary");
+      if (summaryEl) {
+        summaryEl.textContent = `S1: ${count1} • S2: ${count2} • Kam: ${countCam} • Wjh: ${countFace}`;
       }
 
-      if (mode === "tele") {
-        if (s.includes("TELEGRAM_SENT") || s === "SENT" || s === "SYNCED" || s === "SUCCESS" || s === "OK") {
-          return { state: "ok", symbol: "✓" };
-        }
-        if (s.includes("TELEGRAM_FAILED") || s.includes("FAILED") || s.includes("ERROR")) {
-          return { state: "fail", symbol: "✗" };
-        }
-        return { state: "pending", symbol: "↻" };
+      const filteredLogs = historySlotFilter === "ALL"
+        ? sessionLogs
+        : sessionLogs.filter(i => i.sourceType === historySlotFilter);
+
+      const counterBadge = document.getElementById("scanCounterBadge");
+      if (counterBadge) {
+        counterBadge.textContent = historySlotFilter === "ALL"
+          ? `${sessionLogs.length} log`
+          : `${filteredLogs.length}/${sessionLogs.length} log`;
       }
 
-      if (mode === "push") {
-        if (s.includes("PUSH_SENT")) return { state: "ok", symbol: "✓" };
-        if (s.includes("PUSH_FAILED") || s.includes("FAILED") || s.includes("ERROR")) return { state: "fail", symbol: "✗" };
-        if (s.includes("TELEGRAM_SENT") && !s.includes("PUSH_")) return { state: "muted", symbol: "-" };
-        return { state: "pending", symbol: "↻" };
-      }
-
-      return { state: "pending", symbol: "↻" };
-    }
-
-    function buildSyncBadgesHtml(gsheetStatus, tgStatus) {
-      const sheet = resolveSyncState(gsheetStatus, "sheet");
-      const tele = resolveSyncState(tgStatus, "tele");
-      const push = resolveSyncState(tgStatus, "push");
-
-      const pill = (label, info) =>
-        `<span class="sync-badge sync-badge--${info.state}" title="${escapeHtmlAttr(label)}: ${escapeHtmlAttr(info.state)}">` +
-        `<span class="sync-badge__dot"></span>${escapeHtmlAttr(label)} ${escapeHtmlAttr(info.symbol)}</span>`;
-
-      return `<div class="sync-badges">${pill("Sheet", sheet)}${pill("Tele", tele)}${pill("Push", push)}</div>`;
-    }
-
-    function formatCompactSyncTags(gsheetStatus, tgStatus) {
-      const sheet = resolveSyncState(gsheetStatus, "sheet");
-      const tele = resolveSyncState(tgStatus, "tele");
-      const push = resolveSyncState(tgStatus, "push");
-      return `Sheet ${sheet.symbol} • Tele ${tele.symbol} • Push ${push.symbol}`;
-    }
-    
-    function cleanShortAlasan(rawText, fallbackText = "Presensi Masuk") {
-      const txt = String(rawText || "").trim();
-      if (!txt) return fallbackText;
-      // Hapus teks tambahan dalam kurung seperti "(Input ADMIN • Kelas 7A)" agar ringkas
-      const cleaned = txt
-        .replace(/\s*\(Input\s+(ADMIN|PIKET)[^)]*\)/gi, "")
-        .replace(/\s*\(Scan Wajah\)/gi, "")
-        .replace(/\s*•\s*Offline Scan.*$/gi, "")
-        .trim();
-      return cleaned || fallbackText;
-    }
-    
-    function buildLiveFeedLogsFromSupabase(rows) {
-      const todayDate = getTodayWibDateStr();
-      let failedGasCounter = 0;
-      const expandedFeed = [];
-    
-      (rows || []).forEach(r => {
-        const rowDate = r.tanggal || formatIsoToWibParts(r.created_at).date;
-        if (rowDate !== todayDate) return;
-
-        const code = String(r.id_user || "").trim().toUpperCase();
-        const gsheetStatus = String(r.gsheet_status || "").toUpperCase();
-        const tgStatus = String(r.tg_push_status || "").toUpperCase();
-        if (gsheetStatus === "GAS_REJECTED") failedGasCounter++;
-
-        // Status per sesi (fallback ke kolom umum `gsheet_status` & `tg_push_status`)
-        const inSheetStatus = mergeSessionSyncStatus(r.gsheet_status_in, gsheetStatus);
-        const inTgStatus = mergeSessionSyncStatus(r.tg_push_status_in || r.tg_status_in, tgStatus);
-
-        const outSheetRaw = r.gsheet_status_out || (r.jam_pulang ? gsheetStatus : "");
-        const outTgRaw = r.tg_push_status_out || r.tg_status_out || (r.jam_pulang ? tgStatus : "");
-        const outSheetStatus = mergeSessionSyncStatus(outSheetRaw, inSheetStatus);
-        const outTgStatus = mergeSessionSyncStatus(outTgRaw, inTgStatus);
-
-        const syncTags = formatCompactSyncTags(gsheetStatus, tgStatus);
-    
-        const cachedProf = getCachedUserProfile(code);
-        const title = r.nama
-          ? (r.kelas_jabatan ? `${r.nama} (${r.kelas_jabatan})` : r.nama)
-          : formatUserDisplay(code, cachedProf);
-    
-        const hasIn = Boolean(r.jam_masuk && String(r.jam_masuk).trim() !== "-");
-        const hasOut = Boolean(r.jam_pulang && String(r.jam_pulang).trim() !== "-");
-    
-        // 1. LOG MASUK
-        if (hasIn) {
-          const inTime = String(r.jam_masuk).slice(0, 5);
-          const inMetode = r.metode_masuk || r.metode || "Scanner 1 (HID • CR)";
-          const inSlot = detectSourceTypeFromMetode(inMetode);
-          const lateInfo = checkLateStatus("IN", inTime, cachedProf, code);
-    
-          if (code) markAttendedToday(code, "IN", inTime);
-    
-          const rawKet = lateInfo.isLate
-            ? `Terlambat ${lateInfo.lateMinutes > 0 ? lateInfo.lateMinutes + "m" : ""}`.trim()
-            : cleanShortAlasan(r.alasan || r.keterangan, "Masuk");
-          const baseKet = /^lupa\s*kartu$/i.test(String(rawKet || "").trim())
-            ? (lateInfo.isLate ? rawKet : "")
-            : rawKet;
-
-          expandedFeed.push({
-            id: `sb_${r.id}_IN`,
-            time: inTime,
-            sortKey: `${rowDate}T${String(r.jam_masuk).slice(0, 8)}`,
-            title,
-            detail: baseKet,
-            gsheetStatus: inSheetStatus,
-            tgStatus: inTgStatus,
-            isOk: inSheetStatus !== "FAILED",
-            badge: inSheetStatus === "GAS_REJECTED"
-              ? "RETRY GAS"
-              : (lateInfo.isLate ? "TERLAMBAT" : "MASUK"),
-            isSyncing: inSheetStatus === "GAS_REJECTED" || inSheetStatus === "PENDING" || !inSheetStatus,
-            isOptimistic: false,
-            rawCode: code,
-            mode: "IN",
-            scannerSlot: inSlot,
-            isNew: false
-          });
-        }
-    
-        // 2. LOG PULANG
-        if (hasOut) {
-          const outTime = String(r.jam_pulang).slice(0, 5);
-          const outMetode = r.metode_pulang || r.metode || "Scanner 1 (HID • CR)";
-          const outSlot = detectSourceTypeFromMetode(outMetode);
-    
-          if (code) markAttendedToday(code, "OUT", outTime);
-    
-          const isEarlyLeave = !hasIn && Boolean(r.alasan) && outSlot !== "FACE";
-          const outBadge = gsheetStatus === "GAS_REJECTED"
-            ? "RETRY GAS"
-            : (isEarlyLeave ? "PULANG AWAL" : "PULANG");
-    
-          const baseKet = cleanShortAlasan(r.alasan, "Pulang");
-    
-          expandedFeed.push({
-            id: `sb_${r.id}_OUT`,
-            time: outTime,
-            sortKey: `${rowDate}T${String(r.jam_pulang).slice(0, 8)}`,
-            title,
-            detail: baseKet,
-            gsheetStatus: outSheetStatus,
-            tgStatus: outTgStatus,
-            isOk: outSheetStatus !== "FAILED",
-            badge: outBadge,
-            isSyncing: outSheetStatus === "GAS_REJECTED" || outSheetStatus === "PENDING" || !outSheetStatus,
-            isOptimistic: false,
-            rawCode: code,
-            mode: "OUT",
-            scannerSlot: outSlot,
-            isNew: false
-          });
-        }
-    
-        // 3. Fallback jika baris lama belum punya jam_masuk & jam_pulang
-        if (!hasIn && !hasOut) {
-          const dt = formatIsoToWibParts(r.created_at);
-          const mode = String(r.mode || "IN").toUpperCase() === "OUT" ? "OUT" : "IN";
-          const slot = detectSourceTypeFromMetode(r.metode || "");
-    
-          if (code) markAttendedToday(code, mode, dt.time);
-    
-          const baseKet = cleanShortAlasan(r.alasan || r.keterangan, mode === "OUT" ? "Pulang" : "Masuk");
-    
-          expandedFeed.push({
-            id: `sb_${r.id}_${mode}`,
-            time: dt.time,
-            sortKey: r.created_at,
-            title,
-            detail: baseKet,
-            gsheetStatus,
-            tgStatus,
-            isOk: gsheetStatus !== "FAILED",
-            badge: gsheetStatus === "GAS_REJECTED"
-              ? "RETRY GAS"
-              : (mode === "OUT" ? "PULANG" : "MASUK"),
-            isSyncing: gsheetStatus === "GAS_REJECTED" || gsheetStatus === "PENDING" || !gsheetStatus,
-            isOptimistic: false,
-            rawCode: code,
-            mode,
-            scannerSlot: slot,
-            isNew: false
-          });
-        }
-      });
-    
-      failedGasCountToday = failedGasCounter;
-      updateRetryGasButtonUI();
-      return expandedFeed.sort((a, b) => String(b.sortKey).localeCompare(String(a.sortKey)));
-    }
-
-    function stripLegacySyncText(text) {
-      return String(text || "")
-        .replace(/\s*•\s*Sheet\s+[✓✗↻-]\s*•\s*Tele\s+[✓✗↻-]\s*•\s*Push\s+[✓✗↻-]/gi, "")
-        .trim();
-    }
-    
-    async function fetchLiveAttendanceFeed(isManual = false) {
-      if (!isAuthenticated || isFetchingLiveFeed) return;
-
-      if (!navigator.onLine) {
-        const updEl = document.getElementById("liveLastUpdate");
-        if (updEl) updEl.textContent = "Offline • Lokal";
+      if (filteredLogs.length === 0) {
+        const emptyLabel = historySlotFilter === "HID_CR"
+          ? "Scanner 1 (CR)"
+          : historySlotFilter === "HID_TAB"
+            ? "Scanner 2 (Tab)"
+            : historySlotFilter === "CAM"
+              ? "Kamera HD"
+              : historySlotFilter === "FACE"
+                ? "Lupa Kartu (Scan Wajah)"
+                : "hari ini";
+        list.innerHTML = `<div class="p-4 text-center text-slate-500">Belum ada presensi dari ${emptyLabel}.</div>`;
         return;
       }
 
+      list.innerHTML = filteredLogs.slice(0, 60).map(item => {
+        const isLate = String(item.status || "").toUpperCase().includes("TERLAMBAT");
+        const isPendingSync = item.isOptimistic === true;
+
+        const isManual = item.sourceType === "MANUAL";
+        const isFace = item.sourceType === "FACE";
+        const isCam = item.sourceType === "CAM";
+        const isS2 = item.sourceType === "HID_TAB";
+
+        const badgeColorClass = !item.isSuccess
+          ? "bg-rose-500/20 text-rose-300"
+          : isManual
+            ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+            : isFace
+              ? "bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40"
+              : isLate
+                ? "bg-amber-500/20 text-amber-300"
+                : isPendingSync
+                  ? "bg-blue-500/20 text-blue-300"
+                  : "bg-emerald-500/20 text-emerald-300";
+
+        const rowClass = item.isNewLive ? "new-live-row " : "";
+        const sourceBadgeHtml = isManual
+          ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-extrabold text-[9px] shrink-0">MANUAL</span>`
+          : isFace
+            ? `<span class="px-1.5 py-0.5 rounded bg-fuchsia-500/20 text-fuchsia-300 font-extrabold text-[9px] shrink-0">LUPA KARTU</span>`
+            : isCam
+              ? `<span class="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 font-extrabold text-[9px] shrink-0">KAM</span>`
+              : isS2
+                ? `<span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-extrabold text-[9px] shrink-0">S2•TAB</span>`
+                : `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-extrabold text-[9px] shrink-0">S1•CR</span>`;
+
+        const canShowRowReset = isAdminSession() && isDevScanTestEnabled() && Boolean(item.rawCode);
+        const resetBtnHtml = canShowRowReset
+          ? `<button type="button" onclick="event.stopPropagation(); openResetAbsenModal('${escapeHtml(item.rawCode)}', '${escapeHtml(item.mode || "ALL")}')" class="ml-1.5 px-1.5 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-extrabold text-[9px] shrink-0 transition" title="Reset presensi ${escapeHtml(item.rawCode)}">
+              <i class="fa-solid fa-rotate-left"></i>
+            </button>`
+          : "";
+
+        const cachedProf = item.rawCode ? getCachedUserProfile(item.rawCode) : null;
+        const avatarUrl = (cachedProf && cachedProf.foto_url) ? cachedProf.foto_url : "";
+        const avatarHtml = avatarUrl
+          ? `<img src="${escapeHtmlAttr(avatarUrl)}" alt="Foto" onclick="event.stopPropagation(); openPhotoPreviewModal('${escapeHtmlAttr(avatarUrl)}', '${escapeHtmlAttr(item.title)}')" title="Klik untuk perbesar foto" class="w-9 h-9 rounded-full object-cover border border-slate-600/80 shrink-0 shadow cursor-pointer hover:scale-110 active:scale-95 transition" onerror="this.outerHTML='<div class=&quot;w-9 h-9 rounded-full bg-slate-800 border border-slate-700 text-slate-400 flex items-center justify-center text-xs shrink-0&quot;><i class=&quot;fa-solid fa-user&quot;></i></div>'" />`
+          : `<div class="w-9 h-9 rounded-full bg-slate-800 border border-slate-700 text-slate-400 flex items-center justify-center text-xs shrink-0"><i class="fa-solid fa-user"></i></div>`;
+
+        const timeDisplay = String(item.time || "").slice(0, 5);
+        const cleanDetail = stripLegacySyncText(item.detail);
+        const badgesHtml = item.isSuccess
+          ? buildSyncBadgesHtml(item.tgStatus || (isPendingSync ? "PENDING" : "OK"))
+          : "";
+
+        return `
+          <div class="${rowClass}px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2.5 hover:bg-slate-800/40 transition-colors">
+            <div class="flex items-center gap-2.5 min-w-0 flex-1">
+              ${avatarHtml}
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <p class="font-bold text-slate-100 truncate">${escapeHtml(item.title)}</p>
+                  ${sourceBadgeHtml}
+                  ${resetBtnHtml}
+                </div>
+                <div class="flex items-center gap-1.5 mt-1 min-w-0">
+                  ${cleanDetail ? `<span class="text-[10.5px] text-slate-400 truncate shrink">${escapeHtml(cleanDetail)}</span>` : ""}
+                  ${badgesHtml}
+                </div>
+              </div>
+            </div>
+            <div class="text-right shrink-0 flex flex-col items-end justify-center gap-1">
+              <span class="px-1.5 py-0.5 rounded font-extrabold text-[10px] leading-none ${badgeColorClass}">
+                ${escapeHtml(item.status)}
+              </span>
+              <span class="font-mono text-[10px] text-slate-400 leading-none">${escapeHtml(timeDisplay)}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function prependHistory(time, title, detail, isSuccess, id, statusText, rawCode = "", sourceType = "HID_CR", modeVal = "") {
+      const normalizedSlot = normalizeScannerSourceType(sourceType);
+      const upperCode = String(rawCode || "").trim().toUpperCase();
+      const upperMode = String(modeVal || "").trim().toUpperCase();
+
+      if (upperCode && upperMode) {
+        sessionLogs = sessionLogs.filter(i => !(
+          String(i.rawCode || "").trim().toUpperCase() === upperCode &&
+          String(i.mode || "").trim().toUpperCase() === upperMode
+        ));
+      }
+
+      sessionLogs.unshift({
+        id: id || String(Date.now()),
+        time,
+        title,
+        detail,
+        isSuccess,
+        status: statusText || (isSuccess ? "OK" : "ERROR"),
+        rawCode: upperCode,
+        mode: upperMode,
+        sourceType: normalizedSlot,
+        isOptimistic: true,
+        isNewLive: true
+      });
+      renderHistoryList();
+    }
+
+    function formatWibTimeHMS(isoStr) {
+      if (!isoStr) return "--:--";
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return "--:--";
+      const str = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Jakarta",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+      }).format(d);
+      return str.replace(/\./g, ":");
+    }
+
+    function buildLiveFeedLogsFromSupabase(rows) {
+      const mergedLogs = [];
+      const seenKeySet = new Set();
+      let latestHydratedId = "";
+
+      const getEventTimeScore = (row, eventType) => {
+        const rawTime = eventType === "OUT" ? row.jam_pulang : row.jam_masuk;
+        if (rawTime) {
+          const tStr = String(rawTime).trim().slice(0, 8);
+          const datePart = row.tanggal || getTodayWibDateStr();
+          const dt = new Date(`${datePart}T${tStr.length === 5 ? tStr + ":00" : tStr}+07:00`);
+          if (!isNaN(dt.getTime())) return dt.getTime();
+        }
+        const fallback = new Date(row.updated_at || row.created_at || 0).getTime();
+        return isNaN(fallback) ? 0 : fallback;
+      };
+
+      const expandRows = [];
+      (rows || []).forEach(r => {
+        if (r.jam_pulang) {
+          expandRows.push({ row: r, eventType: "OUT", ts: getEventTimeScore(r, "OUT") });
+        }
+        if (r.jam_masuk) {
+          expandRows.push({ row: r, eventType: "IN", ts: getEventTimeScore(r, "IN") });
+        }
+        if (!r.jam_masuk && !r.jam_pulang) {
+          expandRows.push({
+            row: r,
+            eventType: String(r.mode || "IN").toUpperCase() === "OUT" ? "OUT" : "IN",
+            ts: new Date(r.updated_at || r.created_at || 0).getTime() || 0
+          });
+        }
+      });
+
+      expandRows.sort((a, b) => b.ts - a.ts);
+
+      expandRows.forEach(({ row: r, eventType }) => {
+        const code = String(r.id_user || "").trim().toUpperCase();
+        const isOut = eventType === "OUT";
+        const modeVal = isOut ? "OUT" : "IN";
+        const rawMetode = isOut
+          ? (r.metode_pulang || r.metode || "")
+          : (r.metode_masuk || r.metode || "");
+        const sourceType = detectSourceTypeFromMetode(rawMetode);
+
+        const rawJam = isOut ? r.jam_pulang : r.jam_masuk;
+        const waktuDisplay = rawJam
+          ? String(rawJam).trim().slice(0, 5)
+          : formatWibTimeHMS(r.updated_at || r.created_at);
+
+        if (code && r.id_user) {
+          markAttendedToday(code, modeVal, waktuDisplay, r.tanggal);
+        }
+
+        const cachedProfile = getCachedUserProfile(code);
+        const resolvedNama = String(r.nama || (cachedProfile && cachedProfile.nama) || "").trim();
+        const resolvedKelas = String(r.kelas_jabatan || (cachedProfile && cachedProfile.kelas_jabatan) || "").trim();
+        const displayTitle = resolvedNama
+          ? (resolvedKelas ? `${resolvedNama} (${resolvedKelas})` : resolvedNama)
+          : `ID: ${code || "-"}`;
+
+        if (code && resolvedNama && (!cachedProfile || !cachedProfile.nama)) {
+          saveCachedUserProfile(code, resolvedNama, resolvedKelas);
+        }
+
+        const lateCheck = checkLateStatus(
+          modeVal,
+          waktuDisplay,
+          cachedProfile || { kelas_jabatan: resolvedKelas },
+          code,
+          String(r.status_kehadiran || ""),
+          String(r.keterangan || ""),
+          false
+        );
+
+        const rawAlasan = String(r.alasan || "").trim();
+        const rawKet = String(r.keterangan || "").trim();
+        const isPulangAwalRow = isOut && Boolean(
+          String(r.status_kehadiran || "").toUpperCase().includes("AWAL") ||
+          (rawAlasan && !rawMetode.toUpperCase().includes("MANUAL") && !rawMetode.toUpperCase().includes("WAJAH"))
+        );
+
+        const tgStatus = String(r.tg_push_status || "PENDING").toUpperCase();
+
+        const statusBadge = isOut
+          ? (isPulangAwalRow ? "PULANG AWAL" : "PULANG")
+          : (lateCheck.isLate ? "TERLAMBAT" : "MASUK");
+
+        const shortNote = rawAlasan
+          ? cleanShortAlasan(rawAlasan, isPulangAwalRow ? "Pulang Awal" : "")
+          : lateCheck.isLate
+            ? `Terlambat ${lateCheck.lateMinutes > 0 ? lateCheck.lateMinutes + "m" : ""}`.trim()
+            : isPulangAwalRow
+              ? "Pulang Awal"
+              : (rawMetode.toUpperCase().includes("OFFLINE") ? "Offline" : "");
+
+        const detailText = shortNote;
+
+        const key = `${code}_${modeVal}`;
+        if (seenKeySet.has(key)) return;
+        seenKeySet.add(key);
+
+        if (!latestHydratedId && r.id) latestHydratedId = String(r.id);
+
+        mergedLogs.push({
+          id: `${r.id}_${modeVal}`,
+          time: waktuDisplay,
+          title: displayTitle,
+          detail: detailText,
+          isSuccess: true,
+          status: statusBadge,
+          rawCode: code,
+          mode: modeVal,
+          sourceType,
+          tgStatus,
+          isOptimistic: false,
+          isNewLive: false
+        });
+      });
+
+      return { mergedLogs, latestHydratedId };
+    }
+
+    async function fetchLiveAttendanceFeed(manualTrigger = false) {
+      if (!isAuthenticated || !navigator.onLine || isFetchingLiveFeed) return;
       isFetchingLiveFeed = true;
-      const iconEl = document.getElementById("liveRefreshIcon");
-      if (isManual && iconEl) iconEl.classList.add("fa-spin");
+
+      const refreshIcon = document.getElementById("liveRefreshIcon");
+      if (refreshIcon && manualTrigger) refreshIcon.classList.add("fa-spin");
 
       try {
         const todayDate = getTodayWibDateStr();
 
         const { data, error } = await sb
           .from("scan_logs")
-          .select("id, id_user, tanggal, nama, kelas_jabatan, mode, metode, jam_masuk, jam_pulang, metode_masuk, metode_pulang, alasan, status_kehadiran, keterangan, gsheet_status, tg_push_status, created_at")
+          .select("id, id_user, tanggal, nama, kelas_jabatan, mode, metode, jam_masuk, jam_pulang, metode_masuk, metode_pulang, alasan, status_kehadiran, keterangan, tg_push_status, created_at, updated_at")
           .eq("tanggal", todayDate)
           .order("updated_at", { ascending: false })
-          .limit(100);
+          .limit(300);
 
         if (error) {
-          throw error;
+          console.warn("[LiveFeed] Gagal memuat scan_logs:", error.message);
+          return;
         }
 
-        const serverLogs = buildLiveFeedLogsFromSupabase(data || []);
-        const missingCodes = [...new Set(
-          serverLogs
-            .map(l => l.rawCode)
-            .filter(c => c && !getCachedUserProfile(c))
-        )];
+        const { mergedLogs } = buildLiveFeedLogsFromSupabase(data || []);
+        const pendingOptimistic = sessionLogs.filter(i => i.isOptimistic === true);
 
-        if (missingCodes.length > 0) {
-          const userRes = await sb
-            .from("users_public")
-            .select("id_user, nama, kelas_jabatan, peran, foto_url")
-            .in("id_user", missingCodes);
+        const serverKeySet = new Set(
+          mergedLogs.map(i => `${i.rawCode}_${i.mode}`)
+        );
+        const stillPending = pendingOptimistic.filter(
+          i => !serverKeySet.has(`${i.rawCode}_${i.mode}`)
+        );
 
-          const profs = userRes.data;
-          if (!userRes.error && Array.isArray(profs)) {
-            profs.forEach(p => {
-              if (p.id_user && p.nama) {
-                saveCachedUserProfile(p.id_user, p.nama, p.kelas_jabatan, p.peran || "", p.foto_url || "");
-              }
-            });
-            serverLogs.forEach(l => {
-              const cp = getCachedUserProfile(l.rawCode);
-              if (cp) {
-                l.title = formatUserDisplay(l.rawCode, cp);
-              }
-            });
-          }
+        sessionLogs = [...stillPending, ...mergedLogs];
+
+        hidUnitState.count1 = mergedLogs.filter(i => i.sourceType === "HID_CR").length;
+        hidUnitState.count2 = mergedLogs.filter(i => i.sourceType === "HID_TAB").length;
+        const countEl = document.getElementById("scannerCount1");
+        if (countEl) {
+          countEl.textContent = `S1(CR): ${hidUnitState.count1} • S2(Tab): ${hidUnitState.count2}`;
         }
 
-        const optimisticPending = sessionLogs.filter(x => x.isOptimistic || String(x.id || "").startsWith("dev_"));
-        const combined = [...optimisticPending.filter(opt => {
-          if (String(opt.id || "").startsWith("dev_")) return true;
-          return !serverLogs.some(srv => srv.rawCode === opt.rawCode && srv.mode === opt.mode);
-        }), ...serverLogs];
-
-        sessionLogs = combined.slice(0, 100);
         renderHistoryList();
 
-        if (sessionLogs.length > 0 && !hidUnitState.activeCode) {
-          const latest = sessionLogs[0];
-          if (latest && latest.rawCode) {
-            updateHidStatusCard({
-              rawCode: latest.rawCode,
-              scannerSlot: latest.scannerSlot,
-              status: !latest.isOk ? "error" : (String(latest.badge || "").includes("TERLAMBAT") ? "late" : "success"),
-              badgeText: latest.badge || "TERAKHIR",
-              title: latest.title,
-              subtitle: latest.detail,
-              gsheetStatus: latest.gsheetStatus || "PENDING",
-              tgStatus: latest.tgStatus || "PENDING",
-              timeText: latest.time,
-              incrementCount: false
-            });
-          }
-        }
-
+        const p = getWibNowParts();
         const updEl = document.getElementById("liveLastUpdate");
-        if (updEl) {
-          const p = getWibNowParts();
-          updEl.textContent = `Live ${p.hour}:${p.minute}:${p.second}`;
-        }
+        if (updEl) updEl.textContent = `Update ${p.hour}:${p.minute}:${p.second}`;
       } catch (e) {
-        const updEl = document.getElementById("liveLastUpdate");
-        if (updEl) updEl.textContent = "Gangguan koneksi";
+        console.warn("[LiveFeed] Error:", e);
       } finally {
         isFetchingLiveFeed = false;
-        if (isManual && iconEl) {
-          setTimeout(() => iconEl.classList.remove("fa-spin"), 350);
-        }
+        if (refreshIcon) refreshIcon.classList.remove("fa-spin");
       }
     }
 
@@ -5808,7 +5411,7 @@
       if (livePollTimer) clearInterval(livePollTimer);
       fetchLiveAttendanceFeed(false);
       livePollTimer = setInterval(() => {
-        if (isAuthenticated && navigator.onLine && !isFetchingLiveFeed) {
+        if (isAuthenticated && navigator.onLine) {
           fetchLiveAttendanceFeed(false);
         }
       }, 15000);
@@ -5816,207 +5419,94 @@
 
     function subscribeScanLogsRealtime() {
       try {
-        sb.channel("scan-logs-live-kiosk")
+        sb.channel("scan_logs_live_channel")
           .on(
             "postgres_changes",
             { event: "*", schema: "public", table: "scan_logs" },
             () => {
-              if (isAuthenticated && navigator.onLine) {
-                fetchLiveAttendanceFeed(false);
-              }
+              fetchLiveAttendanceFeed(false);
             }
           )
           .subscribe();
       } catch (e) {}
     }
 
-    function renderHistoryList() {
-      const listEl = document.getElementById("sessionHistoryList");
-      const badgeCount = document.getElementById("scanCounterBadge");
-      const summaryEl = document.getElementById("historySlotSummary");
-      if (!listEl) return;
+    /* ================= PREVIEW FOTO PROFIL ================= */
 
-      let countS1 = 0;
-      let countS2 = 0;
-      let countCam = 0;
-      let countFace = 0;
-
-      sessionLogs.forEach(item => {
-        const slot = normalizeScannerSourceType(item.scannerSlot);
-        if (slot === "HID_TAB") countS2++;
-        else if (slot === "CAM") countCam++;
-        else if (slot === "FACE") countFace++;
-        else countS1++;
-      });
-
-      if (badgeCount) badgeCount.textContent = `${sessionLogs.length} log`;
-      if (summaryEl) {
-        summaryEl.textContent = `S1: ${countS1} • S2: ${countS2} • Kam: ${countCam} • Wajah: ${countFace}`;
-      }
-
-      const filtered = sessionLogs.filter(item => {
-        if (historySlotFilter === "ALL") return true;
-        return normalizeScannerSourceType(item.scannerSlot) === historySlotFilter;
-      });
-
-      if (filtered.length === 0) {
-        const emptyText = sessionLogs.length === 0
-          ? "Belum ada data presensi hari ini."
-          : `Belum ada log pada filter yang dipilih.`;
-        listEl.innerHTML = `<div class="p-4 text-center text-slate-500">${emptyText}</div>`;
-        return;
-      }
-
-      const canReset = isAdminSession() && isDevScanTestEnabled();
-
-      listEl.innerHTML = filtered.map(item => {
-        const slot = normalizeScannerSourceType(item.scannerSlot);
-        const badgeText = String(item.badge || "").toUpperCase();
-        const isLate = badgeText.includes("TERLAMBAT");
-        const isPulangAwal = badgeText.includes("PULANG AWAL");
-        const isRetryGas = badgeText.includes("RETRY GAS");
-        const isSimulasi = badgeText.includes("SIMULASI") || badgeText.includes("LOKAL");
-
-        const isHadirBadge = badgeText === "HADIR";
-        let chipClass = "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
-        if (!item.isOk) {
-          chipClass = "bg-rose-500/15 text-rose-300 border-rose-500/30";
-        } else if (isRetryGas || isLate || isPulangAwal || isSimulasi) {
-          chipClass = "bg-amber-500/15 text-amber-300 border-amber-500/30";
-        } else if (isHadirBadge) {
-          chipClass = "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
-        } else if (item.mode === "OUT") {
-          chipClass = "bg-blue-500/15 text-blue-300 border-blue-500/30";
-        }
-
-        const slotChipClass = slot === "HID_TAB"
-          ? "bg-cyan-500/15 text-cyan-300 border-cyan-500/30"
-          : slot === "FACE"
-            ? "bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30"
-            : slot === "MANUAL"
-              ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
-              : slot === "CAM"
-                ? "bg-purple-500/15 text-purple-300 border-purple-500/30"
-                : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
-
-        const slotLabel = slot === "HID_TAB" ? "S2" : slot === "FACE" ? "Wajah" : slot === "MANUAL" ? "Manual" : slot === "CAM" ? "Kam" : "S1";
-        const animClass = item.isNew ? "new-live-row" : "";
-        item.isNew = false;
-
-        const resetBtnHtml = (canReset && item.rawCode && !String(item.id || "").startsWith("dev_"))
-          ? `<button type="button" onclick="openResetAbsenModal('${escapeHtmlAttr(item.rawCode)}', '${escapeHtmlAttr(item.mode)}')" class="ml-1 px-1.5 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-[9px] font-bold transition" title="Reset presensi ${escapeHtmlAttr(item.rawCode)}"><i class="fa-solid fa-rotate-left"></i></button>`
-          : "";
-
-        const profileForAvatar = item.rawCode ? getCachedUserProfile(item.rawCode) : null;
-        const avatarUrl = (profileForAvatar && profileForAvatar.foto_url) ? profileForAvatar.foto_url : "";
-
-        let avatarRingClass = "ring-emerald-500/70";
-        if (!item.isOk) {
-          avatarRingClass = "ring-rose-500/80";
-        } else if (isLate || isPulangAwal || isRetryGas || isSimulasi) {
-          avatarRingClass = "ring-amber-400/80";
-        } else if (item.mode === "OUT") {
-          avatarRingClass = "ring-blue-500/70";
-        }
-
-        const avatarFallbackHtml = `<div class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-slate-800 ring-2 ${avatarRingClass} flex items-center justify-center text-slate-400 text-lg shrink-0"><i class="fa-solid fa-user"></i></div>`;
-        const safeUrlJs = escapeHtmlAttr(avatarUrl).replace(/'/g, "\\'");
-        const safeTitleJs = escapeHtmlAttr(item.title).replace(/'/g, "\\'");
-        const safeCodeJs = escapeHtmlAttr(item.rawCode || "").replace(/'/g, "\\'");
-
-        const avatarHtml = avatarUrl
-          ? `<div onclick="openPhotoPreviewModal('${safeUrlJs}', '${safeTitleJs}', '${safeCodeJs}')" title="Klik untuk perbesar foto" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden ring-2 ${avatarRingClass} shrink-0 bg-slate-800 shadow-md cursor-pointer hover:scale-105 active:scale-95 transition-transform"><img src="${escapeHtmlAttr(avatarUrl)}" alt="Foto" class="w-full h-full object-cover" onerror="this.parentElement.outerHTML='${avatarFallbackHtml.replace(/"/g, "&quot;")}'" /></div>`
-          : avatarFallbackHtml;
-
-        return `
-          <div class="px-3 sm:px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-800/40 transition ${animClass}">
-            ${avatarHtml}
-            <div class="min-w-0 flex-1 space-y-1">
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold border ${slotChipClass}">${slotLabel}</span>
-                <p class="font-bold text-slate-100 truncate max-w-[160px] sm:max-w-[200px]">${escapeHtmlAttr(item.title)}</p>
-              </div>
-              ${(item.gsheetStatus || item.tgStatus) ? buildSyncBadgesHtml(item.gsheetStatus, item.tgStatus) : ""}
-            </div>
-            <div class="text-right shrink-0 space-y-1">
-              <div class="flex items-center justify-end gap-1">
-                <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold border ${chipClass}">${escapeHtmlAttr(item.badge)}</span>
-                ${resetBtnHtml}
-              </div>
-              <p class="font-mono text-[10px] text-slate-400">${escapeHtmlAttr(item.time)}</p>
-            </div>
+    function openPhotoPreviewModal(photoUrl, captionText = "") {
+      if (!photoUrl) return;
+      let modal = document.getElementById("photoPreviewModal");
+      if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "photoPreviewModal";
+        modal.className = "fixed inset-0 z-[120] bg-slate-950/90 backdrop-blur-sm hidden items-center justify-center p-4";
+        modal.onclick = function(e) {
+          if (e.target === modal) closePhotoPreviewModal();
+        };
+        modal.innerHTML = `
+          <div class="bg-slate-900 border border-slate-700 rounded-3xl p-4 max-w-sm w-full text-center space-y-3 shadow-2xl">
+            <img id="photoPreviewImg" src="" alt="Preview Foto" class="w-full max-h-[70vh] object-contain rounded-2xl bg-black" />
+            <p id="photoPreviewCaption" class="text-xs font-bold text-slate-200 truncate"></p>
+            <button type="button" onclick="closePhotoPreviewModal()" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs">Tutup</button>
           </div>
         `;
-      }).join("");
-    }
-
-    function openPhotoPreviewModal(photoUrl, displayName, userCode = "") {
-      if (!photoUrl) return;
-      const modal = document.getElementById("photoPreviewModal");
+        document.body.appendChild(modal);
+      }
       const img = document.getElementById("photoPreviewImg");
-      const nameEl = document.getElementById("photoPreviewName");
-      const subEl = document.getElementById("photoPreviewSub");
-      if (!modal || !img) return;
-
-      img.src = photoUrl;
-      if (nameEl) nameEl.textContent = displayName || "Foto Profil";
-      if (subEl) subEl.textContent = userCode ? `ID: ${userCode}` : "SMP Pembangunan";
-
+      const cap = document.getElementById("photoPreviewCaption");
+      if (img) img.src = photoUrl;
+      if (cap) cap.textContent = captionText || "";
       modal.classList.remove("hidden");
       modal.classList.add("flex");
     }
 
     function closePhotoPreviewModal() {
       const modal = document.getElementById("photoPreviewModal");
-      const img = document.getElementById("photoPreviewImg");
-      if (!modal) return;
-      modal.classList.add("hidden");
-      modal.classList.remove("flex");
-      if (img) img.src = "";
-      keepScannerInputFocused();
+      if (modal) {
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      }
     }
 
     function openScannerStatusPhotoPreview() {
-      const photoEl = document.getElementById("scannerPhoto1");
-      if (!photoEl || photoEl.classList.contains("hidden") || !photoEl.src) return;
-
-      const activeCode = hidUnitState.activeCode || "";
-      const profile = activeCode ? getCachedUserProfile(activeCode) : null;
-      const displayName = (profile && profile.nama)
-        ? profile.nama
-        : (document.getElementById("scannerName1")?.textContent || "Foto Profil");
-
-      openPhotoPreviewModal(photoEl.src, displayName, activeCode);
+      const img = document.getElementById("scannerPhoto1");
+      const nameEl = document.getElementById("scannerName1");
+      if (img && !img.classList.contains("hidden") && img.src) {
+        openPhotoPreviewModal(img.src, nameEl ? nameEl.textContent : "");
+      }
     }
 
     function openResultCardPhotoPreview() {
-      const photoEl = document.getElementById("resultPhoto");
-      if (!photoEl || photoEl.classList.contains("hidden") || !photoEl.src) return;
-      openPhotoPreviewModal(
-        photoEl.src,
-        photoEl.dataset.userName || "Foto Profil",
-        photoEl.dataset.userCode || ""
-      );
+      const img = document.getElementById("resultPhoto");
+      const nameEl = document.getElementById("resultTitle");
+      if (img && !img.classList.contains("hidden") && img.src) {
+        openPhotoPreviewModal(img.src, nameEl ? nameEl.textContent : "");
+      }
     }
+
+    /* ================= MODE UJI COBA DEV (ADMIN ONLY) ================= */
 
     function isDevScanTestEnabled() {
       try {
-        return localStorage.getItem(DEV_SCAN_TEST_MODE_KEY) === "1";
+        return localStorage.getItem(DEV_SCAN_TEST_MODE_KEY) === "ON";
       } catch (e) {
         return false;
       }
     }
 
-    function setDevScanTestMode(enable) {
+    function setDevScanTestMode(enabled) {
       if (!isAdminSession()) {
         denyNonAdminAccess("Mode Uji Coba Dev");
         return;
       }
       try {
-        localStorage.setItem(DEV_SCAN_TEST_MODE_KEY, enable ? "1" : "0");
+        localStorage.setItem(DEV_SCAN_TEST_MODE_KEY, enabled ? "ON" : "OFF");
       } catch (e) {}
       syncDevScanTestPanelVisibility();
-      renderHistoryList();
+      if (typeof renderHistoryList === "function") {
+        renderHistoryList();
+      }
+      keepScannerInputFocused();
     }
 
     function toggleDevScanTestMode() {
@@ -6024,87 +5514,52 @@
     }
 
     function syncDevScanTestPanelVisibility() {
+      const admin = isAdminSession();
+      const devOn = admin && isDevScanTestEnabled();
       const panel = document.getElementById("devScanTestPanel");
       const btnToggle = document.getElementById("btnToggleDevMode");
-      const label = document.getElementById("devModeBtnLabel");
+      const lbl = document.getElementById("devModeBtnLabel");
       const btnResetHeader = document.getElementById("btnResetAbsenHeader");
 
-      const showDev = isAdminSession() && isDevScanTestEnabled();
-
-      if (panel) {
-        panel.style.display = showDev ? "block" : "none";
-      }
+      if (panel) panel.style.display = devOn ? "block" : "none";
       if (btnResetHeader) {
-        btnResetHeader.classList.toggle("hidden", !showDev);
+        btnResetHeader.classList.toggle("hidden", !devOn);
+        btnResetHeader.classList.toggle("inline-flex", devOn);
       }
-      if (btnToggle && label) {
-        if (showDev) {
-          btnToggle.className = "min-h-[36px] px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 active:scale-95 border border-amber-500/50 text-amber-300 text-xs font-extrabold inline-flex items-center gap-1.5 transition";
-          label.textContent = "Dev: ON";
-        } else {
-          btnToggle.className = "min-h-[36px] px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-xl bg-slate-800 hover:bg-amber-500/20 active:scale-95 border border-slate-700 text-slate-300 text-xs font-extrabold inline-flex items-center gap-1.5 transition";
-          label.textContent = "Dev: OFF";
-        }
+      if (btnToggle && lbl) {
+        lbl.textContent = devOn ? "Dev: ON" : "Dev: OFF";
+        btnToggle.className = devOn
+          ? "min-h-[36px] px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 active:scale-95 border border-amber-500/50 text-amber-200 text-xs font-extrabold inline-flex items-center gap-1.5 transition"
+          : "min-h-[36px] px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-xl bg-slate-800 hover:bg-amber-500/20 active:scale-95 border border-slate-700 text-slate-300 text-xs font-extrabold inline-flex items-center gap-1.5 transition";
       }
     }
 
-    function runDevTestScan(targetMode = "IN") {
+    function runDevTestScan(mode = "IN") {
       if (!isAdminSession() || !isDevScanTestEnabled()) return;
-
-      const userInput = document.getElementById("devTestUserId");
+      const userIdInput = document.getElementById("devTestUserId");
       const slotSelect = document.getElementById("devTestSlotSelect");
       const backendSelect = document.getElementById("devTestBackendSelect");
       const statusEl = document.getElementById("devScanTestStatus");
 
-      const code = cleanSingleScannedCode(userInput ? userInput.value : "");
+      const code = cleanSingleScannedCode(userIdInput ? userIdInput.value : "");
       if (!code) {
         if (statusEl) statusEl.textContent = "Isi NIS / NIP uji dulu!";
-        if (userInput) userInput.focus();
         return;
       }
 
       const slotVal = slotSelect ? slotSelect.value : "HID_CR";
-      const backendMode = backendSelect ? backendSelect.value : "LOCAL_ONLY";
+      const isLocalOnly = (backendSelect ? backendSelect.value : "LOCAL_ONLY") === "LOCAL_ONLY";
       const slotMeta = getScannerSlotMeta(slotVal);
 
       if (statusEl) {
-        statusEl.textContent = `Menguji ${code} (${targetMode}) • ${backendMode === "ONLINE_BACKEND" ? "Online" : "Lokal"}...`;
+        statusEl.textContent = `Uji ${mode} (${slotMeta.shortBadge} • ${isLocalOnly ? "Lokal" : "Online"})`;
       }
 
-      if (backendMode === "ONLINE_BACKEND") {
-        submitScanEntry(code, `${slotMeta.defaultLabel} [DEV ONLINE]`, slotVal, {
-          overrideMode: targetMode,
-          isDevTest: false,
-          customAlasan: "Uji Coba Dev (Online)"
-        });
-      } else {
-        submitScanEntry(code, `${slotMeta.defaultLabel} [LOKAL]`, slotVal, {
-          overrideMode: targetMode,
-          isDevTest: true
-        });
-      }
+      submitScanEntry(code, slotMeta.defaultLabel, slotVal, {
+        overrideMode: mode,
+        isDevTest: isLocalOnly
+      });
     }
   </script>
-
-  <!-- MODAL PREVIEW FOTO PROFIL BESAR -->
-  <div id="photoPreviewModal" onclick="if(event.target===this) closePhotoPreviewModal()" class="fixed inset-0 z-[95] hidden items-center justify-center bg-slate-950/90 backdrop-blur-sm p-4">
-    <div class="relative w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-4 sm:p-5 text-center shadow-2xl space-y-3">
-      <div class="flex items-start justify-between gap-2 text-left">
-        <div class="min-w-0">
-          <h3 id="photoPreviewName" class="text-sm sm:text-base font-extrabold text-white truncate">Nama Pengguna</h3>
-          <p id="photoPreviewSub" class="text-[11px] font-mono text-slate-400 truncate">-</p>
-        </div>
-        <button type="button" onclick="closePhotoPreviewModal()" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center shrink-0 transition" title="Tutup">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
-      </div>
-      <div class="aspect-square w-full rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center shadow-inner">
-        <img id="photoPreviewImg" src="" alt="Preview Foto" class="w-full h-full object-cover" />
-      </div>
-      <button type="button" onclick="closePhotoPreviewModal()" class="w-full min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs transition">
-        Tutup Preview
-      </button>
-    </div>
-  </div>
 </body>
 </html>
