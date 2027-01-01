@@ -892,6 +892,59 @@
     const KIOSK_SESSION_KEY = "smp_pembangunan_pin_unlocked_v2";
     const DEV_SCAN_TEST_MODE_KEY = "smp_pembangunan_dev_scan_test_mode_v1";
     const FACE_DESCRIPTORS_CACHE_KEY = "smp_pembangunan_face_descriptors_v1";
+
+    /* ================= HELPER INDEXEDDB UNTUK CACHE WAJAH ================= */
+    const FACE_IDB_NAME = "smp_pembangunan_face_db";
+    const FACE_IDB_STORE = "descriptors";
+
+    function openFaceDB() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          reject(new Error("IndexedDB tidak didukung browser ini."));
+          return;
+        }
+        const req = indexedDB.open(FACE_IDB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(FACE_IDB_STORE)) {
+            db.createObjectStore(FACE_IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function idbGetFaceDescriptors() {
+      try {
+        const db = await openFaceDB();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(FACE_IDB_STORE, "readonly");
+          const store = tx.objectStore(FACE_IDB_STORE);
+          const req = store.get(FACE_DESCRIPTORS_CACHE_KEY);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function idbSetFaceDescriptors(dataObj) {
+      try {
+        const db = await openFaceDB();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(FACE_IDB_STORE, "readwrite");
+          const store = tx.objectStore(FACE_IDB_STORE);
+          const req = store.put(dataObj, FACE_DESCRIPTORS_CACHE_KEY);
+          req.onsuccess = () => resolve(true);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (e) {
+        console.warn("[FaceIDB] Gagal menyimpan ke IndexedDB:", e.message);
+        return false;
+      }
+    }
     const FACE_MATCH_THRESHOLD = 0.48;
     const FACE_MARGIN_THRESHOLD = 0.04;
     const FACE_MATCH_STREAK_REQUIRED = 2;
@@ -968,10 +1021,21 @@
 
     /* ================= FITUR LUPA KARTU (SCAN WAJAH) ================= */
 
-    function loadFaceDescriptorsCache() {
+    async function loadFaceDescriptorsCache() {
       try {
-        const raw = localStorage.getItem(FACE_DESCRIPTORS_CACHE_KEY);
-        const parsed = raw ? JSON.parse(raw) : {};
+        let parsed = await idbGetFaceDescriptors();
+
+        // Migrasi otomatis satu kali dari localStorage lama ke IndexedDB
+        if (!parsed) {
+          const rawLegacy = localStorage.getItem(FACE_DESCRIPTORS_CACHE_KEY);
+          if (rawLegacy) {
+            parsed = JSON.parse(rawLegacy);
+            await idbSetFaceDescriptors(parsed);
+            localStorage.removeItem(FACE_DESCRIPTORS_CACHE_KEY);
+            console.info("[FaceIDB] Migrasi cache wajah dari localStorage ke IndexedDB selesai.");
+          }
+        }
+
         const normalized = {};
         if (parsed && typeof parsed === "object") {
           Object.entries(parsed).forEach(([id, val]) => {
@@ -987,15 +1051,18 @@
         faceDescriptorsCache = {};
       }
       updateFaceRegisteredCountUI();
+      if (typeof rebuildFaceFloatCache === "function") {
+        rebuildFaceFloatCache();
+      }
     }
 
-    function persistFaceDescriptorsCache() {
+    async function persistFaceDescriptorsCache() {
       try {
-        localStorage.setItem(FACE_DESCRIPTORS_CACHE_KEY, JSON.stringify(faceDescriptorsCache));
+        await idbSetFaceDescriptors(faceDescriptorsCache);
       } catch (e) {}
       updateFaceRegisteredCountUI();
     }
-
+    
     function updateFaceRegisteredCountUI() {
       const el = document.getElementById("faceRegisteredCount");
       if (!el) return;
@@ -1168,7 +1235,7 @@
       let cachedMap = {};
       if (!forceRefresh) {
         try {
-          cachedMap = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
+          cachedMap = (await idbGetFaceDescriptors()) || {};
         } catch (_) {
           cachedMap = {};
         }
@@ -1243,9 +1310,10 @@
       faceDescriptorsCache = cleanCacheMap;
 
       try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify(cachedMap));
+        await idbSetFaceDescriptors(cachedMap);
+        localStorage.removeItem(CACHE_KEY);
       } catch (storageErr) {
-        console.warn("[FaceSync] Cache localStorage penuh, descriptor tetap aktif di memori:", storageErr.message);
+        console.warn("[FaceSync] Gagal menyimpan cache ke IndexedDB:", storageErr.message);
       }
 
       console.info(
@@ -1442,7 +1510,7 @@
         modal.classList.add("flex");
       }
 
-      loadFaceDescriptorsCache();
+      await loadFaceDescriptorsCache();
       rebuildFaceFloatCache();
 
       syncFaceDescriptorsFromSupabase().then(() => {
