@@ -1022,7 +1022,7 @@ Deno.serve(async (req: Request) => {
       if (candidateRecord?.id) {
         await supabase
           .from("scan_logs")
-          .update({ gsheet_status: "SKIPPED_LEAVE" })
+          .update({ gsheet_status_masuk: "SKIPPED_LEAVE" })
           .eq("id", candidateRecord.id);
       }
 
@@ -1629,7 +1629,7 @@ Deno.serve(async (req: Request) => {
       if (record.id) {
         await supabase
           .from("scan_logs")
-          .update({ gsheet_status: "SKIPPED_LEAVE_RECORD" })
+          .update({ gsheet_status_masuk: "SKIPPED_LEAVE_RECORD" })
           .eq("id", record.id);
       }
       return new Response(
@@ -1685,7 +1685,6 @@ Deno.serve(async (req: Request) => {
           .from("scan_logs")
           .update({
             [statusCol]: "USER_NOT_FOUND",
-            tg_push_status: "USER_NOT_FOUND",
           })
           .eq("id", logId);
       }
@@ -1870,7 +1869,6 @@ Deno.serve(async (req: Request) => {
           .from("scan_logs")
           .update({
             [statusCol]: statusNotif,
-            tg_push_status: statusNotif, // tetap diisi agar kompatibel dengan fitur lama
             status_kehadiran: statusKehadiran,
           })
           .eq("id", logId);
