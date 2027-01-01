@@ -70,14 +70,13 @@ async function getGoogleAccessToken(email: string, privateKeyPem: string): Promi
 }
 
 // Helper ambil NAMA & PERAN/KELAS dari tabel master Supabase
-async function lookupUserFromSupabase(idUser: string): Promise<{ nama: string; peranKelas: string }> {
-  if (!idUser) return { nama: "", peranKelas: "" };
+async function lookupUserFromSupabase(idUser: string): Promise<{ nama: string; peran: string; kelas: string }> {
+  if (!idUser) return { nama: "", peran: "", kelas: "" };
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!supabaseUrl || !serviceKey) return { nama: "", peranKelas: "" };
+  if (!supabaseUrl || !serviceKey) return { nama: "", peran: "", kelas: "" };
 
-  // PASTIKAN nama tabel master Anda benar (ganti "users" jika di sidebar Table Editor namanya berbeda)
   const MASTER_TABLE = "users";
   const ID_COLUMN = "id_user";
 
@@ -95,15 +94,18 @@ async function lookupUserFromSupabase(idUser: string): Promise<{ nama: string; p
     console.log("LOOKUP USER RESULT:", idUser, JSON.stringify(data));
     if (Array.isArray(data) && data.length > 0) {
       const u = data[0];
+      const kelas = u.kelas_jabatan ?? "-";
+      const peran = u.peran ?? (/guru|staf|tendik|kepala/i.test(String(kelas)) ? "Guru" : "Siswa");
       return {
         nama: u.nama ?? "",
-        peranKelas: u.kelas_jabatan ?? u.peran ?? "",
+        peran,
+        kelas,
       };
     }
   } catch (err) {
     console.error("Gagal lookup user:", String(err));
   }
-  return { nama: "", peranKelas: "" };
+  return { nama: "", peran: "", kelas: "" };
 }
 
 // Helper potong detik: "02:16:43" -> "02:16"
@@ -168,7 +170,7 @@ serve(async (req) => {
         );
       }
 
-      const range = encodeURIComponent(`${sheetName}!A:H`);
+      const range = encodeURIComponent(`${sheetName}!A:I`);
       const valuesRes = await fetch(
         `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}`,
         { headers: { Authorization: `Bearer ${token}` } }
@@ -182,8 +184,8 @@ serve(async (req) => {
         const row = rows[i];
         if (!row[0] && !row[1]) continue;
 
-        const kelasJabatan = String(row[3] ?? "-").trim();
-        const peran = /guru|staf|tendik|kepala/i.test(kelasJabatan) ? "Guru" : "Siswa";
+        const peran = String(row[3] ?? "-").trim();
+        const kelasJabatan = String(row[4] ?? "-").trim();
 
         data.push({
           tanggal: row[0] ?? "",
@@ -191,10 +193,10 @@ serve(async (req) => {
           nama: row[2] ?? "",
           peran: peran,
           kelas_jabatan: kelasJabatan,
-          jam_masuk: formatJamTanpaDetik(row[4]),
-          jam_pulang: formatJamTanpaDetik(row[5]),
-          status: row[6] ?? "",
-          metode: row[7] ?? "",
+          jam_masuk: formatJamTanpaDetik(row[5]),
+          jam_pulang: formatJamTanpaDetik(row[6]),
+          status: row[7] ?? "",
+          metode: row[8] ?? "",
         });
       }
       
@@ -217,11 +219,27 @@ serve(async (req) => {
       let row: (string | number)[] = [];
 
       if (table === "scan_logs") {
+        const idUser = String(r.id_user ?? r.id ?? "");
+        let namaUser = r.nama ?? "";
+        let kelasVal = r.kelas_jabatan ?? r.peran_kelas ?? r.kelas ?? "";
+        let peranVal = r.peran ?? "";
+
+        if ((!namaUser || !peranVal || !kelasVal) && idUser) {
+          const found = await lookupUserFromSupabase(idUser);
+          if (!namaUser) namaUser = found.nama;
+          if (!peranVal) peranVal = found.peran;
+          if (!kelasVal) kelasVal = found.kelas;
+        }
+        if (!peranVal) {
+          peranVal = /guru|staf|tendik|kepala/i.test(String(kelasVal)) ? "Guru" : "Siswa";
+        }
+
         row = [
           r.tanggal ?? "",
-          r.id_user ?? r.id ?? "",
-          r.nama ?? "",
-          r.kelas_jabatan ?? r.peran_kelas ?? "",
+          idUser,
+          namaUser,
+          peranVal || "-",
+          kelasVal || "-",
           formatJamTanpaDetik(r.jam_masuk ?? r.masuk),
           formatJamTanpaDetik(r.jam_pulang ?? r.pulang),
           r.status_kehadiran ?? r.status ?? "HADIR",
@@ -263,20 +281,26 @@ serve(async (req) => {
 
         const idUser = String(r.id_user ?? r.id ?? "");
         let namaUser = r.nama ?? r.nama_lengkap ?? "";
-        let peranKelas = r.kelas_jabatan ?? r.peran_kelas ?? r.kelas ?? "";
+        let peranVal = r.peran ?? "";
+        let kelasVal = r.kelas_jabatan ?? r.peran_kelas ?? r.kelas ?? "";
 
         // Ambil dari tabel master Supabase menggunakan id_user
-        if ((!namaUser || !peranKelas) && idUser) {
+        if ((!namaUser || !peranVal || !kelasVal) && idUser) {
           const found = await lookupUserFromSupabase(idUser);
           if (!namaUser) namaUser = found.nama;
-          if (!peranKelas) peranKelas = found.peranKelas;
+          if (!peranVal) peranVal = found.peran;
+          if (!kelasVal) kelasVal = found.kelas;
+        }
+        if (!peranVal) {
+          peranVal = /guru|staf|tendik|kepala/i.test(String(kelasVal)) ? "Guru" : "Siswa";
         }
 
         row = [
           r.tanggal ?? r.tgl_mulai ?? r.tanggal_mulai ?? r.tgl ?? "",
           idUser,
           namaUser,
-          peranKelas,
+          peranVal || "-",
+          kelasVal || "-",
           "-",
           "-",
           (r.jenis ?? r.tipe ?? "IZIN").toUpperCase(),
@@ -291,8 +315,8 @@ serve(async (req) => {
 
       const token = await getGoogleAccessToken(email, privateKey);
 
-      // Ambil semua data A:D untuk cek duplikat sekaligus fallback nama
-      const checkRange = encodeURIComponent("presensi!A:D");
+      // Ambil semua data A:E untuk cek duplikat sekaligus fallback nama/peran/kelas
+      const checkRange = encodeURIComponent("presensi!A:E");
       const getRes = await fetch(
         `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${checkRange}`,
         { headers: { Authorization: `Bearer ${token}` } }
@@ -303,17 +327,18 @@ serve(async (req) => {
       const tanggalVal = String(row[0]);
       const idVal = String(row[1]);
 
-      // Fallback: jika izin_sakit & NAMA atau PERAN/KELAS masih kosong, ambil dari baris sebelumnya di Sheet
-      if (table === "izin_sakit" && idVal && (!row[2] || !row[3])) {
+      // Fallback: jika izin_sakit & NAMA, PERAN, atau KELAS masih kosong, ambil dari baris sebelumnya di Sheet
+      if (table === "izin_sakit" && idVal && (!row[2] || !row[3] || !row[4])) {
         for (let i = rows.length - 1; i > 0; i--) {
           const prevRow = rows[i];
           if (String(prevRow[1] ?? "") === idVal) {
             if (!row[2] && prevRow[2]) row[2] = prevRow[2];
             if (!row[3] && prevRow[3]) row[3] = prevRow[3];
-            if (row[2] && row[3]) break;
+            if (!row[4] && prevRow[4]) row[4] = prevRow[4];
+            if (row[2] && row[3] && row[4]) break;
           }
         }
-        console.log("HASIL FALLBACK SHEET:", JSON.stringify({ id: idVal, nama: row[2], peranKelas: row[3] }));
+        console.log("HASIL FALLBACK SHEET:", JSON.stringify({ id: idVal, nama: row[2], peran: row[3], kelas: row[4] }));
       }
 
       // Cari nomor baris (index + 1 karena baris Google Sheet mulai dari 1)
@@ -325,7 +350,7 @@ serve(async (req) => {
       if (rowIndex !== -1) {
         // Baris sudah ada -> UPDATE baris tersebut
         const sheetRowNumber = rowIndex + 1;
-        const updateRange = encodeURIComponent(`presensi!A${sheetRowNumber}:H${sheetRowNumber}`);
+        const updateRange = encodeURIComponent(`presensi!A${sheetRowNumber}:I${sheetRowNumber}`);
         const sheetsRes = await fetch(
           `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${updateRange}?valueInputOption=USER_ENTERED`,
           {
@@ -348,7 +373,7 @@ serve(async (req) => {
         );
       } else {
         // Baris belum ada -> APPEND baris baru
-        const appendRange = encodeURIComponent("presensi!A:H");
+        const appendRange = encodeURIComponent("presensi!A:I");
         const sheetsRes = await fetch(
           `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${appendRange}:append?valueInputOption=USER_ENTERED`,
           {
