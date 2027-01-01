@@ -2810,6 +2810,14 @@
           metode: String(raw[9] || "-").trim(), keterangan: String(raw[10] || "-").trim(), noWa: ""
         };
       }
+
+      const fmtJam = (v) => {
+        const s = String(v ?? "").trim();
+        if (!s || s === "-") return "-";
+        const m = s.match(/^(\d{1,2}:\d{2})/);
+        return m ? m[1] : s;
+      };
+
       return {
         idAbsen: raw.ID_Absen || raw.idAbsen || raw.id_absen || "",
         tanggal: normalizeDateStr(raw.Tanggal || raw.tanggal),
@@ -2817,8 +2825,8 @@
         nama: String(raw.Nama || raw.nama || "-").trim(),
         peran: String(raw.Peran || raw.peran || "").trim(),
         kelasJabatan: String(raw.Kelas_Jabatan || raw.kelasJabatan || raw.kelas_jabatan || raw.info || "-").trim(),
-        jamMasuk: String(raw.Jam_Masuk || raw.jamMasuk || raw.jam_masuk || "-").trim(),
-        jamPulang: String(raw.Jam_Pulang || raw.jamPulang || raw.jam_pulang || "-").trim(),
+        jamMasuk: fmtJam(raw.Jam_Masuk || raw.jamMasuk || raw.jam_masuk),
+        jamPulang: fmtJam(raw.Jam_Pulang || raw.jamPulang || raw.jam_pulang),
         status: String(raw.status_kehadiran || raw.Status || raw.status || "Hadir").trim(),
         status_kehadiran: String(raw.status_kehadiran || raw.Status || raw.status || "Hadir").trim(),
         metode: String(raw.Metode || raw.metode || "-").trim(),
