@@ -3777,16 +3777,29 @@
               /guru|staf|tendik|kepala/i.test(kelasVal) ? "Guru" : "Siswa"
             );
       
+            // Format jam HH:MM (hapus detik)
+            const fmtJam = function(v) {
+              const s = String(v || "").trim();
+              if (!s || s === "-") return "-";
+              const m = s.match(/^(\d{1,2}):(\d{2})/);
+              return m ? m[1].padStart(2, "0") + ":" + m[2] : s;
+            };
+
+            // Bersihkan teks tanggal/jam di kolom metode
+            const metodeClean = String(r.metode || "-")
+              .replace(/\s*[•·-]\s*\d{4}-\d{2}-\d{2}.*$/i, "")
+              .trim();
+
             return '<tr>' +
               '<td class="p-2.5 font-mono">' + r.tanggal + '</td>' +
               '<td class="p-2.5 font-mono">' + r.idUser + '</td>' +
               '<td class="p-2.5 font-bold">' + r.nama + '</td>' +
               '<td class="p-2.5">' + peranVal + '</td>' +
               '<td class="p-2.5">' + kelasVal + '</td>' +
-              '<td class="p-2.5 font-mono">' + r.jamMasuk + '</td>' +
-              '<td class="p-2.5 font-mono">' + r.jamPulang + '</td>' +
+              '<td class="p-2.5 font-mono">' + fmtJam(r.jamMasuk) + '</td>' +
+              '<td class="p-2.5 font-mono">' + fmtJam(r.jamPulang) + '</td>' +
               '<td class="p-2.5"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ' + badge + '">' + r.status + '</span></td>' +
-              '<td class="p-2.5">' + r.metode + '</td>' +
+              '<td class="p-2.5">' + metodeClean + '</td>' +
             '</tr>';
           }).join("")
         : '<tr><td colspan="9" class="p-6 text-center text-slate-400">Tidak ada data pada filter & sumber data ini (' + (sheetName === "SUPABASE" ? "Supabase" : sheetName) + ').</td></tr>';
