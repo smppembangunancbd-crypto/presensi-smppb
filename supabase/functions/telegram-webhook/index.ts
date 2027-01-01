@@ -590,7 +590,7 @@ async function buildCekNotifMessage(filterRaw?: string): Promise<string> {
   try {
     const { data: logs } = await supabase
       .from(PRESENSI_TABLE)
-      .select("id_user, tg_push_status, gsheet_status")
+      .select("id_user, tg_push_status")
       .gte("created_at", `${today}T00:00:00+07:00`)
       .lte("created_at", `${today}T23:59:59.999+07:00`)
       .limit(500);
@@ -602,8 +602,6 @@ async function buildCekNotifMessage(filterRaw?: string): Promise<string> {
       const issues: string[] = [];
       const notifSt = String((row as any).tg_push_status || "").trim();
       const notifStUpper = notifSt.toUpperCase();
-      const gsSt = String((row as any).gsheet_status || "").trim();
-      const gsStUpper = gsSt.toUpperCase();
 
       // Deteksi gagal kirim notifikasi Telegram / Web Push
       if (
@@ -613,15 +611,6 @@ async function buildCekNotifMessage(filterRaw?: string): Promise<string> {
         notifStUpper === "USER_NOT_FOUND"
       ) {
         issues.push(`Notif:${notifSt.slice(0, 50)}`);
-      }
-
-      // Deteksi gagal sinkronisasi ke Google Sheet
-      if (
-        gsStUpper.startsWith("ERROR") ||
-        gsStUpper.startsWith("GAS_REJECTED") ||
-        gsStUpper.startsWith("HTTP_")
-      ) {
-        issues.push(`Sheet:${gsSt.slice(0, 50)}`);
       }
 
       if (issues.length > 0) {
@@ -2013,7 +2002,7 @@ async function resetApprovedLeavesForUser(
   const logCount = deletedLogs?.length || 0;
   const leaveCount = deletedLeaves?.length || 0;
 
-  let sheetStatusText = "ℹ️ Dilewati (PRESENSI_ENGINE_URL belum diset)";
+  let engineStatusText = "ℹ️ Dilewati (PRESENSI_ENGINE_URL belum diset)";
   if (PRESENSI_ENGINE_URL) {
     const engineRes = await callPresensiEngine({
       action: "reset_scan_today",
@@ -2024,26 +2013,18 @@ async function resetApprovedLeavesForUser(
     });
 
     if (!engineRes.ok) {
-      sheetStatusText = `⚠️ Engine: ${escapeHtml(
+      engineStatusText = `⚠️ Engine: ${escapeHtml(
         engineRes.errorMessage || `HTTP ${engineRes.status}`
       )}`;
     } else {
-      const gasRes = engineRes.parsed?.gas_result as
-        | Record<string, unknown>
-        | undefined;
-      const gasOk = gasRes?.success !== false;
-      sheetStatusText = gasOk
-        ? "✅ Berhasil dihapus di Sheet Absensi"
-        : `⚠️ GAS: ${escapeHtml(
-            String(gasRes?.message || "Gagal hapus di Sheet")
-          )}`;
+      engineStatusText = "✅ Sinkronisasi reset ke presensi-engine selesai";
     }
   }
 
-  if (logCount === 0 && leaveCount === 0 && sheetStatusText.startsWith("⚠️")) {
+  if (logCount === 0 && leaveCount === 0 && engineStatusText.startsWith("⚠️")) {
     return (
       `ℹ️ Tidak ditemukan data izin/sakit/dinas di Supabase untuk <b>${escapeHtml(String(user.nama))}</b> (<code>${escapeHtml(String(user.id_user))}</code>) pada tanggal <b>${tanggal}</b>.\n` +
-      `• <b>Spreadsheet:</b> ${sheetStatusText}`
+      `• <b>Engine:</b> ${engineStatusText}`
     );
   }
 
@@ -2053,7 +2034,7 @@ async function resetApprovedLeavesForUser(
     `• <b>ID:</b> <code>${escapeHtml(String(user.id_user))}</code>\n` +
     `• <b>Tanggal:</b> ${tanggal}\n` +
     `• <b>Supabase:</b> ${leaveCount} pengajuan (izin_sakit) & ${logCount} log LEAVE (scan_logs) terhapus\n` +
-    `• <b>Spreadsheet:</b> ${sheetStatusText}`
+    `• <b>Engine:</b> ${engineStatusText}`
   );
 }
 
