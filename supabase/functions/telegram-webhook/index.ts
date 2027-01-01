@@ -590,7 +590,7 @@ async function buildCekNotifMessage(filterRaw?: string): Promise<string> {
   try {
     const { data: logs } = await supabase
       .from(PRESENSI_TABLE)
-      .select("id_user, tg_push_status")
+      .select("id_user, mode, tg_push_status, tg_push_status_masuk, tg_push_status_pulang")
       .gte("created_at", `${today}T00:00:00+07:00`)
       .lte("created_at", `${today}T23:59:59.999+07:00`)
       .limit(500);
@@ -599,8 +599,17 @@ async function buildCekNotifMessage(filterRaw?: string): Promise<string> {
       const uid = String(row.id_user || "").trim().toUpperCase();
       if (!uid) continue;
 
+      const modeUpper = String((row as any).mode || "").trim().toUpperCase();
+      const isOut = modeUpper === "OUT";
+
       const issues: string[] = [];
-      const notifSt = String((row as any).tg_push_status || "").trim();
+      const notifSt = String(
+        (isOut
+          ? (row as any).tg_push_status_pulang
+          : (row as any).tg_push_status_masuk) ||
+          (row as any).tg_push_status ||
+          ""
+      ).trim();
       const notifStUpper = notifSt.toUpperCase();
 
       // Deteksi gagal kirim notifikasi Telegram / Web Push
@@ -610,7 +619,8 @@ async function buildCekNotifMessage(filterRaw?: string): Promise<string> {
         notifStUpper === "NO_TELEGRAM_ID" ||
         notifStUpper === "USER_NOT_FOUND"
       ) {
-        issues.push(`Notif:${notifSt.slice(0, 50)}`);
+        const labelMode = isOut ? "Pulang" : "Masuk";
+        issues.push(`Notif ${labelMode}:${notifSt.slice(0, 50)}`);
       }
 
       if (issues.length > 0) {
