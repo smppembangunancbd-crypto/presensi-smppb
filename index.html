@@ -2927,10 +2927,11 @@
       if (countEl) countEl.textContent = `S1(CR): ${hidUnitState.count1} • S2(Tab): ${hidUnitState.count2}`;
     
       const tgVal = params.tgStatus || "";
+      const sheetVal = params.gsheetStatus || "";
       const rawSub = String(params.subtitle || "").trim();
       const cleanSubText = /^lupa\s*kartu$/i.test(rawSub) ? "" : rawSub;
-      const badgesHtml = (tgVal || params.rawCode)
-        ? buildSyncBadgesHtml(tgVal || "PENDING")
+      const badgesHtml = (tgVal || sheetVal || params.rawCode)
+        ? buildSyncBadgesHtml(tgVal || "PENDING", sheetVal || "PENDING")
         : "";
     
       nameEl.textContent = params.title || "Terdeteksi";
@@ -5089,8 +5090,8 @@
       return `<span class="sync-badge sync-badge--${state}" title="${escapeHtml(titleText)}"><span class="sync-badge__dot"></span>${escapeHtml(label)}${symbol ? " " + symbol : ""}</span>`;
     }
 
-    function buildSyncBadgesHtml(tgStatus) {
-      return `<div class="sync-badges">${buildSyncBadge("Tele", tgStatus)}${buildSyncBadge("Push", tgStatus)}</div>`;
+    function buildSyncBadgesHtml(tgStatus, gsheetStatus = "") {
+      return `<div class="sync-badges">${buildSyncBadge("Tele", tgStatus)}${buildSyncBadge("Push", tgStatus)}${buildSyncBadge("Sheet", gsheetStatus)}</div>`;
     }
 
     function formatCompactSyncTags(tgStatus) {
@@ -5208,7 +5209,10 @@
         const timeDisplay = String(item.time || "").slice(0, 5);
         const cleanDetail = stripLegacySyncText(item.detail);
         const badgesHtml = item.isSuccess
-          ? buildSyncBadgesHtml(item.tgStatus || (isPendingSync ? "PENDING" : "OK"))
+          ? buildSyncBadgesHtml(
+             item.tgStatus || (isPendingSync ? "PENDING" : "OK"),
+             item.gsheetStatus || (isPendingSync ? "PENDING" : "PENDING")
+           )
           : "";
 
         return `
@@ -5362,6 +5366,7 @@
         );
 
         const tgStatus = String(r.tg_push_status || "PENDING").toUpperCase();
+        const gsheetStatus = String(r.gsheet_status || "PENDING").toUpperCase();
 
         const statusBadge = isOut
           ? (isPulangAwalRow ? "PULANG AWAL" : "PULANG")
@@ -5394,6 +5399,7 @@
           mode: modeVal,
           sourceType,
           tgStatus,
+          gsheetStatus,
           isOptimistic: false,
           isNewLive: false
         });
@@ -5414,7 +5420,7 @@
 
         const { data, error } = await sb
           .from("scan_logs")
-          .select("id, id_user, tanggal, nama, kelas_jabatan, mode, metode, jam_masuk, jam_pulang, metode_masuk, metode_pulang, alasan, status_kehadiran, keterangan, tg_push_status, created_at, updated_at")
+          .select("id, id_user, tanggal, nama, kelas_jabatan, mode, metode, jam_masuk, jam_pulang, metode_masuk, metode_pulang, alasan, status_kehadiran, keterangan, tg_push_status, gsheet_status, created_at, updated_at")
           .eq("tanggal", todayDate)
           .order("updated_at", { ascending: false })
           .limit(300);
@@ -5454,6 +5460,7 @@
             title: lastHidLog.title,
             subtitle: lastHidLog.detail,
             tgStatus: lastHidLog.tgStatus,
+            gsheetStatus: lastHidLog.gsheetStatus,
             timeText: lastHidLog.time,
             incrementCount: false
           });
