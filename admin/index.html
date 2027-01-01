@@ -436,7 +436,7 @@
 
           <div id="master-sub-siswa" class="master-sub-panel bg-white rounded-2xl border p-5 space-y-4">
             <div class="flex flex-wrap justify-between gap-3">
-              <input type="text" id="searchSiswaInput" oninput="renderSiswaTable()" placeholder="Cari NIS / Nama / Kelas..." class="px-3.5 py-2 rounded-xl border text-sm w-64" />
+              <input type="text" id="searchSiswaInput" oninput="paginationState.siswa.page = 1; renderSiswaTable()" placeholder="Cari NIS / Nama / Kelas..." class="px-3.5 py-2 rounded-xl border text-sm w-64" />
               <div class="flex flex-wrap gap-2">
                 <button type="button" id="btnBulkDeleteSiswa" onclick="confirmBulkDeleteSiswa()" class="hidden px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs"><i class="fa-solid fa-trash-can mr-1"></i> Hapus Massal (<span id="countSelectedSiswa">0</span>)</button>
                 <button type="button" onclick="exportSiswaExcel()" class="px-3.5 py-2 rounded-xl bg-slate-800 text-white font-bold text-xs"><i class="fa-solid fa-file-export mr-1"></i> Export</button>
@@ -461,11 +461,12 @@
                 <tbody id="tableSiswaBody" class="divide-y divide-slate-100"></tbody>
               </table>
             </div>
+            <div id="paginationSiswa"></div>
           </div>
 
           <div id="master-sub-guru" class="master-sub-panel hidden bg-white rounded-2xl border p-5 space-y-4">
             <div class="flex flex-wrap justify-between gap-3">
-              <input type="text" id="searchGuruInput" oninput="renderGuruTable()" placeholder="Cari NIPY / Nama Guru..." class="px-3.5 py-2 rounded-xl border text-sm w-64" />
+              <input type="text" id="searchGuruInput" oninput="paginationState.guru.page = 1; renderGuruTable()" placeholder="Cari NIPY / Nama Guru..." class="px-3.5 py-2 rounded-xl border text-sm w-64" />
               <div class="flex flex-wrap gap-2">
                 <button type="button" id="btnBulkDeleteGuru" onclick="confirmBulkDeleteGuru()" class="hidden px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs"><i class="fa-solid fa-trash-can mr-1"></i> Hapus Massal (<span id="countSelectedGuru">0</span>)</button>
                 <button type="button" onclick="exportGuruExcel()" class="px-3.5 py-2 rounded-xl bg-slate-800 text-white font-bold text-xs"><i class="fa-solid fa-file-export mr-1"></i> Export</button>
@@ -490,6 +491,7 @@
                 <tbody id="tableGuruBody" class="divide-y divide-slate-100"></tbody>
               </table>
             </div>
+            <div id="paginationGuru"></div>
           </div>
 
           <div id="master-sub-kelas" class="master-sub-panel hidden bg-white rounded-2xl border p-5 shadow-sm">
@@ -520,6 +522,7 @@
                 <tbody id="tableKelasBody" class="divide-y divide-slate-100"></tbody>
               </table>
             </div>
+            <div id="paginationKelas"></div>
           </div>
         </section>
 
@@ -656,6 +659,7 @@
                 <tbody id="laporanTableBody" class="divide-y divide-slate-100"></tbody>
               </table>
             </div>
+            <div id="paginationLaporanHarian" class="no-print"></div>
           </div>
 
           <div id="laporan-sub-tidaklengkap" class="hidden space-y-4">
@@ -1055,6 +1059,7 @@
             </div>
           </div>
           <div id="idCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+          <div id="paginationKartu" class="no-print bg-white rounded-2xl border shadow-sm"></div>
         </section>
 
         <script>
@@ -2534,6 +2539,66 @@
     let pendingDeleteCallback = null;
     let kioskTodaySchedule = { jamMasuk: "07:00", jamPulang: "14:00", statusHari: "Aktif" };
 
+    // ==================== PAGINATION GLOBAL (DEFAULT 10 BARIS) ====================
+    const paginationState = {
+      siswa:   { page: 1, perPage: 10 },
+      guru:    { page: 1, perPage: 10 },
+      kelas:   { page: 1, perPage: 10 },
+      laporan: { page: 1, perPage: 10 },
+      kartu:   { page: 1, perPage: 10 }
+    };
+    let currentLaporanHarianRows = [];
+    let currentFilteredCardRecords = [];
+
+    function paginateData(dataArray, key) {
+      const list = Array.isArray(dataArray) ? dataArray : [];
+      const state = paginationState[key];
+      const total = list.length;
+      const totalPages = Math.max(1, Math.ceil(total / state.perPage));
+      if (state.page > totalPages) state.page = totalPages;
+      if (state.page < 1) state.page = 1;
+      const start = (state.page - 1) * state.perPage;
+      const end = start + state.perPage;
+      return {
+        items: list.slice(start, end),
+        page: state.page,
+        totalPages,
+        total,
+        start: total === 0 ? 0 : start + 1,
+        end: Math.min(end, total)
+      };
+    }
+
+    function renderPaginationControls(containerId, key, info, renderFnName) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      el.innerHTML =
+        '<div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-t border-slate-200 text-xs text-slate-600">' +
+          '<div>Menampilkan <b class="text-slate-900">' + info.start + '–' + info.end + '</b> dari <b class="text-slate-900">' + info.total + '</b> data</div>' +
+          '<div class="flex items-center gap-2">' +
+            '<select onchange="changePaginationPerPage(\'' + key + '\', this.value, \'' + renderFnName + '\')" class="px-2 py-1 rounded-lg border bg-white text-xs font-semibold">' +
+              '<option value="10" ' + (paginationState[key].perPage === 10 ? 'selected' : '') + '>10 / hal</option>' +
+              '<option value="25" ' + (paginationState[key].perPage === 25 ? 'selected' : '') + '>25 / hal</option>' +
+              '<option value="50" ' + (paginationState[key].perPage === 50 ? 'selected' : '') + '>50 / hal</option>' +
+            '</select>' +
+            '<button type="button" onclick="changePaginationPage(\'' + key + '\', -1, \'' + renderFnName + '\')" ' + (info.page <= 1 ? 'disabled' : '') + ' class="px-3 py-1 rounded-lg border bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed font-bold text-slate-700">Prev</button>' +
+            '<span class="font-mono font-bold px-1">' + info.page + ' / ' + info.totalPages + '</span>' +
+            '<button type="button" onclick="changePaginationPage(\'' + key + '\', 1, \'' + renderFnName + '\')" ' + (info.page >= info.totalPages ? 'disabled' : '') + ' class="px-3 py-1 rounded-lg border bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed font-bold text-slate-700">Next</button>' +
+          '</div>' +
+        '</div>';
+    }
+
+    function changePaginationPage(key, delta, renderFnName) {
+      paginationState[key].page += delta;
+      if (typeof window[renderFnName] === "function") window[renderFnName]();
+    }
+
+    function changePaginationPerPage(key, val, renderFnName) {
+      paginationState[key].perPage = parseInt(val, 10) || 10;
+      paginationState[key].page = 1;
+      if (typeof window[renderFnName] === "function") window[renderFnName]();
+    }
+
     document.addEventListener("DOMContentLoaded", function() {
       const today = getTodayLocalDate();
       if (document.getElementById("piketTanggal")) document.getElementById("piketTanggal").value = today;
@@ -3015,8 +3080,9 @@
       const filtered = adminDataCache.siswaList.filter(function(s) {
         return String(s.nis || "").toLowerCase().includes(q) || String(s.nama || "").toLowerCase().includes(q) || String(s.kelas || "").toLowerCase().includes(q);
       });
+      const pageInfo = paginateData(filtered, "siswa");
       document.getElementById("checkAllSiswa").checked = false;
-      document.getElementById("tableSiswaBody").innerHTML = filtered.map(function(s) {
+      document.getElementById("tableSiswaBody").innerHTML = pageInfo.items.map(function(s) {
         const safeNis = String(s.nis || "").replace(/'/g, "\\'");
         const safeNama = String(s.nama || "").replace(/'/g, "\\'");
         const initials = encodeURIComponent((s.nama || "S").substring(0, 2).toUpperCase());
@@ -3024,6 +3090,7 @@
         const fotoSrc = s.fotoUrl ? s.fotoUrl : fallbackImg;
         return '<tr><td class="py-2 px-3"><input type="checkbox" value="' + s.nis + '" onchange="updateBulkDeleteSiswaUi()" class="chk-siswa rounded" /></td><td class="py-2 px-3"><div class="flex items-center gap-2.5"><img src="' + fotoSrc + '" alt="' + s.nama + '" onerror="this.onerror=null;this.src=\'' + fallbackImg + '\';" class="w-8 h-8 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100" /><span class="font-mono font-bold text-slate-700">' + s.nis + '</span></div></td><td class="py-2 px-3 font-bold">' + s.nama + '</td><td class="py-2 px-3">' + s.kelas + '</td><td class="py-2 px-3 font-mono text-slate-600">' + (s.tanggalLahir || "-") + '</td><td class="py-2 px-3 text-right whitespace-nowrap space-x-2"><button type="button" onclick="editSiswa(\'' + safeNis + '\')" class="px-2 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold" title="Edit Siswa"><i class="fa-solid fa-pen-to-square"></i> Edit</button><button type="button" onclick="confirmRemoveSiswa(\'' + safeNis + '\', \'' + safeNama + '\')" class="px-2 py-1 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold" title="Hapus Siswa"><i class="fa-solid fa-trash"></i> Hapus</button></td></tr>';
       }).join("");
+      renderPaginationControls("paginationSiswa", "siswa", pageInfo, "renderSiswaTable");
       updateBulkDeleteSiswaUi();
     }
 
@@ -3047,8 +3114,9 @@
       if (!adminDataCache) return;
       const q = (document.getElementById("searchGuruInput").value || "").toLowerCase();
       const filtered = adminDataCache.guruList.filter(function(g) { return String(g.nip || "").toLowerCase().includes(q) || String(g.nama || "").toLowerCase().includes(q); });
+      const pageInfo = paginateData(filtered, "guru");
       document.getElementById("checkAllGuru").checked = false;
-      document.getElementById("tableGuruBody").innerHTML = filtered.map(function(g) {
+      document.getElementById("tableGuruBody").innerHTML = pageInfo.items.map(function(g) {
         const safeNip = String(g.nip || "").replace(/'/g, "\\'");
         const safeNama = String(g.nama || "").replace(/'/g, "\\'");
         const initials = encodeURIComponent((g.nama || "G").substring(0, 2).toUpperCase());
@@ -3056,6 +3124,7 @@
         const fotoSrc = g.fotoUrl ? g.fotoUrl : fallbackImg;
         return '<tr><td class="py-2 px-3"><input type="checkbox" value="' + g.nip + '" onchange="updateBulkDeleteGuruUi()" class="chk-guru rounded" /></td><td class="py-2 px-3"><div class="flex items-center gap-2.5"><img src="' + fotoSrc + '" alt="' + g.nama + '" onerror="this.onerror=null;this.src=\'' + fallbackImg + '\';" class="w-8 h-8 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100" /><span class="font-mono font-bold text-slate-700">' + g.nip + '</span></div></td><td class="py-2 px-3 font-bold">' + g.nama + '</td><td class="py-2 px-3">' + g.jabatan + '</td><td class="py-2 px-3 font-mono text-slate-600">' + (g.tanggalLahir || "-") + '</td><td class="py-2 px-3 text-right whitespace-nowrap space-x-2"><button type="button" onclick="editGuru(\'' + safeNip + '\')" class="px-2 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold" title="Edit Guru"><i class="fa-solid fa-pen-to-square"></i> Edit</button><button type="button" onclick="confirmRemoveGuru(\'' + safeNip + '\', \'' + safeNama + '\')" class="px-2 py-1 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold" title="Hapus Guru"><i class="fa-solid fa-trash"></i> Hapus</button></td></tr>';
       }).join("");
+      renderPaginationControls("paginationGuru", "guru", pageInfo, "renderGuruTable");
       updateBulkDeleteGuruUi();
     }
 
@@ -3077,11 +3146,13 @@
 
     function renderKelasTable() {
       if (!adminDataCache) return;
+      const pageInfo = paginateData(adminDataCache.kelasList || [], "kelas");
       document.getElementById("checkAllKelas").checked = false;
-      document.getElementById("tableKelasBody").innerHTML = adminDataCache.kelasList.map(function(k) {
+      document.getElementById("tableKelasBody").innerHTML = pageInfo.items.map(function(k) {
         const safeKelas = k.kelas.replace(/'/g, "\\'");
         return '<tr><td class="py-2 px-3"><input type="checkbox" value="' + k.kelas + '" onchange="updateBulkDeleteKelasUi()" class="chk-kelas rounded" /></td><td class="py-2 px-3 font-bold">' + k.kelas + '</td><td class="py-2 px-3">' + (k.waliKelas || "-") + '</td><td class="py-2 px-3 text-slate-500">' + (k.keterangan || "-") + '</td><td class="py-2 px-3 text-right whitespace-nowrap space-x-2"><button type="button" onclick="editKelas(\'' + safeKelas + '\')" class="px-2 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold" title="Edit Kelas"><i class="fa-solid fa-pen-to-square"></i> Edit</button><button type="button" onclick="confirmRemoveKelas(\'' + safeKelas + '\')" class="px-2 py-1 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold" title="Hapus Kelas"><i class="fa-solid fa-trash"></i> Hapus</button></td></tr>';
       }).join("");
+      renderPaginationControls("paginationKelas", "kelas", pageInfo, "renderKelasTable");
       updateBulkDeleteKelasUi();
     }
 
@@ -3766,9 +3837,16 @@
         status: document.getElementById("repStatus").value,
         sheetName: sheetName
       });
-      const sortedRows = sortAbsensiLatestFirst(rows || []);
-      document.getElementById("laporanTableBody").innerHTML = sortedRows.length
-        ? sortedRows.map(function(r) {
+      currentLaporanHarianRows = sortAbsensiLatestFirst(rows || []);
+      paginationState.laporan.page = 1;
+      renderLaporanHarianTable();
+    }
+
+    function renderLaporanHarianTable() {
+      const sheetName = getSelectedLaporanSheet();
+      const pageInfo = paginateData(currentLaporanHarianRows, "laporan");
+      document.getElementById("laporanTableBody").innerHTML = pageInfo.items.length
+        ? pageInfo.items.map(function(r) {
             const st = String(r.status || "").toLowerCase();
             let badge = "bg-emerald-100 text-emerald-800";
             if (st.includes("terlambat")) badge = "bg-amber-100 text-amber-800";
@@ -3776,14 +3854,12 @@
             else if (st.includes("sakit")) badge = "bg-orange-100 text-orange-800";
             else if (st.includes("dinas")) badge = "bg-indigo-100 text-indigo-800";
             else if (st.includes("alpa")) badge = "bg-rose-100 text-rose-800";
-      
-            // Fallback otomatis jika peran kosong dari Arsip Sheet
+
             const kelasVal = String(r.kelasJabatan || "-").trim();
             const peranVal = String(r.peran || "").trim() || (
               /guru|staf|tendik|kepala/i.test(kelasVal) ? "Guru" : "Siswa"
             );
-      
-            // Format jam HH:MM (hapus detik)
+
             const fmtJam = function(v) {
               const s = String(v || "").trim();
               if (!s || s === "-") return "-";
@@ -3791,7 +3867,6 @@
               return m ? m[1].padStart(2, "0") + ":" + m[2] : s;
             };
 
-            // Bersihkan teks tanggal/jam di kolom metode
             const metodeClean = String(r.metode || "-")
               .replace(/\s*[•·-]\s*\d{4}-\d{2}-\d{2}.*$/i, "")
               .trim();
@@ -3809,6 +3884,7 @@
             '</tr>';
           }).join("")
         : '<tr><td colspan="9" class="p-6 text-center text-slate-400">Tidak ada data pada filter & sumber data ini (' + (sheetName === "SUPABASE" ? "Supabase" : sheetName) + ').</td></tr>';
+      renderPaginationControls("paginationLaporanHarian", "laporan", pageInfo, "renderLaporanHarianTable");
     }
 
     async function fetchLaporanBulananKelas() {
@@ -4299,12 +4375,16 @@
 
       if (typeof window.updateSelectedCardUI === "function") window.updateSelectedCardUI(records.length);
 
+      currentFilteredCardRecords = records;
       if (!records.length) {
         grid.innerHTML = '<div class="col-span-full p-10 text-center text-slate-400 bg-white rounded-2xl border">Tidak ada data kartu yang sesuai filter.</div>';
+        const pg = document.getElementById("paginationKartu");
+        if (pg) pg.innerHTML = "";
         return;
       }
 
-      grid.innerHTML = records.map(function(rec, idx) {
+      const pageInfo = paginateData(records, "kartu");
+      grid.innerHTML = pageInfo.items.map(function(rec, idx) {
         const initials = encodeURIComponent((rec.nama || "U").substring(0, 2).toUpperCase());
         const fallbackImg = "https://placehold.co/120x140/e2e8f0/0f172a?text=" + initials;
         const fotoSrc = rec.fotoUrl ? rec.fotoUrl : fallbackImg;
@@ -4323,12 +4403,14 @@
           '</div>';
       }).join("");
 
-      records.forEach(function(rec, idx) {
+      pageInfo.items.forEach(function(rec, idx) {
         const el = document.getElementById("qr-card-" + idx);
         if (el && typeof QRCode !== "undefined") {
           new QRCode(el, { text: String(rec.id || "0"), width: 140, height: 140, correctLevel: QRCode.CorrectLevel.M });
         }
       });
+
+      renderPaginationControls("paginationKartu", "kartu", pageInfo, "generateIdCardsPreview");
     };
 
     function printIdCards() {
