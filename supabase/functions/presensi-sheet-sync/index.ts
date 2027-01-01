@@ -174,6 +174,14 @@ async function updateGsheetStatus(
     return;
   }
 
+  let bodyPayload: Record<string, string> = { gsheet_status: status };
+  if (table === "scan_logs") {
+    const isOut = String(record.mode || "").toUpperCase() === "OUT";
+    bodyPayload = isOut
+      ? { gsheet_status_pulang: status, gsheet_status: status }
+      : { gsheet_status_masuk: status, gsheet_status: status };
+  }
+
   try {
     const res = await fetch(`${supabaseUrl}/rest/v1/${table}?${filter}`, {
       method: "PATCH",
@@ -183,11 +191,9 @@ async function updateGsheetStatus(
         "Content-Type": "application/json",
         Prefer: "return=minimal",
       },
-      body: JSON.stringify({ gsheet_status: status }),
+      body: JSON.stringify(bodyPayload),
     });
-    if (!res.ok) {
-      console.error("Gagal update gsheet_status:", await res.text());
-    }
+    if (!res.ok) console.error("Gagal update gsheet_status:", await res.text());
   } catch (err) {
     console.error("Error updateGsheetStatus:", String(err));
   }
