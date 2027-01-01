@@ -2802,21 +2802,30 @@
 
     function normalizeAbsensiRecord(raw) {
       if (!raw) return null;
-      if (Array.isArray(raw)) {
-        return {
-          idAbsen: raw[0] || "", tanggal: normalizeDateStr(raw[1]), idUser: String(raw[2] || "").trim(),
-          nama: String(raw[3] || "-").trim(), peran: String(raw[4] || "").trim(), kelasJabatan: String(raw[5] || "-").trim(),
-          jamMasuk: String(raw[6] || "-").trim(), jamPulang: String(raw[7] || "-").trim(), status: String(raw[8] || "Hadir").trim(),
-          metode: String(raw[9] || "-").trim(), keterangan: String(raw[10] || "-").trim(), noWa: ""
-        };
-      }
 
       const fmtJam = (v) => {
         const s = String(v ?? "").trim();
         if (!s || s === "-") return "-";
-        const m = s.match(/^(\d{1,2}:\d{2})/);
-        return m ? m[1] : s;
+        const m = s.match(/^(\d{1,2}):(\d{2})/);
+        return m ? `${m[1].padStart(2, "0")}:${m[2]}` : s;
       };
+
+      if (Array.isArray(raw)) {
+        return {
+          idAbsen: raw[0] || "",
+          tanggal: normalizeDateStr(raw[1]),
+          idUser: String(raw[2] || "").trim(),
+          nama: String(raw[3] || "-").trim(),
+          peran: String(raw[4] || "").trim(),
+          kelasJabatan: String(raw[5] || "-").trim(),
+          jamMasuk: fmtJam(raw[6]),
+          jamPulang: fmtJam(raw[7]),
+          status: String(raw[8] || "Hadir").trim(),
+          metode: String(raw[9] || "-").trim(),
+          keterangan: String(raw[10] || "-").trim(),
+          noWa: ""
+        };
+      }
 
       return {
         idAbsen: raw.ID_Absen || raw.idAbsen || raw.id_absen || "",
