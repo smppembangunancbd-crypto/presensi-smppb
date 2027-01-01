@@ -124,6 +124,45 @@ function cleanMetode(val: any): string {
   return s.replace(/\s*[•·-]\s*\d{4}-\d{2}-\d{2}.*$/i, "").trim();
 }
 
+// Helper update kolom gsheet_status di Supabase setelah sukses masuk Google Sheet
+async function updateGsheetStatus(
+  table: string,
+  record: any,
+  status: string = "SYNCED"
+): Promise<void> {
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceKey) return;
+
+  // Prioritaskan filter pakai primary key 'id' jika ada, jika tidak pakai kombinasi id_user + tanggal
+  let filter = "";
+  if (record.id !== undefined && record.id !== null) {
+    filter = `id=eq.${encodeURIComponent(String(record.id))}`;
+  } else if (record.id_user && record.tanggal) {
+    filter = `id_user=eq.${encodeURIComponent(String(record.id_user))}&tanggal=eq.${encodeURIComponent(String(record.tanggal))}`;
+  } else {
+    return;
+  }
+
+  try {
+    const res = await fetch(`${supabaseUrl}/rest/v1/${table}?${filter}`, {
+      method: "PATCH",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": "application/json",
+        Prefer: "return=minimal",
+      },
+      body: JSON.stringify({ gsheet_status: status }),
+    });
+    if (!res.ok) {
+      console.error("Gagal update gsheet_status:", await res.text());
+    }
+  } catch (err) {
+    console.error("Error updateGsheetStatus:", String(err));
+  }
+}
+
 serve(async (req) => {
   // Handle CORS preflight dari browser
   if (req.method === "OPTIONS") {
