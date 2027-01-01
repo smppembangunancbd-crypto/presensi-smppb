@@ -5075,13 +5075,13 @@
     }
 
     function resolveSyncState(rawStatus) {
-      const v = String(rawStatus || "").trim().toUpperCase();
-      if (!v || v === "PENDING" || v === "QUEUED" || v === "SENDING" || v === "RETRY") return "pending";
-      if (v === "OK" || v === "SENT" || v === "SUCCESS" || v === "DONE" || v === "SYNCED" || v === "SUDAH") return "ok";
-      if (v.includes("FAIL") || v.includes("ERR") || v.includes("GAGAL") || v.includes("REJECT")) return "fail";
-      if (v === "SKIP" || v === "OFF" || v === "NONE" || v === "NO_CHAT_ID" || v === "N/A") return "muted";
-      return "pending";
-    }
+       const v = String(rawStatus || "").trim().toUpperCase();
+       if (!v || v === "PENDING" || v === "QUEUED" || v === "SENDING" || v === "RETRY") return "pending";
+       if (["OK", "SENT", "SUCCESS", "DONE", "SYNCED", "SUDAH", "TERKIRIM", "DELIVERED", "TRUE"].includes(v)) return "ok";
+       if (v.includes("FAIL") || v.includes("ERR") || v.includes("GAGAL") || v.includes("REJECT")) return "fail";
+       if (v === "SKIP" || v === "OFF" || v === "NONE" || v === "NO_CHAT_ID" || v === "N/A") return "muted";
+       return "pending";
+     }
 
     function buildSyncBadge(label, rawStatus) {
       const state = resolveSyncState(rawStatus);
