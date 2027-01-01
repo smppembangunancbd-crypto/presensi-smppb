@@ -1482,6 +1482,139 @@ Deno.serve(async (req: Request) => {
     }
 
     // -----------------------------------------------------------------------
+    // 3B. SIMPAN / HAPUS JADWAL PULANG AWAL LANGSUNG KE SUPABASE
+    // -----------------------------------------------------------------------
+    if (action === "savePulangAwal") {
+      const { tanggalIso: todayWib } = getWibTimestamp();
+      const tanggal = normalizeDateToIso(payload.tanggal, todayWib);
+      const targetKey = String(
+        payload.target_key || payload.targetKey || payload.target || "SISWA"
+      )
+        .trim()
+        .toUpperCase();
+      const jamPulangRaw = normalizeTimeColon(
+        payload.jam_pulang || payload.jamPulang || payload.jam || ""
+      );
+      const alasan = sanitizePulangAwalReason(
+        payload.alasan || payload.keterangan || payload.reason || ""
+      );
+
+      // Pastikan format jam menjadi HH:MM (mis. 7:30 -> 07:30)
+      const jamMatch = jamPulangRaw.match(/^(\d{1,2}):(\d{2})/);
+      const jamPulang = jamMatch
+        ? `${jamMatch[1].padStart(2, "0")}:${jamMatch[2]}`
+        : "";
+
+      if (!tanggal) {
+        return new Response(
+          JSON.stringify({ success: false, message: "Tanggal wajib diisi." }),
+          { status: 400, headers: CORS_HEADERS }
+        );
+      }
+      if (!alasan) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            message: "Alasan pulang awal wajib diisi.",
+          }),
+          { status: 400, headers: CORS_HEADERS }
+        );
+      }
+
+      const { data: savedRow, error: saveErr } = await supabase
+        .from("jadwal_pulang_awal")
+        .upsert(
+          {
+            tanggal,
+            target_key: targetKey,
+            jam_pulang: jamPulang || null,
+            alasan,
+          },
+          { onConflict: "tanggal,target_key" }
+        )
+        .select("*")
+        .maybeSingle();
+
+      if (saveErr) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            message: `Gagal menyimpan pulang awal: ${saveErr.message}`,
+          }),
+          { status: 500, headers: CORS_HEADERS }
+        );
+      }
+
+      // Reset cache agar scan berikutnya langsung membaca aturan pulang awal terbaru
+      cachedSchedule.fetchedAt = 0;
+
+      return new Response(
+        JSON.stringify({
+          success: true,
+          message: "Jadwal pulang awal berhasil disimpan.",
+          data: savedRow,
+        }),
+        { status: 200, headers: CORS_HEADERS }
+      );
+    }
+
+    if (action === "deletePulangAwal") {
+      const { tanggalIso: todayWib } = getWibTimestamp();
+      const id = Number(payload.id || 0);
+      const tanggal = payload.tanggal
+        ? normalizeDateToIso(payload.tanggal, todayWib)
+        : "";
+      const targetKey = String(
+        payload.target_key || payload.targetKey || payload.target || ""
+      )
+        .trim()
+        .toUpperCase();
+
+      let delQuery = supabase.from("jadwal_pulang_awal").delete();
+
+      if (id > 0) {
+        delQuery = delQuery.eq("id", id);
+      } else if (tanggal) {
+        delQuery = delQuery.eq("tanggal", tanggal);
+        if (targetKey) {
+          delQuery = delQuery.eq("target_key", targetKey);
+        }
+      } else {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            message: "Wajib menyertakan id atau tanggal untuk menghapus.",
+          }),
+          { status: 400, headers: CORS_HEADERS }
+        );
+      }
+
+      const { data: deletedRows, error: delErr } = await delQuery.select("id");
+
+      if (delErr) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            message: `Gagal menghapus pulang awal: ${delErr.message}`,
+          }),
+          { status: 500, headers: CORS_HEADERS }
+        );
+      }
+
+      // Reset cache agar jadwal kembali normal
+      cachedSchedule.fetchedAt = 0;
+
+      return new Response(
+        JSON.stringify({
+          success: true,
+          message: "Jadwal pulang awal berhasil dihapus.",
+          deleted_count: deletedRows?.length || 0,
+        }),
+        { status: 200, headers: CORS_HEADERS }
+      );
+    }
+
+    // -----------------------------------------------------------------------
     // 4. PEMROSESAN SCAN NORMAL (TELEGRAM HTML & WEB PUSH)
     // -----------------------------------------------------------------------
     const record = (payload.record || payload) as Record<string, unknown>;
