@@ -5599,7 +5599,7 @@
           .select("id, id_user, tanggal, nama, kelas_jabatan, mode, metode, jam_masuk, jam_pulang, metode_masuk, metode_pulang, alasan, status_kehadiran, keterangan, tg_push_status_masuk, tg_push_status_pulang, gsheet_status_masuk, gsheet_status_pulang, created_at, updated_at")
           .eq("tanggal", todayDate)
           .order("updated_at", { ascending: false })
-          .limit(300);
+          .limit(100);
 
         if (error) {
           console.warn("[LiveFeed] Gagal memuat scan_logs:", error.message);
@@ -5684,12 +5684,20 @@
     function startLiveFeedPolling() {
       if (livePollTimer) clearInterval(livePollTimer);
       fetchLiveAttendanceFeed(false);
+      // Polling cadangan 60 detik & hanya berjalan saat tab aktif
       livePollTimer = setInterval(() => {
-        if (isAuthenticated && navigator.onLine) {
+        if (!document.hidden && isAuthenticated && navigator.onLine) {
           fetchLiveAttendanceFeed(false);
         }
-      }, 15000);
+      }, 60000);
     }
+
+    // Langsung sinkronkan data begitu tab browser kembali dibuka/aktif
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && isAuthenticated && navigator.onLine) {
+        fetchLiveAttendanceFeed(false);
+      }
+    });
 
     function subscribeScanLogsRealtime() {
       try {
