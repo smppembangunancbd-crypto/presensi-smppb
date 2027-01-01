@@ -2211,24 +2211,7 @@
         } catch (edgeErr) {}
 
         if (!edgeSucceeded) {
-          let query = sb
-            .from("scan_logs")
-            .delete({ count: "exact" })
-            .eq("id_user", idUser)
-            .eq("tanggal", todayDate);
-
-          if (mode === "IN" || mode === "OUT") {
-            query = query.eq("mode", mode);
-          }
-
-          const { error: delErr, count } = await query;
-          if (delErr) {
-            throw new Error(delErr.message || "Gagal menghapus data di Supabase.");
-          }
-          deletedCount = Number(count || 0);
-          messageResult = deletedCount > 0
-            ? `Supabase: ${deletedCount} log dihapus (${idUser}).`
-            : `Supabase: 0 log ditemukan untuk ${idUser}.`;
+          throw new Error("Reset gagal: Edge Function 'presensi-engine' tidak merespons. Demi keamanan, penghapusan langsung dari browser dinonaktifkan.");
         }
 
         clearUserLocalAttendanceState(idUser, mode);
