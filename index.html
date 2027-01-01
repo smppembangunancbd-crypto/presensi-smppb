@@ -5497,20 +5497,42 @@
         }
 
         // Tampilkan foto & data scan terakhir dari S1/S2 saat load awal
-        const lastHidLog = mergedLogs.find(i => i.sourceType === "HID_CR" || i.sourceType === "HID_TAB");
-        if (lastHidLog && !hidUnitState.activeCode) {
-          updateHidStatusCard({
-            rawCode: lastHidLog.rawCode,
-            scannerSlot: lastHidLog.sourceType,
-            status: String(lastHidLog.status || "").includes("TERLAMBAT") ? "late" : "success",
-            badgeText: lastHidLog.sourceType === "HID_TAB" ? "S2 • TAB" : "S1 • CR",
-            title: lastHidLog.title,
-            subtitle: lastHidLog.detail,
-            tgStatus: lastHidLog.tgStatus,
-            gsheetStatus: lastHidLog.gsheetStatus,
-            timeText: lastHidLog.time,
-            incrementCount: false
-          });
+        // Selalu sinkronkan badge status kartu scanner dengan data terbaru dari Live Feed
+        const targetHidLog = hidUnitState.activeCode
+          ? mergedLogs.find(i => (i.sourceType === "HID_CR" || i.sourceType === "HID_TAB") && i.rawCode === hidUnitState.activeCode)
+          : mergedLogs.find(i => i.sourceType === "HID_CR" || i.sourceType === "HID_TAB");
+
+        if (targetHidLog) {
+          const isInitialLoad = !hidUnitState.activeCode;
+          const cachedProf = getCachedUserProfile(targetHidLog.rawCode);
+          const slotMeta = getScannerSlotMeta(targetHidLog.sourceType);
+          const displaySub = cachedProf && cachedProf.kelas_jabatan
+            ? `${cachedProf.kelas_jabatan} • ${targetHidLog.rawCode} • ${slotMeta.shortBadge}`
+            : targetHidLog.detail;
+
+          if (isInitialLoad) {
+            updateHidStatusCard({
+              rawCode: targetHidLog.rawCode,
+              scannerSlot: targetHidLog.sourceType,
+              status: String(targetHidLog.status || "").includes("TERLAMBAT") ? "late" : "success",
+              badgeText: targetHidLog.sourceType === "HID_TAB" ? "S2 • TAB" : "S1 • CR",
+              title: targetHidLog.title,
+              subtitle: displaySub,
+              tgStatus: targetHidLog.tgStatus,
+              gsheetStatus: targetHidLog.gsheetStatus,
+              timeText: targetHidLog.time,
+              incrementCount: false
+            });
+          } else {
+            // Update badge Tele / Push / Sheet saja tanpa mereset border/animasi SIAP
+            const subEl = document.getElementById("scannerSub1");
+            if (subEl) {
+              const badgesHtml = buildSyncBadgesHtml(targetHidLog.tgStatus, targetHidLog.gsheetStatus);
+              subEl.innerHTML = displaySub
+                ? `<span class="truncate">${escapeHtmlAttr(displaySub)}</span>${badgesHtml}`
+                : badgesHtml;
+            }
+          }
         }
 
         renderHistoryList();
