@@ -645,7 +645,7 @@
             <div id="containerLaporanHarian" class="bg-white rounded-2xl border overflow-hidden">
               <table class="w-full text-left text-xs">
                 <thead class="bg-slate-100 border-b">
-                  <tr><th class="p-2.5">Tanggal</th><th class="p-2.5">ID</th><th class="p-2.5">Nama</th><th class="p-2.5">Peran / Kelas</th><th class="p-2.5">Masuk</th><th class="p-2.5">Pulang</th><th class="p-2.5">Status</th><th class="p-2.5">Metode</th></tr>
+                  <tr><th class="p-2.5">Tanggal</th><th class="p-2.5">ID</th><th class="p-2.5">Nama</th><th class="p-2.5">Peran</th><th class="p-2.5">Kelas</th><th class="p-2.5">Masuk</th><th class="p-2.5">Pulang</th><th class="p-2.5">Status</th><th class="p-2.5">Metode</th></tr>
                 </thead>
                 <tbody id="laporanTableBody" class="divide-y divide-slate-100"></tbody>
               </table>
@@ -3770,9 +3770,26 @@
             else if (st.includes("sakit")) badge = "bg-orange-100 text-orange-800";
             else if (st.includes("dinas")) badge = "bg-indigo-100 text-indigo-800";
             else if (st.includes("alpa")) badge = "bg-rose-100 text-rose-800";
-            return '<tr><td class="p-2.5 font-mono">' + r.tanggal + '</td><td class="p-2.5 font-mono">' + r.idUser + '</td><td class="p-2.5 font-bold">' + r.nama + '</td><td class="p-2.5">' + r.peran + ' / ' + r.kelasJabatan + '</td><td class="p-2.5 font-mono">' + r.jamMasuk + '</td><td class="p-2.5 font-mono">' + r.jamPulang + '</td><td class="p-2.5"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ' + badge + '">' + r.status + '</span></td><td class="p-2.5">' + r.metode + '</td></tr>';
+      
+            // Fallback otomatis jika peran kosong dari Arsip Sheet
+            const kelasVal = String(r.kelasJabatan || "-").trim();
+            const peranVal = String(r.peran || "").trim() || (
+              /guru|staf|tendik|kepala/i.test(kelasVal) ? "Guru" : "Siswa"
+            );
+      
+            return '<tr>' +
+              '<td class="p-2.5 font-mono">' + r.tanggal + '</td>' +
+              '<td class="p-2.5 font-mono">' + r.idUser + '</td>' +
+              '<td class="p-2.5 font-bold">' + r.nama + '</td>' +
+              '<td class="p-2.5">' + peranVal + '</td>' +
+              '<td class="p-2.5">' + kelasVal + '</td>' +
+              '<td class="p-2.5 font-mono">' + r.jamMasuk + '</td>' +
+              '<td class="p-2.5 font-mono">' + r.jamPulang + '</td>' +
+              '<td class="p-2.5"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ' + badge + '">' + r.status + '</span></td>' +
+              '<td class="p-2.5">' + r.metode + '</td>' +
+            '</tr>';
           }).join("")
-        : '<tr><td colspan="8" class="p-6 text-center text-slate-400">Tidak ada data pada filter & sumber data ini (' + (sheetName === "SUPABASE" ? "Supabase" : sheetName) + ').</td></tr>';
+        : '<tr><td colspan="9" class="p-6 text-center text-slate-400">Tidak ada data pada filter & sumber data ini (' + (sheetName === "SUPABASE" ? "Supabase" : sheetName) + ').</td></tr>';
     }
 
     async function fetchLaporanBulananKelas() {
