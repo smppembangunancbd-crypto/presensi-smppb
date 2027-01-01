@@ -528,7 +528,7 @@
             <i class="fa-solid fa-face-viewfinder text-fuchsia-400"></i>
             Lupa Kartu (Scan Wajah)
           </h3>
-          <p class="text-[11px] text-slate-400 mt-0.5">Arahkan wajah ke kamera. Jika belum terdaftar, pilih kelas &amp; nama di bawah.</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Arahkan wajah ke kamera. Jika tidak dikenali, gunakan tombol <b>Input Manual</b>.</p>
         </div>
         <button type="button" onclick="closeFaceScanModal()" class="min-w-[34px] min-h-[34px] text-slate-400 hover:text-white p-1 flex items-center justify-center" title="Tutup">
           <i class="fa-solid fa-xmark text-lg"></i>
@@ -4421,7 +4421,8 @@
           scannerSlot: resolvedSource,
           status: lateInfo.isLate ? "late" : "success",
           badgeText: isDevTest
-            ? `UJI ${slotMeta.suffixText} • ${modeLabel}` : (lateInfo.isLate ? `TERLAMBAT (${slotMeta.suffixText})` : `${slotMeta.suffixText} •${modeLabel}`),
+            ? `UJI ${slotMeta.suffixText} • ${modeLabel}`
+            : (lateInfo.isLate ? `TERLAMBAT (${slotMeta.suffixText})` : `${slotMeta.suffixText} • ${modeLabel}`),
           title: displayNameMain,
           subtitle: displaySubInfo,
           tgStatus: initialSyncStatus,
@@ -5396,8 +5397,12 @@
           (rawAlasan && !rawMetode.toUpperCase().includes("MANUAL") && !rawMetode.toUpperCase().includes("WAJAH"))
         );
 
-        const rawTgStatus = String(r.tg_push_status || "PENDING").toUpperCase();
-        const rawGsheetStatus = String(r.gsheet_status || "PENDING").toUpperCase();
+        const rawTgStatus = String(
+          (isOut ? r.tg_push_status_pulang : r.tg_push_status_masuk) || r.tg_push_status || "PENDING"
+        ).toUpperCase();
+        const rawGsheetStatus = String(
+          (isOut ? r.gsheet_status_pulang : r.gsheet_status_masuk) || r.gsheet_status || "PENDING"
+        ).toUpperCase();
         const syncKeyBase = `${code}_${modeVal}`;
 
         // Jika baris ini adalah IN (MASUK) dan sudah pernah OK sebelumnya, pertahankan ceklisnya
@@ -5456,7 +5461,7 @@
 
         const { data, error } = await sb
           .from("scan_logs")
-          .select("id, id_user, tanggal, nama, kelas_jabatan, mode, metode, jam_masuk, jam_pulang, metode_masuk, metode_pulang, alasan, status_kehadiran, keterangan, tg_push_status, gsheet_status, created_at, updated_at")
+          .select("id, id_user, tanggal, nama, kelas_jabatan, mode, metode, jam_masuk, jam_pulang, metode_masuk, metode_pulang, alasan, status_kehadiran, keterangan, tg_push_status, gsheet_status, tg_push_status_masuk, tg_push_status_pulang, gsheet_status_masuk, gsheet_status_pulang, created_at, updated_at")
           .eq("tanggal", todayDate)
           .order("updated_at", { ascending: false })
           .limit(300);
