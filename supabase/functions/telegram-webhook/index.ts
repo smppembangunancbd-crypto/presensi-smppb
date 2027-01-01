@@ -590,7 +590,7 @@ async function buildCekNotifMessage(filterRaw?: string): Promise<string> {
   try {
     const { data: logs } = await supabase
       .from(PRESENSI_TABLE)
-      .select("id_user, mode, tg_push_status, tg_push_status_masuk, tg_push_status_pulang")
+      .select("id_user, mode, tg_push_status_masuk, tg_push_status_pulang")
       .gte("created_at", `${today}T00:00:00+07:00`)
       .lte("created_at", `${today}T23:59:59.999+07:00`)
       .limit(500);
@@ -606,9 +606,7 @@ async function buildCekNotifMessage(filterRaw?: string): Promise<string> {
       const notifSt = String(
         (isOut
           ? (row as any).tg_push_status_pulang
-          : (row as any).tg_push_status_masuk) ||
-          (row as any).tg_push_status ||
-          ""
+          : (row as any).tg_push_status_masuk) || ""
       ).trim();
       const notifStUpper = notifSt.toUpperCase();
 
