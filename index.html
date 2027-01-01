@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#020617" />
+  <link rel="icon" href="data:," />
   <title>Scanner Presensi Dual USB HID & Kamera - SMP Pembangunan</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
@@ -1127,7 +1128,7 @@
     async function syncFaceDescriptorsFromSupabase(forceRefresh = false) {
       const sbClient = (typeof getSupabaseClient === "function" ? getSupabaseClient() : null)
         || (typeof getSb === "function" ? getSb() : null)
-        || (typeof supabaseClient !== "undefined" ? supabaseClient : null)
+        || (typeof sb !== "undefined" ? sb : null)
         || (typeof window !== "undefined" ? (window.sb || window.supabaseClient) : null);
       
       if (typeof sbClient === "undefined" || !sbClient) {
@@ -1137,6 +1138,13 @@
     
       if (typeof faceapi === "undefined" || !faceapi.nets || !faceapi.nets.tinyFaceDetector) {
         console.warn("[FaceSync] Library face-api.js belum dimuat.");
+        return [];
+      }
+
+      try {
+        await ensureFaceModelsLoaded();
+      } catch (e) {
+        console.warn("[FaceSync] Model wajah belum siap:", e.message);
         return [];
       }
     
@@ -3040,7 +3048,7 @@
       );
     
       // 1. Cek hari_libur (libur nasional berlaku untuk semua)
-      const { data: liburData } = await supabaseClient
+      const { data: liburData } = await sb
         .from('hari_libur')
         .select('keterangan')
         .eq('tanggal', todayStr)
@@ -3059,14 +3067,14 @@
       }
     
       // 2. Cek hari_tidak_efektif (rentang tanggal_mulai - tanggal_selesai)
-      const { data: tidakEfektifData } = await supabaseClient
+      const { data: tidakEfektifData } = await sb
         .from('hari_tidak_efektif')
         .select('keterangan, target')
         .lte('tanggal_mulai', todayStr)
         .gte('tanggal_selesai', todayStr);
     
       // 3. Ambil semua jadwal_mingguan hari ini, simpan sebagai map berdasarkan target_key
-      const { data: mingguanData } = await supabaseClient
+      const { data: mingguanData } = await sb
         .from('jadwal_mingguan')
         .select('target_key, status_hari, jam_masuk, toleransi, jam_pulang')
         .eq('hari', dayInt);
@@ -3077,7 +3085,7 @@
       });
     
       // 4. Ambil jadwal_pulang_awal hari ini, simpan sebagai map berdasarkan target_key
-      const { data: pulangAwalData } = await supabaseClient
+      const { data: pulangAwalData } = await sb
         .from('jadwal_pulang_awal')
         .select('target_key, jam_pulang, alasan')
         .eq('tanggal', todayStr);
