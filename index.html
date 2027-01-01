@@ -5299,6 +5299,21 @@
       return str.replace(/\./g, ":");
     }
 
+    // Menyimpan status OK/SYNCED terakhir per (id_user + mode) agar tidak mundur ke PENDING
+    const confirmedSyncStateMap = {};
+
+    function keepConfirmedSyncStatus(key, currentStatus) {
+      const state = resolveSyncState(currentStatus);
+      if (state === "ok") {
+        confirmedSyncStateMap[key] = currentStatus;
+        return currentStatus;
+      }
+      if (confirmedSyncStateMap[key]) {
+        return confirmedSyncStateMap[key];
+      }
+      return currentStatus;
+    }
+
     function buildLiveFeedLogsFromSupabase(rows) {
       const mergedLogs = [];
       const seenKeySet = new Set();
@@ -5381,8 +5396,13 @@
           (rawAlasan && !rawMetode.toUpperCase().includes("MANUAL") && !rawMetode.toUpperCase().includes("WAJAH"))
         );
 
-        const tgStatus = String(r.tg_push_status || "PENDING").toUpperCase();
-        const gsheetStatus = String(r.gsheet_status || "PENDING").toUpperCase();
+        const rawTgStatus = String(r.tg_push_status || "PENDING").toUpperCase();
+        const rawGsheetStatus = String(r.gsheet_status || "PENDING").toUpperCase();
+        const syncKeyBase = `${code}_${modeVal}`;
+
+        // Jika baris ini adalah IN (MASUK) dan sudah pernah OK sebelumnya, pertahankan ceklisnya
+        const tgStatus = keepConfirmedSyncStatus(`${syncKeyBase}_TG`, rawTgStatus);
+        const gsheetStatus = keepConfirmedSyncStatus(`${syncKeyBase}_SHEET`, rawGsheetStatus);
 
         const statusBadge = isOut
           ? (isPulangAwalRow ? "PULANG AWAL" : "PULANG")
