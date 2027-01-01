@@ -13,7 +13,13 @@
   <script>
     const SUPABASE_URL = 'https://kjgobmqkrzbmwfgfqtuv.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO';
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: {
+        storage: window.sessionStorage,
+        persistSession: true,
+        autoRefreshToken: true
+      }
+    });
 
     // Slug Edge Function Supabase untuk baca arsip Google Sheets API
     const SHEETS_EDGE_URL = `${SUPABASE_URL}/functions/v1/presensi-sheet-sync`;
