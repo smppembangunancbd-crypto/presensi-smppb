@@ -1678,9 +1678,13 @@ Deno.serve(async (req: Request) => {
 
     if (userErr || !user) {
       if (logId) {
+        const isOut = mode === "OUT";
+        const statusCol = isOut ? "tg_push_status_pulang" : "tg_push_status_masuk";
+
         await supabase
           .from("scan_logs")
           .update({
+            [statusCol]: "USER_NOT_FOUND",
             tg_push_status: "USER_NOT_FOUND",
           })
           .eq("id", logId);
@@ -1859,10 +1863,14 @@ Deno.serve(async (req: Request) => {
       }
 
       if (logId) {
+        const isOut = mode === "OUT";
+        const statusCol = isOut ? "tg_push_status_pulang" : "tg_push_status_masuk";
+
         await supabase
           .from("scan_logs")
           .update({
-            tg_push_status: statusNotif,
+            [statusCol]: statusNotif,
+            tg_push_status: statusNotif, // tetap diisi agar kompatibel dengan fitur lama
             status_kehadiran: statusKehadiran,
           })
           .eq("id", logId);
