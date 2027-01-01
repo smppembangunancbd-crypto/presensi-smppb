@@ -174,12 +174,14 @@ async function updateGsheetStatus(
     return;
   }
 
-  let bodyPayload: Record<string, string> = { gsheet_status: status };
+  let bodyPayload: Record<string, string> = {};
   if (table === "scan_logs") {
     const isOut = String(record.mode || "").toUpperCase() === "OUT";
     bodyPayload = isOut
-      ? { gsheet_status_pulang: status, gsheet_status: status }
-      : { gsheet_status_masuk: status, gsheet_status: status };
+      ? { gsheet_status_pulang: status }
+      : { gsheet_status_masuk: status };
+  } else {
+    bodyPayload = { gsheet_status: status };
   }
 
   try {
@@ -304,16 +306,19 @@ serve(async (req) => {
       // Cegah looping & double-trigger webhook:
       if (eventType === "UPDATE") {
         const oldRec = payload.old_record || {};
-        if (
-          String(r.gsheet_status ?? "").toUpperCase() === "SYNCED" &&
-          String(oldRec.gsheet_status ?? "").toUpperCase() !== "SYNCED"
-        ) {
-          return new Response(
-            JSON.stringify({ ignored: true, reason: "gsheet_status_already_synced" }),
-            { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
-          );
+        if (table === "scan_logs") {
+          const isOut = String(r.mode || "").toUpperCase() === "OUT";
+          const col = isOut ? "gsheet_status_pulang" : "gsheet_status_masuk";
+          if (
+            String(r[col] ?? "").toUpperCase() === "SYNCED" &&
+            String(oldRec[col] ?? "").toUpperCase() !== "SYNCED"
+          ) {
+            return new Response(
+              JSON.stringify({ ignored: true, reason: `${col}_already_synced` }),
+              { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
+            );
+          }
         }
-
         // Untuk scan_logs, abaikan UPDATE yang hanya mengubah tg_push_status / updated_at
         if (table === "scan_logs" && Object.keys(oldRec).length > 0) {
           const sameCore =
