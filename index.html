@@ -4644,11 +4644,15 @@
             const nowIso = new Date().toISOString();
     
             if (existingRow && existingRow.id) {
+              const tgCol = job.mode === "OUT" ? "tg_push_status_pulang" : "tg_push_status_masuk";
+              const gsCol = job.mode === "OUT" ? "gsheet_status_pulang" : "gsheet_status_masuk";
+
               const updatePayload = {
                 mode: job.mode,
                 metode: metodeVal,
                 updated_at: nowIso,
-                tg_push_status: "PENDING"
+                [tgCol]: "PENDING",
+                [gsCol]: "PENDING"
               };
     
               if (profileSnap.nama) updatePayload.nama = profileSnap.nama;
@@ -4703,7 +4707,9 @@
                 alasan: alasanVal,
                 status_kehadiran: statusVal,
                 keterangan: keteranganVal,
-                tg_push_status: "PENDING",
+                ...(job.mode === "OUT"
+                  ? { tg_push_status_pulang: "PENDING", gsheet_status_pulang: "PENDING" }
+                  : { tg_push_status_masuk: "PENDING", gsheet_status_masuk: "PENDING" }),
                 updated_at: nowIso
               };
     
@@ -5398,10 +5404,10 @@
         );
 
         const rawTgStatus = String(
-          (isOut ? r.tg_push_status_pulang : r.tg_push_status_masuk) || r.tg_push_status || "PENDING"
+          (isOut ? r.tg_push_status_pulang : r.tg_push_status_masuk) || "PENDING"
         ).toUpperCase();
         const rawGsheetStatus = String(
-          (isOut ? r.gsheet_status_pulang : r.gsheet_status_masuk) || r.gsheet_status || "PENDING"
+          (isOut ? r.gsheet_status_pulang : r.gsheet_status_masuk) || "PENDING"
         ).toUpperCase();
         const syncKeyBase = `${code}_${modeVal}`;
 
@@ -5461,7 +5467,7 @@
 
         const { data, error } = await sb
           .from("scan_logs")
-          .select("id, id_user, tanggal, nama, kelas_jabatan, mode, metode, jam_masuk, jam_pulang, metode_masuk, metode_pulang, alasan, status_kehadiran, keterangan, tg_push_status, gsheet_status, tg_push_status_masuk, tg_push_status_pulang, gsheet_status_masuk, gsheet_status_pulang, created_at, updated_at")
+          .select("id, id_user, tanggal, nama, kelas_jabatan, mode, metode, jam_masuk, jam_pulang, metode_masuk, metode_pulang, alasan, status_kehadiran, keterangan, tg_push_status_masuk, tg_push_status_pulang, gsheet_status_masuk, gsheet_status_pulang, created_at, updated_at")
           .eq("tanggal", todayDate)
           .order("updated_at", { ascending: false })
           .limit(300);
