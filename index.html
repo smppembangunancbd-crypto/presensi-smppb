@@ -210,6 +210,9 @@
           <button type="button" id="btnToggleDevMode" onclick="toggleDevScanTestMode()" class="hidden min-h-[36px] px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-xl bg-slate-800 hover:bg-amber-500/20 active:scale-95 border border-slate-700 text-slate-300 text-xs font-extrabold items-center gap-1.5 transition" title="Nyalakan / Matikan Mode Uji Coba Dev (Khusus Admin)">
             <i class="fa-solid fa-flask"></i> <span id="devModeBtnLabel" class="hidden sm:inline">Dev: OFF</span>
           </button>
+          <button type="button" id="btnHeaderChangePin" onclick="openChangePinModal()" class="hidden min-h-[36px] px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 active:scale-95 border border-cyan-500/40 text-cyan-300 text-xs font-extrabold items-center gap-1.5 transition" title="Ganti PIN Piket / Admin (Khusus Admin)">
+            <i class="fa-solid fa-key"></i> <span class="hidden sm:inline">PIN</span>
+          </button>
           <button type="button" id="btnAudio" onclick="toggleSound()" class="min-w-[36px] min-h-[36px] p-2 sm:p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-emerald-400 text-xs font-bold flex items-center justify-center" title="Suara Notifikasi">
             <i class="fa-solid fa-volume-high"></i>
           </button>
@@ -880,6 +883,57 @@
     </div>
   </div>
 
+  <!-- MODAL GANTI PIN (KHUSUS ADMIN) -->
+  <div id="modalChangePin" onclick="if(event.target===this) closeChangePinModal()" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[85] hidden items-center justify-center p-3.5 sm:p-4 overflow-y-auto">
+    <div class="bg-slate-900 border border-cyan-500/40 rounded-2xl max-w-sm w-full p-4 sm:p-5 space-y-4 shadow-2xl my-auto">
+      <div class="flex items-start justify-between gap-2 pb-2.5 border-b border-slate-800">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-key"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-extrabold text-white">Ganti PIN Kiosk</h3>
+            <p class="text-[11px] text-slate-400">Tersimpan terenkripsi di Supabase</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeChangePinModal()" class="min-w-[34px] min-h-[34px] text-slate-400 hover:text-white p-1 flex items-center justify-center" title="Tutup">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <form id="formChangePin" onsubmit="handleChangePinSubmit(event)" class="space-y-3 text-xs">
+        <div class="space-y-1">
+          <label for="changePinRoleSelect" class="block font-bold text-slate-200">PIN yang Diubah</label>
+          <select id="changePinRoleSelect" class="min-h-[42px] w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white font-bold focus:outline-none focus:ring-2 focus:ring-cyan-500">
+            <option value="PIKET">PIN Piket Gerbang</option>
+            <option value="ADMIN">PIN Admin</option>
+          </select>
+        </div>
+
+        <div class="space-y-1">
+          <label for="changePinCurrentAdmin" class="block font-bold text-slate-200">PIN Admin Saat Ini</label>
+          <input type="password" id="changePinCurrentAdmin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="4 digit PIN Admin lama" required class="min-h-[42px] w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+        </div>
+
+        <div class="space-y-1">
+          <label for="changePinNewValue" class="block font-bold text-slate-200">PIN Baru (4 Digit Angka)</label>
+          <input type="password" id="changePinNewValue" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="Contoh: 4829" required class="min-h-[42px] w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+        </div>
+
+        <div id="changePinFeedback" class="hidden rounded-xl p-2.5 text-xs font-semibold"></div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+          <button type="button" onclick="closeChangePinModal()" class="min-h-[42px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">
+            Batal
+          </button>
+          <button type="submit" id="btnSubmitChangePin" class="min-h-[42px] px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold inline-flex items-center gap-1.5 shadow-lg">
+            <i class="fa-solid fa-floppy-disk"></i> Simpan PIN
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
@@ -1005,9 +1059,14 @@
         btnManualHeader.classList.add("flex");
       }
       if (btnResetHeader) btnResetHeader.classList.add("hidden");
+      const btnChangePin = document.getElementById("btnHeaderChangePin");
       if (btnToggleDev) {
         btnToggleDev.classList.toggle("hidden", !admin);
         btnToggleDev.classList.toggle("inline-flex", admin);
+      }
+      if (btnChangePin) {
+        btnChangePin.classList.toggle("hidden", !admin);
+        btnChangePin.classList.toggle("inline-flex", admin);
       }
       if (typeof syncDevScanTestPanelVisibility === "function") {
         syncDevScanTestPanelVisibility();
@@ -1941,6 +2000,108 @@
       closeResetAbsenModal();
       closeFaceScanModal();
       showPinOverlay();
+    }
+
+    /* ================= FITUR GANTI PIN (KHUSUS ADMIN) ================= */
+
+    function openChangePinModal() {
+      if (!isAdminSession()) {
+        denyNonAdminAccess("Ganti PIN Kiosk");
+        return;
+      }
+      const modal = document.getElementById("modalChangePin");
+      const feedback = document.getElementById("changePinFeedback");
+      const curInput = document.getElementById("changePinCurrentAdmin");
+      const newInput = document.getElementById("changePinNewValue");
+      if (!modal) return;
+
+      if (feedback) {
+        feedback.classList.add("hidden");
+        feedback.textContent = "";
+      }
+      if (curInput) curInput.value = verifiedAdminPinInMemory || "";
+      if (newInput) newInput.value = "";
+
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeChangePinModal() {
+      const modal = document.getElementById("modalChangePin");
+      if (!modal) return;
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+      keepScannerInputFocused();
+    }
+
+    function showChangePinFeedback(msg, isSuccess) {
+      const el = document.getElementById("changePinFeedback");
+      if (!el) return;
+      el.textContent = msg;
+      el.className = isSuccess
+        ? "rounded-xl p-2.5 text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+        : "rounded-xl p-2.5 text-xs font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30";
+      el.classList.remove("hidden");
+    }
+
+    async function handleChangePinSubmit(event) {
+      event.preventDefault();
+      if (!isAdminSession()) {
+        denyNonAdminAccess("Ganti PIN Kiosk");
+        return;
+      }
+      if (!navigator.onLine) {
+        showChangePinFeedback("Butuh koneksi internet untuk memperbarui PIN di Supabase.", false);
+        return;
+      }
+
+      const targetRole = document.getElementById("changePinRoleSelect")?.value || "PIKET";
+      const currentAdminPin = String(document.getElementById("changePinCurrentAdmin")?.value || "").trim();
+      const newPin = String(document.getElementById("changePinNewValue")?.value || "").trim();
+      const btn = document.getElementById("btnSubmitChangePin");
+
+      if (!/^[0-9]{4}$/.test(newPin)) {
+        showChangePinFeedback("PIN baru harus tepat 4 digit angka.", false);
+        return;
+      }
+
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan...';
+      }
+
+      try {
+        const { data, error } = await sb.rpc("update_kiosk_pin", {
+          p_admin_pin: currentAdminPin,
+          p_target_role: targetRole,
+          p_new_pin: newPin
+        });
+        if (error) throw new Error(error.message);
+
+        const row = Array.isArray(data) ? data[0] : data;
+        if (!row || !row.success) {
+          playBeep(false);
+          showChangePinFeedback((row && row.message) || "Gagal memperbarui PIN.", false);
+          return;
+        }
+
+        if (targetRole === "ADMIN") {
+          verifiedAdminPinInMemory = newPin;
+        }
+        playBeep(true);
+        showChangePinFeedback(row.message || "PIN berhasil diperbarui!", true);
+        setTimeout(() => {
+          closeChangePinModal();
+        }, 1400);
+      } catch (err) {
+        playBeep(false);
+        showChangePinFeedback(err.message || "Terjadi kesalahan saat mengganti PIN.", false);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Simpan PIN';
+        }
+      }
     }
 
     async function verifyPinWithServer(pinInput) {
@@ -3553,6 +3714,7 @@
         isModalOpen("manualPinGateModal") ||
         isModalOpen("manualAttendanceModal") ||
         isModalOpen("modalResetAbsen") ||
+        isModalOpen("modalChangePin") ||
         isModalOpen("faceScanModal")
       );
     }
