@@ -1065,7 +1065,15 @@
 
     async function persistFaceDescriptorsCache() {
       try {
-        await idbSetFaceDescriptors(faceDescriptorsCache);
+        const existingIdb = (await idbGetFaceDescriptors()) || {};
+        const merged = {};
+        Object.entries(faceDescriptorsCache || {}).forEach(([id, arr]) => {
+          const prev = existingIdb[id];
+          merged[id] = (prev && typeof prev === "object" && prev.foto_url)
+            ? { ...prev, descriptor: arr, updated_at: Date.now() }
+            : arr;
+        });
+        await idbSetFaceDescriptors(merged);
       } catch (e) {}
       updateFaceRegisteredCountUI();
     }
@@ -1119,19 +1127,29 @@
       if (el) el.classList.add("hidden");
     }
 
+    let _faceModelsPromise = null;
+
     async function ensureFaceModelsLoaded() {
       if (faceModelsLoaded) return true;
+      if (_faceModelsPromise) return _faceModelsPromise;
       if (typeof faceapi === "undefined") {
         throw new Error("Library face-api.js belum termuat. Cek koneksi internet.");
       }
       setFaceStatus("Memuat model AI wajah...", "amber");
-      await Promise.all([
+      _faceModelsPromise = Promise.all([
         faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URL),
         faceapi.nets.faceLandmark68Net.loadFromUri(FACE_MODEL_URL),
         faceapi.nets.faceRecognitionNet.loadFromUri(FACE_MODEL_URL)
-      ]);
-      faceModelsLoaded = true;
-      return true;
+      ])
+        .then(() => {
+          faceModelsLoaded = true;
+          return true;
+        })
+        .catch((err) => {
+          _faceModelsPromise = null; // Izinkan retry jika koneksi gagal
+          throw err;
+        });
+      return _faceModelsPromise;
     }
 
     async function buildFaceDescriptorFromPhotoUrl(photoUrl) {
@@ -1199,137 +1217,150 @@
       }
     }
     
+    let isSyncingFaces = false;
+
     async function syncFaceDescriptorsFromSupabase(forceRefresh = false) {
-      const sbClient = (typeof getSupabaseClient === "function" ? getSupabaseClient() : null)
-        || (typeof getSb === "function" ? getSb() : null)
-        || (typeof sb !== "undefined" ? sb : null)
-        || (typeof window !== "undefined" ? (window.sb || window.supabaseClient) : null);
-      
-      if (typeof sbClient === "undefined" || !sbClient) {
-        console.warn("[FaceSync] Supabase client belum siap.");
-        return [];
-      }
-    
-      if (typeof faceapi === "undefined" || !faceapi.nets || !faceapi.nets.tinyFaceDetector) {
-        console.warn("[FaceSync] Library face-api.js belum dimuat.");
-        return [];
-      }
+      if (isSyncingFaces) return [];
+      isSyncingFaces = true;
 
       try {
-        await ensureFaceModelsLoaded();
-      } catch (e) {
-        console.warn("[FaceSync] Model wajah belum siap:", e.message);
-        return [];
-      }
-    
-      const { data: users, error } = await sbClient
-        .from("users_public")
-        .select("id_user, nama, kelas_jabatan, peran, foto_url")
-        .not("foto_url", "is", null)
-        .neq("foto_url", "");
-    
-      if (error) {
-        console.error("[FaceSync] Gagal mengambil users_public:", error.message);
-        return [];
-      }
-    
-      if (!Array.isArray(users) || users.length === 0) {
-        console.warn("[FaceSync] Tidak ada user dengan foto_url di users_public.");
-        return [];
-      }
-    
-      const CACHE_KEY = FACE_DESCRIPTORS_CACHE_KEY;
-      let cachedMap = {};
-      if (!forceRefresh) {
+        const sbClient = (typeof getSupabaseClient === "function" ? getSupabaseClient() : null)
+          || (typeof getSb === "function" ? getSb() : null)
+          || (typeof sb !== "undefined" ? sb : null)
+          || (typeof window !== "undefined" ? (window.sb || window.supabaseClient) : null);
+        
+        if (typeof sbClient === "undefined" || !sbClient) {
+          console.warn("[FaceSync] Supabase client belum siap.");
+          return [];
+        }
+      
+        if (typeof faceapi === "undefined" || !faceapi.nets || !faceapi.nets.tinyFaceDetector) {
+          console.warn("[FaceSync] Library face-api.js belum dimuat.");
+          return [];
+        }
+
         try {
-          cachedMap = (await idbGetFaceDescriptors()) || {};
-        } catch (_) {
-          cachedMap = {};
+          await ensureFaceModelsLoaded();
+        } catch (e) {
+          console.warn("[FaceSync] Model wajah belum siap:", e.message);
+          return [];
         }
-      }
-    
-      let updatedCount = 0;
-      let failedCount = 0;
-      const results = [];
-    
-      for (const u of users) {
-        const code = String(u.id_user || "").trim().toUpperCase();
-        const fotoUrl = String(u.foto_url || "").trim();
-        if (!code || !fotoUrl) continue;
-    
-        if (typeof saveCachedUserProfile === "function") {
-          saveCachedUserProfile(code, u.nama || "", u.kelas_jabatan || "", u.peran || "", fotoUrl);
+      
+        const { data: users, error } = await sbClient
+          .from("users_public")
+          .select("id_user, nama, kelas_jabatan, peran, foto_url")
+          .not("foto_url", "is", null)
+          .neq("foto_url", "");
+      
+        if (error) {
+          console.error("[FaceSync] Gagal mengambil users_public:", error.message);
+          return [];
         }
-    
-        const existing = cachedMap[code];
-        if (!forceRefresh && existing && existing.foto_url === fotoUrl && Array.isArray(existing.descriptor)) {
-          results.push({
-            id_user: code,
-            nama: u.nama || code,
-            foto_url: fotoUrl,
-            descriptor: new Float32Array(existing.descriptor)
-          });
-          continue;
+      
+        if (!Array.isArray(users) || users.length === 0) {
+          console.warn("[FaceSync] Tidak ada user dengan foto_url di users_public.");
+          return [];
         }
-    
-        try {
-          const img = await loadImageCorsSafe(fotoUrl);
-          const detection = await faceapi
-            .detectSingleFace(img, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 }))
-            .withFaceLandmarks()
-            .withFaceDescriptor();
-    
-          if (!detection || !detection.descriptor) {
-            console.warn(`[FaceSync] Wajah tidak terdeteksi pada foto ${code} (${u.nama})`);
-            failedCount++;
+      
+        const CACHE_KEY = FACE_DESCRIPTORS_CACHE_KEY;
+        let cachedMap = {};
+        if (!forceRefresh) {
+          try {
+            cachedMap = (await idbGetFaceDescriptors()) || {};
+          } catch (_) {
+            cachedMap = {};
+          }
+        }
+      
+        let updatedCount = 0;
+        let failedCount = 0;
+        const results = [];
+      
+        for (const u of users) {
+          const code = String(u.id_user || "").trim().toUpperCase();
+          const fotoUrl = String(u.foto_url || "").trim();
+          if (!code || !fotoUrl) continue;
+      
+          // Gunakan skipPersist = true agar tidak menulis localStorage berulang-ulang di dalam loop
+          if (typeof saveCachedUserProfile === "function") {
+            saveCachedUserProfile(code, u.nama || "", u.kelas_jabatan || "", u.peran || "", fotoUrl, true);
+          }
+      
+          const existing = cachedMap[code];
+          if (!forceRefresh && existing && existing.foto_url === fotoUrl && Array.isArray(existing.descriptor)) {
+            results.push({
+              id_user: code,
+              nama: u.nama || code,
+              foto_url: fotoUrl,
+              descriptor: new Float32Array(existing.descriptor)
+            });
             continue;
           }
-    
-          const descArray = Array.from(detection.descriptor);
-          cachedMap[code] = {
-            foto_url: fotoUrl,
-            nama: u.nama || code,
-            descriptor: descArray,
-            updated_at: Date.now()
-          };
-    
-          results.push({
-            id_user: code,
-            nama: u.nama || code,
-            foto_url: fotoUrl,
-            descriptor: detection.descriptor
-          });
-          updatedCount++;
-        } catch (err) {
-          console.error(`[FaceSync] Gagal proses foto ${code} (${fotoUrl}):`, err.message);
-          failedCount++;
+      
+          try {
+            const img = await loadImageCorsSafe(fotoUrl);
+            const detection = await faceapi
+              .detectSingleFace(img, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 }))
+              .withFaceLandmarks()
+              .withFaceDescriptor();
+      
+            if (!detection || !detection.descriptor) {
+              console.warn(`[FaceSync] Wajah tidak terdeteksi pada foto ${code} (${u.nama})`);
+              failedCount++;
+              continue;
+            }
+      
+            const descArray = Array.from(detection.descriptor);
+            cachedMap[code] = {
+              foto_url: fotoUrl,
+              nama: u.nama || code,
+              descriptor: descArray,
+              updated_at: Date.now()
+            };
+      
+            results.push({
+              id_user: code,
+              nama: u.nama || code,
+              foto_url: fotoUrl,
+              descriptor: detection.descriptor
+            });
+            updatedCount++;
+          } catch (err) {
+            console.error(`[FaceSync] Gagal proses foto ${code} (${fotoUrl}):`, err.message);
+            failedCount++;
+          }
         }
+
+        // Simpan seluruh cache profil ke localStorage cukup 1 kali saja setelah loop selesai
+        persistUsersCache();
+      
+        if (typeof window !== "undefined") {
+          window.__faceDescriptorsCache = results;
+        }
+
+        const cleanCacheMap = {};
+        results.forEach(item => {
+          cleanCacheMap[item.id_user] = Array.from(item.descriptor);
+        });
+        faceDescriptorsCache = cleanCacheMap;
+
+        try {
+          await idbSetFaceDescriptors(cachedMap);
+          localStorage.removeItem(CACHE_KEY);
+        } catch (storageErr) {
+          console.warn("[FaceSync] Gagal menyimpan cache ke IndexedDB:", storageErr.message);
+        }
+
+        console.info(
+          `[FaceSync] Selesai. Total aktif: ${results.length} | Baru diekstrak: ${updatedCount} | Gagal: ${failedCount}`
+        );
+
+        updateFaceRegisteredCountUI();
+        rebuildFaceFloatCache();
+        return results;
+      } finally {
+        isSyncingFaces = false;
       }
-    
-      if (typeof window !== "undefined") {
-        window.__faceDescriptorsCache = results;
-      }
-
-      const cleanCacheMap = {};
-      results.forEach(item => {
-        cleanCacheMap[item.id_user] = Array.from(item.descriptor);
-      });
-      faceDescriptorsCache = cleanCacheMap;
-
-      try {
-        await idbSetFaceDescriptors(cachedMap);
-        localStorage.removeItem(CACHE_KEY);
-      } catch (storageErr) {
-        console.warn("[FaceSync] Gagal menyimpan cache ke IndexedDB:", storageErr.message);
-      }
-
-      console.info(
-        `[FaceSync] Selesai. Total aktif: ${results.length} | Baru diekstrak: ${updatedCount} | Gagal: ${failedCount}`
-      );
-
-      updateFaceRegisteredCountUI();
-      rebuildFaceFloatCache();
-      return results;
     }
     
     let faceAutoScanTimer = null;
@@ -3376,7 +3407,7 @@
       return usersDirectoryMap[key] || null;
     }
 
-    function saveCachedUserProfile(code, nama, kelasJabatan, role = "", fotoUrl = "") {
+    function saveCachedUserProfile(code, nama, kelasJabatan, role = "", fotoUrl = "", skipPersist = false) {
       const key = String(code || "").trim().toUpperCase();
       if (!key || !nama) return;
       const resolvedRole = detectRoleFromFields(key, role, kelasJabatan);
@@ -3387,9 +3418,10 @@
         role: resolvedRole,
         foto_url: String(fotoUrl || existing.foto_url || "").trim()
       };
-      persistUsersCache();
+      if (!skipPersist) {
+        persistUsersCache();
+      }
     }
-
     function formatUserDisplay(code, profile) {
       if (profile && profile.nama) {
         return profile.kelas_jabatan
@@ -4910,17 +4942,26 @@
             syncQueue.shift();
             persistOfflineQueue();
             updateSyncBadge();
+            syncedAny = true;
     
             markAttendedToday(job.code, job.mode, waktuScan, tanggalScan);
-    
-            if (typeof fetchLiveAttendanceFeed === "function") {
-              fetchLiveAttendanceFeed(true);
-            }
           } catch (err) {
+            const msg = String(err?.message || "");
             console.error("Gagal sinkronisasi job scan_logs:", err);
+
+            // Jika error permanen (validasi/data rusak), catat & geser agar antrean belakang tidak macet
+            if (/400|422|invalid input|violates|not-null/i.test(msg)) {
+              syncQueue.shift();
+              persistOfflineQueue();
+              updateSyncBadge();
+              continue;
+            }
             scheduleOfflineRetry();
             break;
           }
+        }
+        if (syncedAny && typeof fetchLiveAttendanceFeed === "function") {
+          fetchLiveAttendanceFeed(true);
         }
       } finally {
         isSyncWorkerRunning = false;
@@ -5755,6 +5796,14 @@
     });
 
     let scanLogsRealtimeChannel = null;
+    let realtimeFeedDebounceTimer = null;
+
+    function debouncedFetchLiveFeed() {
+      if (realtimeFeedDebounceTimer) clearTimeout(realtimeFeedDebounceTimer);
+      realtimeFeedDebounceTimer = setTimeout(() => {
+        fetchLiveAttendanceFeed(false);
+      }, 600);
+    }
 
     function subscribeScanLogsRealtime() {
       try {
@@ -5767,7 +5816,7 @@
             "postgres_changes",
             { event: "*", schema: "public", table: "scan_logs" },
             () => {
-              fetchLiveAttendanceFeed(false);
+              debouncedFetchLiveFeed();
             }
           )
           .subscribe();
