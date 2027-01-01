@@ -5075,13 +5075,28 @@
     }
 
     function resolveSyncState(rawStatus) {
-       const v = String(rawStatus || "").trim().toUpperCase();
-       if (!v || v === "PENDING" || v === "QUEUED" || v === "SENDING" || v === "RETRY") return "pending";
-       if (["OK", "SENT", "SUCCESS", "DONE", "SYNCED", "SUDAH", "TERKIRIM", "DELIVERED", "TRUE"].includes(v)) return "ok";
-       if (v.includes("FAIL") || v.includes("ERR") || v.includes("GAGAL") || v.includes("REJECT")) return "fail";
-       if (v === "SKIP" || v === "OFF" || v === "NONE" || v === "NO_CHAT_ID" || v === "N/A") return "muted";
-       return "pending";
-     }
+      const v = String(rawStatus || "").trim().toUpperCase();
+      if (!v || v === "PENDING" || v === "QUEUED" || v === "SENDING" || v === "RETRY") return "pending";
+      if (
+        ["OK", "SENT", "SUCCESS", "DONE", "SYNCED", "SUDAH", "TERKIRIM", "DELIVERED", "TRUE"].includes(v) ||
+        v.includes("SENT") ||
+        v.includes("SYNCED")
+      ) return "ok";
+      if (v.includes("FAIL") || v.includes("ERR") || v.includes("GAGAL") || v.includes("REJECT")) return "fail";
+      if (v === "SKIP" || v === "OFF" || v === "NONE" || v === "NO_CHAT_ID" || v === "N/A") return "muted";
+      return "pending";
+    }
+
+    function splitTgPushStatus(rawCombined) {
+      const s = String(rawCombined || "").trim().toUpperCase();
+      if (!s || !s.includes("|")) {
+        return { tele: rawCombined || "PENDING", push: rawCombined || "PENDING" };
+      }
+      const parts = s.split("|").map(p => p.trim());
+      const telePart = parts.find(p => p.includes("TELE")) || parts[0] || "PENDING";
+      const pushPart = parts.find(p => p.includes("PUSH")) || parts[1] || "PENDING";
+      return { tele: telePart, push: pushPart };
+    }
 
     function buildSyncBadge(label, rawStatus) {
       const state = resolveSyncState(rawStatus);
@@ -5091,7 +5106,8 @@
     }
 
     function buildSyncBadgesHtml(tgStatus, gsheetStatus = "") {
-      return `<div class="sync-badges">${buildSyncBadge("Tele", tgStatus)}${buildSyncBadge("Push", tgStatus)}${buildSyncBadge("Sheet", gsheetStatus)}</div>`;
+      const { tele, push } = splitTgPushStatus(tgStatus);
+      return `<div class="sync-badges">${buildSyncBadge("Tele", tele)}${buildSyncBadge("Push", push)}${buildSyncBadge("Sheet", gsheetStatus)}</div>`;
     }
 
     function formatCompactSyncTags(tgStatus) {
