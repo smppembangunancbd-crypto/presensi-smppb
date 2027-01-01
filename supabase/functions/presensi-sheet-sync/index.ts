@@ -6,6 +6,28 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
 
+// Antrean / Lock di memori agar request bersamaan untuk (tanggal + id_user) tidak balapan append
+const processingLocks = new Map<string, Promise<any>>();
+
+async function withKeyLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = processingLocks.get(key) || Promise.resolve();
+  let release!: () => void;
+  const next = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  processingLocks.set(key, prev.then(() => next));
+
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (processingLocks.get(key) === next) {
+      processingLocks.delete(key);
+    }
+  }
+}
+
 // Helper mengubah PEM private key ke CryptoKey WebCrypto
 async function importPrivateKey(pem: string): Promise<CryptoKey> {
   const cleanPem = pem
@@ -32,7 +54,6 @@ function base64Url(input: string | Uint8Array): string {
 }
 
 // Ambil Access Token dari Google OAuth2 via Service Account JWT
-// Menggunakan scope read-write ("spreadsheets") agar bisa GET maupun POST (update/append)
 async function getGoogleAccessToken(email: string, privateKeyPem: string): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const header = base64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
@@ -116,8 +137,7 @@ function formatJamTanpaDetik(val: any): string {
   return match ? match[1] : s;
 }
 
-// Helper hapus tanggal/jam di kolom metode:
-// "Input Manual (Lupa Kartu • ADMIN) • 2027-01-01 10:00 WIB" -> "Input Manual (Lupa Kartu • ADMIN)"
+// Helper hapus tanggal/jam di kolom metode
 function cleanMetode(val: any): string {
   const s = String(val ?? "").trim();
   if (!s) return "";
@@ -194,7 +214,6 @@ serve(async (req) => {
 
       const token = await getGoogleAccessToken(email, privateKey);
 
-      // 1A. Deteksi otomatis semua tab yang diawali kata "presensi"
       if (action === "list") {
         const metaRes = await fetch(
           `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties.title`,
@@ -218,7 +237,6 @@ serve(async (req) => {
         });
       }
 
-      // 1B. Baca isi tab arsip yang dipilih
       if (!sheetName.toLowerCase().startsWith("presensi")) {
         return new Response(
           JSON.stringify({ success: false, error: "Nama sheet harus diawali 'presensi'" }),
@@ -240,15 +258,12 @@ serve(async (req) => {
         const row = rows[i];
         if (!row[0] && !row[1]) continue;
 
-        const peran = String(row[3] ?? "-").trim();
-        const kelasJabatan = String(row[4] ?? "-").trim();
-
         data.push({
           tanggal: row[0] ?? "",
           id_user: String(row[1] ?? ""),
           nama: row[2] ?? "",
-          peran: peran,
-          kelas_jabatan: kelasJabatan,
+          peran: String(row[3] ?? "-").trim(),
+          kelas_jabatan: String(row[4] ?? "-").trim(),
           jam_masuk: formatJamTanpaDetik(row[5]),
           jam_pulang: formatJamTanpaDetik(row[6]),
           status: row[7] ?? "",
@@ -271,7 +286,7 @@ serve(async (req) => {
       const table = payload.table || "unknown";
       const r = payload.record || {};
 
-      // Jika data di Supabase (scan_logs / izin_sakit) DIHAPUS, JANGAN hapus di Google Sheet
+      // Abaikan DELETE agar riwayat di Google Sheet tetap aman
       if (eventType === "DELETE") {
         console.log("DIABAIKAN: Event DELETE pada tabel", table);
         return new Response(
@@ -280,14 +295,32 @@ serve(async (req) => {
         );
       }
 
-      // Cegah looping webhook: abaikan UPDATE yang hanya mengubah gsheet_status menjadi SYNCED
-      if (eventType === "UPDATE" && String(r.gsheet_status ?? "").toUpperCase() === "SYNCED") {
+      // Cegah looping & double-trigger webhook:
+      if (eventType === "UPDATE") {
         const oldRec = payload.old_record || {};
-        if (String(oldRec.gsheet_status ?? "").toUpperCase() !== "SYNCED") {
+        if (
+          String(r.gsheet_status ?? "").toUpperCase() === "SYNCED" &&
+          String(oldRec.gsheet_status ?? "").toUpperCase() !== "SYNCED"
+        ) {
           return new Response(
             JSON.stringify({ ignored: true, reason: "gsheet_status_already_synced" }),
             { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
           );
+        }
+
+        // Untuk scan_logs, abaikan UPDATE yang hanya mengubah tg_push_status / updated_at
+        if (table === "scan_logs" && Object.keys(oldRec).length > 0) {
+          const sameCore =
+            String(r.jam_masuk ?? "") === String(oldRec.jam_masuk ?? "") &&
+            String(r.jam_pulang ?? "") === String(oldRec.jam_pulang ?? "") &&
+            String(r.status_kehadiran ?? "") === String(oldRec.status_kehadiran ?? "") &&
+            String(r.metode ?? "") === String(oldRec.metode ?? "");
+          if (sameCore) {
+            return new Response(
+              JSON.stringify({ ignored: true, reason: "no_core_change_in_scan_logs" }),
+              { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
+            );
+          }
         }
       }
 
@@ -389,96 +422,90 @@ serve(async (req) => {
         });
       }
 
-      const token = await getGoogleAccessToken(email, privateKey);
-
-      // Ambil semua data A:E untuk cek duplikat sekaligus fallback nama/peran/kelas
-      const checkRange = encodeURIComponent("presensi!A:E");
-      const getRes = await fetch(
-        `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${checkRange}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      const existing = await getRes.json();
-      const rows: string[][] = existing.values || [];
-
       const tanggalNorm = normTanggal(row[0]);
       const idNorm = String(row[1] ?? "").trim();
+      const lockKey = `${table}:${tanggalNorm}:${idNorm}`;
 
-      // Fallback: jika izin_sakit & NAMA, PERAN, atau KELAS masih kosong, ambil dari baris sebelumnya di Sheet
-      if (table === "izin_sakit" && idNorm && (!row[2] || !row[3] || !row[4])) {
-        for (let i = rows.length - 1; i > 0; i--) {
-          const prevRow = rows[i];
-          if (String(prevRow[1] ?? "").trim() === idNorm) {
-            if (!row[2] && prevRow[2]) row[2] = prevRow[2];
-            if (!row[3] && prevRow[3]) row[3] = prevRow[3];
-            if (!row[4] && prevRow[4]) row[4] = prevRow[4];
-            if (row[2] && row[3] && row[4]) break;
+      // Gunakan lock agar webhook yang datang bersamaan diproses satu per satu
+      const syncResponse = await withKeyLock(lockKey, async () => {
+        const token = await getGoogleAccessToken(email, privateKey);
+
+        // Ambil semua data A:E untuk cek duplikat sekaligus fallback nama/peran/kelas
+        const checkRange = encodeURIComponent("presensi!A:E");
+        const getRes = await fetch(
+          `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${checkRange}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        const existing = await getRes.json();
+        const rows: string[][] = existing.values || [];
+
+        // Fallback khusus izin_sakit jika nama/peran/kelas masih kosong
+        if (table === "izin_sakit" && idNorm && (!row[2] || !row[3] || !row[4])) {
+          for (let i = rows.length - 1; i > 0; i--) {
+            const prevRow = rows[i];
+            if (String(prevRow[1] ?? "").trim() === idNorm) {
+              if (!row[2] && prevRow[2]) row[2] = prevRow[2];
+              if (!row[3] && prevRow[3]) row[3] = prevRow[3];
+              if (!row[4] && prevRow[4]) row[4] = prevRow[4];
+              if (row[2] && row[3] && row[4]) break;
+            }
           }
         }
-        console.log("HASIL FALLBACK SHEET:", JSON.stringify({ id: idNorm, nama: row[2], peran: row[3], kelas: row[4] }));
-      }
 
-      // Cari nomor baris dengan tanggal yang sudah dinormalisasi & ID yang di-trim
-      const rowIndex = rows.findIndex(
-        (existingRow, idx) =>
-          idx > 0 &&
-          normTanggal(existingRow[0]) === tanggalNorm &&
-          String(existingRow[1] ?? "").trim() === idNorm
-      );
-
-      if (rowIndex !== -1) {
-        // Baris sudah ada -> UPDATE baris tersebut (valueInputOption=RAW agar format tanggal/ID tidak berubah)
-        const sheetRowNumber = rowIndex + 1;
-        const updateRange = encodeURIComponent(`presensi!A${sheetRowNumber}:I${sheetRowNumber}`);
-        const sheetsRes = await fetch(
-          `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${updateRange}?valueInputOption=RAW`,
-          {
-            method: "PUT",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ values: [row] }),
-          }
+        // Cari baris yang sudah ada berdasarkan TANGGAL + ID
+        const rowIndex = rows.findIndex(
+          (existingRow, idx) =>
+            idx > 0 &&
+            normTanggal(existingRow[0]) === tanggalNorm &&
+            String(existingRow[1] ?? "").trim() === idNorm
         );
-        const result = await sheetsRes.json();
-        if (!sheetsRes.ok) throw new Error(JSON.stringify(result));
 
-        await updateGsheetStatus(table, r, "SYNCED");
+        if (rowIndex !== -1) {
+          // UPDATE baris yang sudah ada
+          const sheetRowNumber = rowIndex + 1;
+          const updateRange = encodeURIComponent(`presensi!A${sheetRowNumber}:I${sheetRowNumber}`);
+          const sheetsRes = await fetch(
+            `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${updateRange}?valueInputOption=RAW`,
+            {
+              method: "PUT",
+              headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({ values: [row] }),
+            }
+          );
+          const result = await sheetsRes.json();
+          if (!sheetsRes.ok) throw new Error(JSON.stringify(result));
 
-        return new Response(
-          JSON.stringify({ success: true, mode: "update", row: sheetRowNumber, result }),
-          {
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-            status: 200,
-          }
-        );
-      } else {
-        // Baris belum ada -> APPEND baris baru (valueInputOption=RAW)
-        const appendRange = encodeURIComponent("presensi!A:I");
-        const sheetsRes = await fetch(
-          `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${appendRange}:append?valueInputOption=RAW`,
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ values: [row] }),
-          }
-        );
-        const result = await sheetsRes.json();
-        if (!sheetsRes.ok) throw new Error(JSON.stringify(result));
+          await updateGsheetStatus(table, r, "SYNCED");
+          return { success: true, mode: "update", row: sheetRowNumber, result };
+        } else {
+          // APPEND baris baru
+          const appendRange = encodeURIComponent("presensi!A:I");
+          const sheetsRes = await fetch(
+            `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${appendRange}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({ values: [row] }),
+            }
+          );
+          const result = await sheetsRes.json();
+          if (!sheetsRes.ok) throw new Error(JSON.stringify(result));
 
-        await updateGsheetStatus(table, r, "SYNCED");
+          await updateGsheetStatus(table, r, "SYNCED");
+          return { success: true, mode: "append", result };
+        }
+      });
 
-        return new Response(
-          JSON.stringify({ success: true, mode: "append", result }),
-          {
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-            status: 200,
-          }
-        );
-      }
+      return new Response(JSON.stringify(syncResponse), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 200,
+      });
     }
 
     return new Response(JSON.stringify({ success: false, error: "Method not allowed" }), {
