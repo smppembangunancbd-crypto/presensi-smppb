@@ -116,6 +116,14 @@ function formatJamTanpaDetik(val: any): string {
   return match ? match[1] : s;
 }
 
+// Helper hapus tanggal/jam di kolom metode:
+// "Input Manual (Lupa Kartu • ADMIN) • 2027-01-01 10:00 WIB" -> "Input Manual (Lupa Kartu • ADMIN)"
+function cleanMetode(val: any): string {
+  const s = String(val ?? "").trim();
+  if (!s) return "";
+  return s.replace(/\s*[•·-]\s*\d{4}-\d{2}-\d{2}.*$/i, "").trim();
+}
+
 serve(async (req) => {
   // Handle CORS preflight dari browser
   if (req.method === "OPTIONS") {
@@ -196,7 +204,7 @@ serve(async (req) => {
           jam_masuk: formatJamTanpaDetik(row[5]),
           jam_pulang: formatJamTanpaDetik(row[6]),
           status: row[7] ?? "",
-          metode: row[8] ?? "",
+          metode: cleanMetode(row[8]),
         });
       }
       
@@ -243,7 +251,7 @@ serve(async (req) => {
           formatJamTanpaDetik(r.jam_masuk ?? r.masuk),
           formatJamTanpaDetik(r.jam_pulang ?? r.pulang),
           r.status_kehadiran ?? r.status ?? "HADIR",
-          r.metode ?? "QR Scanner",
+          cleanMetode(r.metode ?? "QR Scanner"),
         ];
       } else if (table === "izin_sakit") {
         const statusApproval = String(
