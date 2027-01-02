@@ -1659,7 +1659,7 @@
           status: statusVal,
           status_kehadiran: statusVal,
           metode: "Izin/Sakit",
-          keterangan: row.keterangan || "-",
+          keterangan: row.alasan || row.keterangan || "-",
           createdAtSort: row.created_at || (tgl + "T00:00:00+07:00"),
           waktuIzin: waktu
         };
@@ -1774,7 +1774,7 @@
 
           // 1. Jika Izin / Sakit / Dinas Luar -> Simpan ke tabel izin_sakit
           if (isIzinSakitDinas) {
-            const izinPayload = {
+          const izinPayload = {
               id_user: userRow.id_user,
               nama: userRow.nama,
               peran: userRow.peran || "Siswa",
@@ -1785,10 +1785,10 @@
               jenis: statusFinal,
               status_kehadiran: statusFinal,
               alasan: payload.keterangan || "-",
-              keterangan: payload.keterangan || "-",
               status: "Disetujui",
               status_approval: "Disetujui"
             };
+
             const { error: izinErr } = await sb
               .from("izin_sakit")
               .upsert([izinPayload], { onConflict: "id_user,tanggal" });
@@ -2116,7 +2116,7 @@
               jabatan: row.kelas_jabatan || u.kelas_jabatan || "Guru",
               tanggal: row.tanggal || (row.created_at ? row.created_at.slice(0, 10) : todayLocal),
               jenis: row.status_kehadiran || row.jenis || row.status || "Izin",
-              keterangan: row.keterangan || "-",
+              keterangan: row.alasan || row.keterangan || "-",
               lampiranUrl: row.lampiran_url || "",
               status: (function(st) {
                 const s = String(st || "PENDING").trim().toUpperCase();
