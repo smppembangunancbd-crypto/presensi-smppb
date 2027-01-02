@@ -1785,8 +1785,7 @@
               jenis: statusFinal,
               status_kehadiran: statusFinal,
               alasan: payload.keterangan || "-",
-              status: "Disetujui",
-              status_approval: "Disetujui"
+              status: "Disetujui"
             };
 
             const { error: izinErr } = await sb
@@ -2101,7 +2100,7 @@
             .from("izin_sakit")
             .select("*")
             .neq("peran", "Siswa")
-            .order("status_approval", { ascending: true })
+            .order("status", { ascending: true })
             .order("created_at", { ascending: false })
             .limit(50);
           if (izinGuruErr) console.error("Gagal load izin guru:", izinGuruErr);
@@ -2124,7 +2123,7 @@
                 if (s === "APPROVED" || s === "DISETUJUI") return "Disetujui";
                 if (s === "REJECTED" || s === "DITOLAK") return "Ditolak";
                 return st || "Menunggu";
-              })(row.status_approval)
+              })(row.status)
             };
           });
 
@@ -2746,7 +2745,6 @@
           const { error } = await sb
             .from("izin_sakit")
             .update({
-              status_approval: normalizedDec,
               status: normalizedDec,
               approved_by: user.email || user.username || "Admin",
               approved_at: new Date().toISOString()
