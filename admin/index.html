@@ -1764,7 +1764,9 @@
               status: "Disetujui",
               status_approval: "Disetujui"
             };
-            const { error: izinErr } = await sb.from("izin_sakit").insert([izinPayload]);
+            const { error: izinErr } = await sb
+              .from("izin_sakit")
+              .upsert([izinPayload], { onConflict: "id_user,tanggal" });
             if (izinErr) return { success: false, message: "Gagal menyimpan ke izin_sakit: " + izinErr.message };
 
             logAuditAction("ABSEN_MANUAL", `${userRow.id_user} (${userRow.nama})`, `Tabel: izin_sakit | Status: ${statusFinal} | Tanggal: ${targetDate} | Ket: ${payload.keterangan || "-"}`);
@@ -1999,8 +2001,11 @@
               statusAktif: "Aktif"
             }));
 
+          const { data: kelasDbData } = await sb.from("kelas").select("*").order("kelas", { ascending: true });
           const kelasUnik = Array.from(new Set(siswaList.map(s => s.kelas).filter(Boolean))).sort();
-          const kelasList = kelasUnik.map(k => ({ kelas: k, waliKelas: "-", keterangan: "Rombel " + k }));
+          const kelasList = (kelasDbData && kelasDbData.length)
+            ? kelasDbData.map(k => ({ kelas: k.kelas, waliKelas: k.wali_kelas || "-", keterangan: k.keterangan || "" }))
+            : kelasUnik.map(k => ({ kelas: k, waliKelas: "-", keterangan: "Rombel " + k }));
 
           const userMap = {};
           allUsers.forEach(u => {
@@ -2649,45 +2654,43 @@
         return { bulanTahun: ym, hariEfektif: daysInMonth, rataRataSekolah: rata, rows: rows };
       },
 
-      // CRUD Kelas lokal
-      saveKelas: function(payload, isEdit) {
-        const db = getLocalDb();
+      // CRUD Kelas Supabase
+      saveKelas: async function(payload, isEdit) {
         const nama = String(payload.kelas || "").trim();
         if (!nama) return { success: false, message: "Nama kelas wajib diisi." };
-        const rec = { kelas: nama, waliKelas: String(payload.waliKelas || "-").trim(), keterangan: String(payload.keterangan || "").trim() };
-        if (isEdit && payload.originalKelas) {
-          const idx = db.kelasList.findIndex(k => k.kelas === payload.originalKelas);
-          if (idx >= 0) db.kelasList[idx] = rec; else db.kelasList.push(rec);
-        } else {
-          db.kelasList.push(rec);
-        }
-        saveLocalDb(db);
-        return { success: true, message: isEdit ? "Data kelas diperbarui." : "Kelas baru ditambahkan." };
+        const row = {
+          kelas: nama,
+          wali_kelas: String(payload.waliKelas || "-").trim(),
+          keterangan: String(payload.keterangan || "").trim(),
+          updated_at: new Date().toISOString()
+        };
+        const { error } = (isEdit && payload.originalKelas)
+          ? await sb.from("kelas").update(row).eq("kelas", payload.originalKelas)
+          : await sb.from("kelas").upsert([row], { onConflict: "kelas" });
+        if (error) return { success: false, message: "Gagal simpan kelas: " + error.message };
+        return { success: true, message: isEdit ? "Data kelas diperbarui di Supabase." : "Kelas baru ditambahkan ke Supabase." };
       },
-      deleteKelas: function(k) {
-        const db = getLocalDb();
-        db.kelasList = db.kelasList.filter(x => x.kelas !== k);
-        saveLocalDb(db);
-        return { success: true, message: "Kelas " + k + " dihapus." };
+      deleteKelas: async function(k) {
+        const { error } = await sb.from("kelas").delete().eq("kelas", String(k).trim());
+        if (error) return { success: false, message: "Gagal hapus kelas: " + error.message };
+        return { success: true, message: "Kelas " + k + " dihapus dari Supabase." };
       },
-      deleteKelasBulk: function(list) {
-        const db = getLocalDb();
-        db.kelasList = db.kelasList.filter(x => !list.includes(x.kelas));
-        saveLocalDb(db);
-        return { success: true, message: list.length + " kelas dihapus." };
+      deleteKelasBulk: async function(list) {
+        const { error } = await sb.from("kelas").delete().in("kelas", list.map(String));
+        if (error) return { success: false, message: "Gagal hapus massal: " + error.message };
+        return { success: true, message: list.length + " kelas dihapus dari Supabase." };
       },
-      importKelasBulk: function(rows, mode) {
-        const db = getLocalDb();
-        (rows || []).forEach(r => {
-          const idx = db.kelasList.findIndex(x => x.kelas === r.kelas);
-          if (idx >= 0) {
-            if (mode === "update") db.kelasList[idx] = r;
-          } else {
-            db.kelasList.push(r);
-          }
-        });
-        saveLocalDb(db);
-        return { success: true, message: (rows || []).length + " data kelas diproses." };
+      importKelasBulk: async function(rows, mode) {
+        const formatted = (rows || []).filter(r => r.kelas).map(r => ({
+          kelas: String(r.kelas).trim(),
+          wali_kelas: String(r.waliKelas || "-").trim(),
+          keterangan: String(r.keterangan || "").trim(),
+          updated_at: new Date().toISOString()
+        }));
+        if (!formatted.length) return { success: false, message: "Tidak ada data kelas valid." };
+        const { error } = await sb.from("kelas").upsert(formatted, { onConflict: "kelas", ignoreDuplicates: mode === "skip" });
+        if (error) return { success: false, message: "Gagal impor kelas: " + error.message };
+        return { success: true, message: formatted.length + " data kelas diproses ke Supabase." };
       },
       approveIzinGuru: async function(id, dec) {
         try {
@@ -3406,8 +3409,8 @@
     function confirmBulkDeleteKelas() {
       const selected = Array.from(document.querySelectorAll(".chk-kelas:checked")).map(function(cb) { return cb.value; });
       if (!selected.length) return;
-      askConfirmDelete("Hapus " + selected.length + " rombel kelas yang dipilih secara massal?", function() {
-        const res = api.deleteKelasBulk(selected);
+      askConfirmDelete("Hapus " + selected.length + " rombel kelas yang dipilih secara massal?", async function() {
+        const res = await api.deleteKelasBulk(selected);
         showToast(res.message, res.success ? "success" : "error");
         loadAdminDashboard();
       });
@@ -3524,10 +3527,10 @@
     function closeSiswaModal() { closeModal("modalSiswa"); }
     function closeGuruModal() { closeModal("modalGuru"); }
 
-    function handleSaveKelas(e) {
+    async function handleSaveKelas(e) {
       e.preventDefault();
-      const originalKelas = document.getElementById("formKelasOriginalNama").value.trim();
-      const res = api.saveKelas({
+        const originalKelas = document.getElementById("formKelasOriginalNama").value.trim();
+        const res = await api.saveKelas({
         originalKelas: originalKelas,
         kelas: document.getElementById("formKelasNama").value,
         waliKelas: document.getElementById("formKelasWali").value,
@@ -3558,8 +3561,8 @@
       };
       reader.readAsArrayBuffer(file);
     }
-    function executeBulkImportKelas() {
-      const res = api.importKelasBulk(parsedImportKelasRows, document.getElementById("importKelasMode").value);
+    async function executeBulkImportKelas() {
+      const res = await api.importKelasBulk(parsedImportKelasRows, document.getElementById("importKelasMode").value);
       closeModal("modalImportKelas");
       showToast(res ? res.message : "Impor kelas selesai.", "success");
       loadAdminDashboard();
@@ -3598,8 +3601,8 @@
       });
     }
     function confirmRemoveKelas(k) {
-      askConfirmDelete("Hapus rombel kelas " + k + "?", function() {
-        const res = api.deleteKelas(k);
+      askConfirmDelete("Hapus rombel kelas " + k + "?", async function() {
+        const res = await api.deleteKelas(k);
         showToast(res ? res.message : "Kelas dihapus.", "success");
         loadAdminDashboard();
       });
