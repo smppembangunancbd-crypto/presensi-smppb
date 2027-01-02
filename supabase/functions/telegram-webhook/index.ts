@@ -3692,6 +3692,94 @@ Deno.serve(async (req: Request) => {
     return new Response("OK", { status: 200 });
   }
 
+  // Jalur khusus: Notifikasi Absen Manual (Telegram + Web Push) dari Web Admin / Piket
+  const reqUrl = new URL(req.url);
+  if (reqUrl.searchParams.get("action") === "manual_izin_notif") {
+    try {
+      const { id_user, nama, kelas_jabatan, status, tanggal, keterangan } = await req.json();
+      const cleanId = String(id_user || "").trim();
+      if (!cleanId) {
+        return new Response(JSON.stringify({ ok: false, message: "id_user wajib diisi" }), {
+          status: 400,
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+        });
+      }
+
+      const { data: user } = await supabase
+        .from(USERS_TABLE)
+        .select("peran, kelas_jabatan, telegram_chat_id, telegram_chat_id_2")
+        .eq("id_user", cleanId)
+        .maybeSingle();
+
+      const jabatan = String(user?.kelas_jabatan || kelas_jabatan || "-").trim();
+      const isGuru = isGuruOrTendik(user?.peran, cleanId, jabatan);
+
+      // 1. Target Telegram: Guru / Orang Tua + CC Kepsek jika Guru
+      const targets = [
+        String(user?.telegram_chat_id || "").trim(),
+        String(user?.telegram_chat_id_2 || "").trim(),
+      ].filter(Boolean);
+
+      if (isGuru && KEPSEK_TELEGRAM_CHAT_ID) {
+        targets.push(KEPSEK_TELEGRAM_CHAT_ID);
+      }
+
+      const uniqueTargets = [...new Set(targets)];
+      const icon = status === "Sakit" ? "🤒" : status === "Dinas Luar" ? "🧳" : "📩";
+      const labelPeran = isGuru ? "Guru / Tendik" : "Siswa";
+
+      // Format pesan Telegram
+      const tgText =
+        `${icon} <b>Informasi Absensi ${labelPeran} (${escapeHtml(String(status))})</b>\n\n` +
+        `• <b>Nama:</b> ${escapeHtml(String(nama || cleanId))} (${escapeHtml(jabatan)})\n` +
+        `• <b>Tanggal:</b> ${escapeHtml(String(tanggal || "-"))}\n` +
+        `• <b>Keterangan:</b> ${escapeHtml(String(keterangan || "-"))}\n\n` +
+        `<i>Dicatat langsung oleh Petugas Piket / Admin Sekolah.</i>`;
+
+      // Format pesan Web Push
+      const pushTitle = `${icon} Absensi ${labelPeran} (${status})`;
+      const pushBody = `${nama || cleanId} (${jabatan}) tercatat ${status} pada ${tanggal || "-"}. Ket: ${keterangan || "-"}. Dicatat oleh Petugas Piket / Admin.`;
+
+      let sentTg = 0;
+      const tasks: Promise<unknown>[] = [];
+
+      // 2. Kirim Telegram (jika token & chat_id tersedia)
+      if (TELEGRAM_BOT_TOKEN && uniqueTargets.length > 0) {
+        for (const chatId of uniqueTargets) {
+          tasks.push(
+            (async () => {
+              const msgId = await sendTelegramReply(chatId, tgText);
+              if (msgId) sentTg++;
+            })()
+          );
+        }
+      }
+
+      // 3. Kirim Web Push ke HP Guru atau Orang Tua (via fungsi yang sudah ada)
+      if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
+        tasks.push(sendWebPushToUser(cleanId, pushTitle, pushBody));
+      }
+
+      await Promise.allSettled(tasks);
+
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          sentTg,
+          pushTriggered: Boolean(VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY),
+          isGuru,
+          targetsCount: uniqueTargets.length,
+        }),
+        { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
+      );
+    } catch (err) {
+      return new Response(JSON.stringify({ ok: false, error: String(err) }), {
+        status: 500,
+        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+      });
+    }
+  }
+
   if (TELEGRAM_WEBHOOK_SECRET) {
     const secretHeader = req.headers.get("X-Telegram-Bot-Api-Secret-Token");
     if (secretHeader !== TELEGRAM_WEBHOOK_SECRET) {
