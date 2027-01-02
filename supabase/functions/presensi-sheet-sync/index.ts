@@ -367,17 +367,7 @@ serve(async (req) => {
           cleanMetode(r.metode ?? "QR Scanner"),
         ];
       } else if (table === "izin_sakit") {
-        const statusApproval = String(
-          r.status_persetujuan ??
-            r.status_approval ??
-            r.status_verifikasi ??
-            r.verifikasi ??
-            r.is_approved ??
-            r.status ??
-            ""
-        )
-          .trim()
-          .toUpperCase();
+        const statusApproval = String(r.status ?? "").trim().toUpperCase();
 
         const isApproved = [
           "DISETUJUI",
@@ -416,15 +406,17 @@ serve(async (req) => {
         }
 
         row = [
-          normTanggal(r.tanggal ?? r.tgl_mulai ?? r.tanggal_mulai ?? r.tgl ?? ""),
+          normTanggal(r.tanggal ?? ""),
           idUser,
           namaUser,
           peranVal || "-",
           kelasVal || "-",
           "-",
           "-",
-          (r.jenis ?? r.tipe ?? "IZIN").toUpperCase(),
-          "Izin/Sakit/Dinas",
+          String(r.jenis ?? "IZIN").trim().toUpperCase(),
+          String(r.jenis ?? "").trim().toUpperCase() === "DISPEN"
+            ? "Dispensasi"
+            : "Izin/Sakit/Dinas",
         ];
       } else {
         return new Response(JSON.stringify({ ignored: true, table }), {
