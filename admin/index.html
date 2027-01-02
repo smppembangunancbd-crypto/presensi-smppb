@@ -66,6 +66,30 @@
         console.warn("Gagal mencatat audit log:", e);
       }
     }
+
+    // Helper kirim notifikasi Telegram via Edge Function Supabase
+    async function sendManualIzinNotification(userRow, statusFinal, targetDate, keterangan) {
+      try {
+        await fetch(`${SUPABASE_URL}/functions/v1/telegram-webhook?action=manual_izin_notif`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "apikey": SUPABASE_ANON_KEY,
+            "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
+          },
+          body: JSON.stringify({
+            id_user: userRow.id_user,
+            nama: userRow.nama,
+            kelas_jabatan: userRow.kelas_jabatan || "-",
+            status: statusFinal,
+            tanggal: targetDate,
+            keterangan: keterangan || "-"
+          })
+        });
+      } catch (e) {
+        console.warn("Notifikasi Telegram dilewati:", e);
+      }
+    }
   </script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
