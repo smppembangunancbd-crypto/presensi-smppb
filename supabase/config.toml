@@ -1,1 +1,11 @@
+[functions.presensi-engine]
+verify_jwt = false
 
+[functions.presensi-sheet-sync]
+verify_jwt = false
+
+[functions.submit-izin-web]
+verify_jwt = false
+
+[functions.telegram-webhook]
+verify_jwt = false
