@@ -47,14 +47,15 @@
       };
     }
 
-    // Helper pencatat Audit Log ke Supabase
+    // Helper pencatat Audit Log ke Supabase (sinkron dengan JWT Supabase)
     async function logAuditAction(action, target, details) {
       try {
-        const raw = sessionStorage.getItem("smp_admin_user");
-        const user = raw ? JSON.parse(raw) : {};
+        const { data: { session } } = await sb.auth.getSession();
+        if (!session || !session.user) return;
+        const rawRole = String(session.user.app_metadata?.role || "piket").toLowerCase();
         await sb.from("audit_logs").insert([{
-          actor_email: user.email || user.username || "unknown",
-          actor_role: user.role || "Unknown",
+          actor_email: session.user.email || "unknown",
+          actor_role: rawRole === "admin" ? "Admin" : "Piket",
           action: String(action || "-"),
           target: target ? String(target) : null,
           details: details ? String(details) : null
@@ -4834,6 +4835,10 @@
     async function fetchAuditLogs() {
       const tbody = document.getElementById("auditLogsTableBody");
       if (!tbody) return;
+      if (getLoggedInUserRole_().toLowerCase() !== "admin") {
+        tbody.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-rose-600 font-bold">Akses ditolak: Riwayat Audit Log hanya untuk Admin.</td></tr>';
+        return;
+      }
       tbody.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Memuat riwayat audit log...</td></tr>';
 
       try {
