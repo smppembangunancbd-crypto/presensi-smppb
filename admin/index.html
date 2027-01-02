@@ -1769,7 +1769,31 @@
             if (izinErr) return { success: false, message: "Gagal menyimpan ke izin_sakit: " + izinErr.message };
 
             logAuditAction("ABSEN_MANUAL", `${userRow.id_user} (${userRow.nama})`, `Tabel: izin_sakit | Status: ${statusFinal} | Tanggal: ${targetDate} | Ket: ${payload.keterangan || "-"}`);
-            return { success: true, message: ... };
+
+            // Kirim notifikasi Telegram & Web Push melalui Edge Function telegram-webhook
+            try {
+              await fetch(`${SUPABASE_URL}/functions/v1/telegram-webhook?action=manual_izin_notif`, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "apikey": SUPABASE_ANON_KEY,
+                  "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
+                },
+                body: JSON.stringify({
+                  id_user: userRow.id_user,
+                  nama: userRow.nama,
+                  peran: userRow.peran || "Siswa",
+                  kelas_jabatan: userRow.kelas_jabatan || "-",
+                  status: statusFinal,
+                  tanggal: targetDate,
+                  keterangan: payload.keterangan || "-"
+                })
+              });
+            } catch (notifErr) {
+              console.warn("Gagal mengirim notifikasi absen manual:", notifErr);
+            }
+
+            return { success: true, message: "Absen " + statusFinal + " berhasil disimpan untuk " + userRow.nama };
           }
 
           // 2. Selain itu (Hadir, Terlambat, Alpa) -> Simpan ke tabel scan_logs
