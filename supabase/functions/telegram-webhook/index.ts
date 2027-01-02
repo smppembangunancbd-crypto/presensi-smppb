@@ -3457,7 +3457,6 @@ async function recordLeaveRequest(
       };
     }
   } else {
-    } else {
     const { data: insRow, error: insErr } = await supabase
       .from("izin_sakit")
       .insert({
