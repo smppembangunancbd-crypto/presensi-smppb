@@ -123,8 +123,8 @@ const ADMIN_COMMANDS = [
   { command: "start", description: "Hubungkan notifikasi presensi" },
 ];
 
-type StatusPresensi = "HADIR" | "IZIN" | "SAKIT" | "DINAS";
-type LeaveJenis = "IZIN" | "SAKIT" | "DINAS";
+type StatusPresensi = "HADIR" | "IZIN" | "SAKIT" | "DINAS" | "DISPEN";
+type LeaveJenis = "IZIN" | "SAKIT" | "DINAS" | "DISPEN";
 
 type LinkedUserRow = {
   id_user: string;
@@ -139,7 +139,7 @@ type PendingLeaveItem = {
   id: number;
   id_user: string;
   jenis: LeaveJenis;
-  tanggal_mulai: string;
+  tanggal: string;
   alasan: string | null;
   created_at?: string;
   nama?: string;
@@ -276,6 +276,7 @@ const memoryRetryBatches = new Map<string, BroadcastRetryBatch>();
 const STATUS_PRIORITY: Record<StatusPresensi, number> = {
   HADIR: 1,
   DINAS: 2,
+  DISPEN: 2,
   IZIN: 3,
   SAKIT: 4,
 };
@@ -315,6 +316,7 @@ function escapeHtml(raw: string): string {
 function normalizeLeaveJenis(raw: unknown): LeaveJenis {
   const s = String(raw || "").trim().toUpperCase();
   if (s.includes("SAKIT")) return "SAKIT";
+  if (s.includes("DISPEN") || s.includes("LOMBA")) return "DISPEN";
   if (s.includes("DINAS") || s.includes("DL") || s.includes("TUGAS")) return "DINAS";
   return "IZIN";
 }
@@ -322,6 +324,7 @@ function normalizeLeaveJenis(raw: unknown): LeaveJenis {
 function getLeaveIcon(jenis: LeaveJenis): string {
   if (jenis === "SAKIT") return "🤒";
   if (jenis === "DINAS") return "🧳";
+  if (jenis === "DISPEN") return "🏆";
   return "📩";
 }
 
@@ -1584,11 +1587,11 @@ async function computePersonalKehadiran(params: {
       .order("created_at", { ascending: true }),
     supabase
       .from("izin_sakit")
-      .select("jenis, alasan, tanggal_mulai, tanggal_selesai, status")
+      .select("jenis, alasan, tanggal, status")
       .eq("id_user", user.id_user)
       .eq("status", "APPROVED")
-      .lte("tanggal_mulai", rangeEnd)
-      .gte("tanggal_selesai", rangeStart),
+      .gte("tanggal", rangeStart)
+      .lte("tanggal", rangeEnd),
   ]);
 
   if (logsRes.error || leavesRes.error) {
@@ -1653,12 +1656,9 @@ async function computePersonalKehadiran(params: {
 
   for (const l of leavesRes.data || []) {
     const jenis = normalizeLeaveJenis(`${l.jenis || ""} ${l.alasan || ""}`);
-    const sDate = String(l.tanggal_mulai || rangeStart);
-    const eDate = String(l.tanggal_selesai || sDate);
-    const clampedStart = sDate < rangeStart ? rangeStart : sDate;
-    const clampedEnd = eDate > rangeEnd ? rangeEnd : eDate;
-    for (const d of listDatesInRange(clampedStart, clampedEnd)) {
-      setLeave(d, jenis);
+    const tgl = String(l.tanggal || rangeStart);
+    if (tgl >= rangeStart && tgl <= rangeEnd) {
+      setLeave(tgl, jenis);
     }
   }
 
@@ -1816,12 +1816,11 @@ async function fetchStatusMapByDate(
       .select("id_user, mode, status_kehadiran")
       .gte("created_at", startWIB)
       .lte("created_at", endWIB),
-    supabase
+   supabase
       .from("izin_sakit")
       .select("id_user, jenis, alasan, status")
       .eq("status", "APPROVED")
-      .lte("tanggal_mulai", tanggal)
-      .gte("tanggal_selesai", tanggal),
+      .eq("tanggal", tanggal),
   ]);
 
   if (logsRes.error || leavesRes.error) {
@@ -1999,8 +1998,7 @@ async function resetApprovedLeavesForUser(
     .from("izin_sakit")
     .delete()
     .eq("id_user", targetId)
-    .lte("tanggal_mulai", tanggal)
-    .gte("tanggal_selesai", tanggal)
+    .eq("tanggal", tanggal)
     .select("id");
 
   if (delLeaveErr) {
@@ -2051,7 +2049,7 @@ async function resetApprovedLeavesForUser(
 async function fetchPendingQueue(limit = 20): Promise<PendingLeaveItem[]> {
   const { data: leaves } = await supabase
     .from("izin_sakit")
-    .select("id, id_user, jenis, tanggal_mulai, alasan, created_at")
+    .select("id, id_user, jenis, tanggal, alasan, created_at")
     .eq("status", "PENDING")
     .order("id", { ascending: true })
     .limit(limit);
@@ -2073,7 +2071,7 @@ async function fetchPendingQueue(limit = 20): Promise<PendingLeaveItem[]> {
       id: Number(l.id),
       id_user: String(l.id_user),
       jenis: jenisNorm,
-      tanggal_mulai: String(l.tanggal_mulai || ""),
+      tanggal: String(l.tanggal || ""),
       alasan: l.alasan,
       created_at: l.created_at,
       nama: u?.nama || String(l.id_user),
@@ -2089,11 +2087,10 @@ function getQueueDisplayNumber(queue: PendingLeaveItem[], leaveId: number): numb
 }
 
 async function fetchTodayDecisionHistory(limit = 15): Promise<TodayDecisionItem[]> {
-  const today = getTodayWIB();
   const { data: leaves } = await supabase
     .from("izin_sakit")
-    .select("id, id_user, jenis, status, catatan_admin, tanggal_mulai")
-    .eq("tanggal_mulai", today)
+    .select("id, id_user, jenis, status, catatan_admin, tanggal")
+    .eq("tanggal", today)
     .in("status", ["APPROVED", "REJECTED"])
     .order("id", { ascending: false })
     .limit(limit);
@@ -2130,8 +2127,8 @@ async function buildRiwayatIzinMessage(tanggalInput?: string): Promise<string> {
 
   const { data: leaves, error: lErr } = await supabase
     .from("izin_sakit")
-    .select("id, id_user, jenis, status, alasan, catatan_admin, tanggal_mulai")
-    .eq("tanggal_mulai", targetDate)
+    .select("id, id_user, jenis, status, alasan, catatan_admin, tanggal")
+    .eq("tanggal", targetDate)
     .in("status", ["APPROVED", "REJECTED"])
     .order("id", { ascending: false });
 
@@ -2284,7 +2281,7 @@ function buildSingleReviewPayload(queue: PendingLeaveItem[], leaveId: number) {
       `${icon} <b>Review Persetujuan (${nomorUrut} dari ${queue.length})</b>\n\n` +
       `• <b>Nama:</b> ${escapeHtml(String(item.nama || "-"))} (${escapeHtml(String(item.kelas_jabatan || "-"))})\n` +
       `• <b>ID User:</b> <code>${escapeHtml(item.id_user)}</code>\n` +
-      `• <b>Jenis:</b> <b>${item.jenis}</b> (${escapeHtml(item.tanggal_mulai)})\n` +
+      `• <b>Jenis:</b> <b>${item.jenis}</b> (${escapeHtml(item.tanggal)})\n` +
       `• <b>Alasan:</b> ${escapeHtml(item.alasan || "-")}\n\n` +
       `<i>Tolak dengan alasan kustom: <code>/tolak ${item.id} alasan Anda</code></i>`,
     replyMarkup: {
@@ -2639,9 +2636,9 @@ async function processLeaveDecision(params: {
 
   const { data: leaveRow } = await supabase
     .from("izin_sakit")
-    .select("id, id_user, jenis, tanggal_mulai, alasan, status")
+    .select("id, id_user, jenis, tanggal, alasan, status")
     .eq("id", leaveId)
-    .maybeSingle();
+    .maybeSingle();;
 
   const idUser = String(leaveRow?.id_user || "").trim();
   if (!idUser || !leaveRow) {
@@ -2672,7 +2669,7 @@ async function processLeaveDecision(params: {
 
   const namaUser = String(siswa?.nama || idUser);
   const kelasUser = String(siswa?.kelas_jabatan || "-");
-  const tglUser = String(leaveRow.tanggal_mulai || getTodayWIB());
+  const tglUser = String(leaveRow.tanggal || getTodayWIB());
   const alasanUser = String(leaveRow.alasan || "-").trim();
   const isGuru = isGuruOrTendik(siswa?.peran, idUser, kelasUser);
   const currentDbStatus = String(leaveRow.status || "").toUpperCase();
@@ -3069,9 +3066,8 @@ async function buildRekapGuruMessage(tanggalInput?: string): Promise<string> {
 
   const { data: leaves, error: lErr } = await supabase
     .from("izin_sakit")
-    .select("id_user, jenis, status, alasan, tanggal_mulai, tanggal_selesai")
-    .lte("tanggal_mulai", targetDate)
-    .gte("tanggal_selesai", targetDate)
+    .select("id_user, jenis, status, alasan, tanggal")
+    .eq("tanggal", targetDate)
     .neq("status", "REJECTED");
 
   if (lErr) return `❌ Gagal mengambil data izin/sakit guru: ${escapeHtml(lErr.message)}`;
@@ -3369,10 +3365,11 @@ async function recordLeaveRequest(
       .from("izin_sakit")
       .insert({
         id_user: targetId,
+        peran: isGuru ? "GURU" : "SISWA",
         jenis: status,
-        tanggal_mulai: today,
-        tanggal_selesai: today,
+        tanggal: today,
         alasan: catatan,
+        sumber_izin: sourceLabel === "guru" ? "telegram_user" : "telegram_user",
         status: "PENDING",
       })
       .select("id")
@@ -3424,7 +3421,7 @@ async function recordLeaveRequest(
     .from("izin_sakit")
     .select("id")
     .eq("id_user", targetId)
-    .eq("tanggal_mulai", today)
+    .eq("tanggal", today)
     .limit(1);
 
   if (eErr) {
@@ -3460,14 +3457,16 @@ async function recordLeaveRequest(
       };
     }
   } else {
+    } else {
     const { data: insRow, error: insErr } = await supabase
       .from("izin_sakit")
       .insert({
         id_user: targetId,
+        peran: isGuru ? "GURU" : "SISWA",
         jenis: status,
-        tanggal_mulai: today,
-        tanggal_selesai: today,
+        tanggal: today,
         alasan: catatan,
+        sumber_izin: "admin_manual",
         status: "APPROVED",
         catatan_admin: `Dicatat langsung oleh ${approverName}`,
         approved_by: approverName,
