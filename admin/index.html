@@ -2101,8 +2101,9 @@
             .from("izin_sakit")
             .select("*")
             .neq("peran", "Siswa")
+            .order("status_approval", { ascending: true })
             .order("created_at", { ascending: false })
-            .limit(30);
+            .limit(50);
           if (izinGuruErr) console.error("Gagal load izin guru:", izinGuruErr);
 
           const izinGuruList = (izinGuruData || []).map(row => {
@@ -2117,7 +2118,13 @@
               jenis: row.status_kehadiran || row.jenis || row.status || "Izin",
               keterangan: row.keterangan || "-",
               lampiranUrl: row.lampiran_url || "",
-              status: row.status_approval || "Menunggu"
+              status: (function(st) {
+                const s = String(st || "PENDING").trim().toUpperCase();
+                if (s === "PENDING" || s === "MENUNGGU") return "Menunggu";
+                if (s === "APPROVED" || s === "DISETUJUI") return "Disetujui";
+                if (s === "REJECTED" || s === "DITOLAK") return "Ditolak";
+                return st || "Menunggu";
+              })(row.status_approval)
             };
           });
 
