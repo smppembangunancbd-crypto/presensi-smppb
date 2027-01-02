@@ -1244,8 +1244,7 @@ Deno.serve(async (req: Request) => {
         payload.jenis || leaveRow.jenis || "IZIN"
       );
       const alasanLeave = String(leaveRow.alasan || jenisLeave).trim();
-      const tanggalIso = normalizeDateToIso(leaveRow.tanggal, "");o
-      );
+      const tanggalIso = normalizeDateToIso(leaveRow.tanggal, "");
 
       const { data: user } = await supabase
         .from("users")
