@@ -769,7 +769,7 @@
         if (String(s.mode).toUpperCase() === "OUT") hasOut = true;
       });
 
-      const activeLeave = (leaves || []).find(lv => String(lv.status || "PENDING").toUpperCase() !== "REJECTED");
+      const activeLeave = (leaves || []).find(lv => normalizeLeaveStatus(lv.status) !== "REJECTED");
       const rincianHari = rekapRow?.rincian_harian?.[dd] || null;
       const statusRekap = String(rincianHari?.status || "").toUpperCase();
 
@@ -794,7 +794,7 @@
         statusRekap === "LIBUR"
       ) {
         statusHari = rincianHari?.info || (statusRekap === "TANGGAL_MERAH" ? "Tanggal Merah" : "Hari Libur");
-      } else if (activeLeave && String(activeLeave.status || "").toUpperCase() === "APPROVED") {
+      } else if (activeLeave && normalizeLeaveStatus(activeLeave.status) === "APPROVED") {
         const jns = String(activeLeave.jenis || "IZIN").toUpperCase();
         if (jns.includes("SAKIT")) sakit = 1;
         else if (jns.includes("DINAS")) dinas = 1;
@@ -804,7 +804,7 @@
       } else if (hasIn && hasOut) {
         hadir = 1;
         statusHari = "Hadir";
-      } else if (activeLeave && String(activeLeave.status || "").toUpperCase() === "PENDING") {
+      } else if (activeLeave && normalizeLeaveStatus(activeLeave.status) === "PENDING") {
         const jns = String(activeLeave.jenis || "IZIN").toUpperCase();
         statusHari = `Menunggu Konfirmasi (${jns})`;
         catatanHari = activeLeave.alasan ? `(${activeLeave.alasan})` : "";
@@ -941,6 +941,13 @@
         .replace(/"/g, "&quot;");
     }
 
+    function normalizeLeaveStatus(raw) {
+      const s = String(raw || "PENDING").trim().toUpperCase();
+      if (["APPROVED", "DISETUJUI", "SETUJU", "ACC"].includes(s)) return "APPROVED";
+      if (["REJECTED", "DITOLAK", "TOLAK"].includes(s)) return "REJECTED";
+      return "PENDING";
+    }
+
     function renderLeaveHistory(leaveRows) {
       if (!leaveRows || leaveRows.length === 0) {
         leaveHistoryCard.classList.add("hidden");
@@ -951,7 +958,7 @@
       leaveHistoryList.innerHTML = leaveRows.slice(0, 5).map(row => {
         const jenisRaw = String(row.jenis || "IZIN").toUpperCase();
         const labelJenis = jenisRaw.includes("DINAS") ? "Dinas Luar" : jenisRaw.includes("SAKIT") ? "Sakit" : "Izin";
-        const appRaw = String(row.status || "PENDING").toUpperCase();
+        const appRaw = normalizeLeaveStatus(row.status);
         const badgeClass =
           appRaw === "APPROVED"
             ? "bg-emerald-50 text-emerald-700 border-emerald-200"
@@ -960,16 +967,20 @@
             : "bg-amber-50 text-amber-700 border-amber-200";
         const badgeText =
           appRaw === "APPROVED" ? "Disetujui" : appRaw === "REJECTED" ? "Ditolak" : "Menunggu";
-        const tgl = row.tanggal_mulai || (row.created_at ? String(row.created_at).slice(0, 10) : "-");
+        const tglMulai = row.tanggal_mulai || (row.created_at ? String(row.created_at).slice(0, 10) : "-");
+        const tglSelesai = row.tanggal_selesai || "";
+        const tglLabel = (tglSelesai && tglSelesai !== tglMulai) ? `${tglMulai} s/d ${tglSelesai}` : tglMulai;
         const alasan = row.alasan || "-";
+        const catatanAdmin = String(row.catatan_admin || "").trim();
 
         return `
           <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5 space-y-1">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-bold text-slate-800">${escapeHtml(labelJenis)} &bull; ${escapeHtml(tgl)}</span>
+              <span class="text-xs font-bold text-slate-800">${escapeHtml(labelJenis)} &bull; ${escapeHtml(tglLabel)}</span>
               <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border ${badgeClass}">${badgeText}</span>
             </div>
             <p class="text-[11px] text-slate-600 leading-snug break-words">${escapeHtml(alasan)}</p>
+            ${catatanAdmin ? `<p class="text-[10px] text-rose-700 bg-rose-50 border border-rose-100 rounded-lg px-2 py-1 leading-snug break-words">Catatan Admin: ${escapeHtml(catatanAdmin)}</p>` : ""}
           </div>
         `;
       }).join("");
@@ -1050,7 +1061,7 @@
       renderLeaveHistory(leaveRows || []);
 
       const todayLeave = (leaveRows || []).find(r => {
-        const appRaw = String(r.status || "PENDING").toUpperCase();
+        const appRaw = normalizeLeaveStatus(r.status);
         if (appRaw === "REJECTED") return false;
         const tglMulai = String(r.tanggal_mulai || (r.created_at ? String(r.created_at).slice(0, 10) : "")).slice(0, 10);
         const tglSelesai = String(r.tanggal_selesai || tglMulai).slice(0, 10);
@@ -1072,7 +1083,7 @@
 
         if (todayLeave) {
           const stRaw = String(todayLeave.jenis || "IZIN").toUpperCase();
-          const appRaw = String(todayLeave.status || "PENDING").toUpperCase();
+          const appRaw = normalizeLeaveStatus(todayLeave.status);
           const isPending = appRaw === "PENDING";
           const isSakit = stRaw.includes("SAKIT");
           const isDinas = stRaw.includes("DINAS");
@@ -1221,6 +1232,23 @@
       izinResultMsg.className = "hidden";
 
       try {
+        const todayStr = getTodayWIB();
+        const { data: existingLeaves } = await sb
+          .from(LEAVE_TABLE)
+          .select("id, status, jenis")
+          .eq("id_user", currentUserId)
+          .lte("tanggal_mulai", todayStr)
+          .gte("tanggal_selesai", todayStr)
+          .limit(5);
+
+        const activeToday = (existingLeaves || []).find(r => normalizeLeaveStatus(r.status) !== "REJECTED");
+        if (activeToday) {
+          izinResultMsg.classList.remove("hidden");
+          izinResultMsg.className = "rounded-xl p-3 text-xs bg-amber-50 text-amber-800 border border-amber-200";
+          izinResultMsg.textContent = `⚠️ Sudah ada pengajuan ${activeToday.jenis || "IZIN"} (${normalizeLeaveStatus(activeToday.status) === "APPROVED" ? "Disetujui" : "Menunggu"}) untuk hari ini.`;
+          return;
+        }
+
         const res = await fetch(IZIN_API_URL, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
