@@ -3723,20 +3723,49 @@ Deno.serve(async (req: Request) => {
       }
 
       const uniqueTargets = [...new Set(targets)];
-      const icon = status === "Sakit" ? "🤒" : status === "Dinas Luar" ? "🧳" : "📩";
-      const labelPeran = isGuru ? "Guru / Tendik" : "Siswa";
+      const jenis = normalizeLeaveJenis(status);
+      const icon = getLeaveIcon(jenis);
+      const labelJenis =
+        jenis === "DINAS"
+          ? "DINAS LUAR"
+          : jenis === "DISPEN"
+          ? "DISPENSASI"
+          : jenis;
 
-      // Format pesan Telegram
+      const labelJudul =
+        jenis === "SAKIT"
+          ? `${icon} PERSETUJUAN SAKIT`
+          : jenis === "DINAS"
+          ? `${icon} PERSETUJUAN DINAS LUAR`
+          : jenis === "DISPEN"
+          ? `${icon} PERSETUJUAN DISPENSASI`
+          : `${icon} PERSETUJUAN IZIN`;
+
+      const penutupNotif =
+        jenis === "SAKIT"
+          ? isGuru
+            ? "Semoga Bapak/Ibu lekas sembuh dan dapat kembali bertugas dengan sehat. Terima kasih."
+            : "Semoga Ananda lekas sembuh dan dapat kembali belajar dengan sehat. Terima kasih."
+          : jenis === "DINAS"
+          ? "Selamat bertugas dan semoga diberi kelancaran. Terima kasih."
+          : jenis === "DISPEN"
+          ? "Selamat bertugas/berlomba dan semoga diberi kelancaran. Terima kasih."
+          : isGuru
+          ? "Semoga urusan Bapak/Ibu dilancarkan dan dimudahkan. Terima kasih."
+          : "Semoga urusan Ananda/keluarga dilancarkan dan dimudahkan. Terima kasih.";
+
+      const namaText = String(nama || cleanId).trim();
+      const tglText = String(tanggal || "-").trim();
+      const ketText = String(keterangan || "-").trim();
+
+      // Format pesan Telegram (identik dengan processLeaveDecision & recordLeaveRequest)
       const tgText =
-        `${icon} <b>Informasi Absensi ${labelPeran} (${escapeHtml(String(status))})</b>\n\n` +
-        `• <b>Nama:</b> ${escapeHtml(String(nama || cleanId))} (${escapeHtml(jabatan)})\n` +
-        `• <b>Tanggal:</b> ${escapeHtml(String(tanggal || "-"))}\n` +
-        `• <b>Keterangan:</b> ${escapeHtml(String(keterangan || "-"))}\n\n` +
-        `<i>Dicatat langsung oleh Petugas Piket / Admin Sekolah.</i>`;
+        `<b>${labelJudul}</b>\n\n` +
+        `${escapeHtml(namaText)} (${escapeHtml(jabatan)}), pengajuan <b>${labelJenis}</b> pada ${escapeHtml(tglText)} dengan keterangan ${escapeHtml(ketText)} telah <b>DISETUJUI</b>. ${penutupNotif}`;
 
-      // Format pesan Web Push
-      const pushTitle = `${icon} Absensi ${labelPeran} (${status})`;
-      const pushBody = `${nama || cleanId} (${jabatan}) tercatat ${status} pada ${tanggal || "-"}. Ket: ${keterangan || "-"}. Dicatat oleh Petugas Piket / Admin.`;
+      // Format pesan Web Push (identik)
+      const pushTitle = labelJudul;
+      const pushBody = `${namaText} (${jabatan}), pengajuan ${labelJenis} pada ${tglText} dengan keterangan ${ketText} telah DISETUJUI. ${penutupNotif}`;
 
       let sentTg = 0;
       const tasks: Promise<unknown>[] = [];
