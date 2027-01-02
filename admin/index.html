@@ -87,7 +87,7 @@
           })
         });
       } catch (e) {
-        console.warn("Notifikasi Telegram dilewati:", e);
+        console.warn("Notifikasi Telegram/Web Push dilewati:", e);
       }
     }
   </script>
@@ -1794,6 +1794,7 @@
             if (izinErr) return { success: false, message: "Gagal menyimpan ke izin_sakit: " + izinErr.message };
 
             logAuditAction("ABSEN_MANUAL", `${userRow.id_user} (${userRow.nama})`, `Tabel: izin_sakit | Status: ${statusFinal} | Tanggal: ${targetDate} | Ket: ${payload.keterangan || "-"}`);
+            sendManualIzinNotification(userRow, statusFinal, targetDate, payload.keterangan);
             return { success: true, message: "Data " + statusFinal + " berhasil disimpan ke izin_sakit: " + userRow.nama, data: userRow };
           }
 
