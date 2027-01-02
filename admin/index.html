@@ -3061,7 +3061,7 @@
         if (adaMasuk) sum.sudahMasuk++;
         if (adaPulang) sum.sudahPulang++;
         const st = String(l.status_kehadiran || l.status || "").trim().toLowerCase();
-        if (st.includes("izin")) sum.izin++;
+        if (st.includes("izin") || st.includes("dispen")) sum.izin++;        
         else if (st.includes("sakit")) sum.sakit++;
         else if (st.includes("dinas")) sum.dinasLuar++;
         else if (st.includes("terlambat")) sum.terlambat++;
@@ -3259,7 +3259,7 @@
 
         if (currentLiveFeedFilter === "TERLAMBAT") return stLow.includes("terlambat");
         if (currentLiveFeedFilter === "BELUM_PULANG") return adaMasuk && !adaPulang && !stLow.includes("izin") && !stLow.includes("sakit") && !stLow.includes("dinas");
-        if (currentLiveFeedFilter === "IZIN_SAKIT") return stLow.includes("izin") || stLow.includes("sakit") || stLow.includes("dinas");
+        if (currentLiveFeedFilter === "IZIN_SAKIT") return stLow.includes("izin") || stLow.includes("sakit") || stLow.includes("dinas") || stLow.includes("dispen");
         return true;
       });
 
@@ -3280,6 +3280,7 @@
         const stLow = stRaw.toLowerCase();
         let badgeColor = "bg-emerald-100 text-emerald-800";
         if (stLow.includes("terlambat")) badgeColor = "bg-amber-100 text-amber-800";
+        else if (stLow.includes("dispen")) badgeColor = "bg-cyan-100 text-cyan-800";
         else if (stLow.includes("izin")) badgeColor = "bg-blue-100 text-blue-800";
         else if (stLow.includes("sakit")) badgeColor = "bg-orange-100 text-orange-800";
         else if (stLow.includes("dinas")) badgeColor = "bg-indigo-100 text-indigo-800";
