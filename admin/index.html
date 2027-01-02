@@ -67,56 +67,6 @@
         console.warn("Gagal mencatat audit log:", e);
       }
     }
-
-    // Helper kirim notifikasi Telegram via Edge Function Supabase
-async function sendManualIzinNotification(userRow, statusFinal, targetDate, keterangan) {
-  try {
-    const peranRaw = String(userRow.peran || "Siswa").toLowerCase();
-    const isGuru = ["guru", "tendik", "kepsek", "operator", "pegawai", "staf", "staff", "tu"].includes(peranRaw);
-    const labelPeran = isGuru ? "Guru / Tendik" : "Siswa";
-    const kelasJabatan = userRow.kelas_jabatan || "-";
-    const alasanText = (keterangan && keterangan.trim()) ? keterangan.trim() : "-";
-
-    const stLow = String(statusFinal || "Izin").toLowerCase();
-    let emoji = "📝";
-    let jenisLabel = "Izin";
-    if (stLow.includes("sakit")) { emoji = "🤒"; jenisLabel = "Sakit"; }
-    else if (stLow.includes("dispen")) { emoji = "🎫"; jenisLabel = "Dispensasi (Dispen)"; }
-    else if (stLow.includes("dinas")) { emoji = "💼"; jenisLabel = "Dinas Luar"; }
-
-    const title = `${emoji} Informasi ${jenisLabel} ${labelPeran}`;
-    const message = [
-      `<b>${title}</b>`,
-      ``,
-      `• Nama: <b>${userRow.nama}</b> (${kelasJabatan})`,
-      `• Status: <b>${jenisLabel}</b> (Disetujui / Admin Manual)`,
-      `• Tanggal: <code>${targetDate}</code>`,
-      `• Keterangan: ${alasanText}`,
-      ``,
-      `<i>Dicatat langsung oleh Petugas Piket / Admin Sekolah.</i>`
-    ].join("\n");
-
-    const plainBody = `${userRow.nama} (${kelasJabatan}) - ${jenisLabel} pada ${targetDate}. Ket: ${alasanText}`;
-
-    // Kirim ke Edge Function notifikasi (sesuaikan nama endpoint dengan milik Anda)
-    if (typeof sb !== "undefined" && sb.functions) {
-      await sb.functions.invoke("send-notification", {
-        body: {
-          id_user: userRow.id_user,
-          peran: userRow.peran || "Siswa",
-          jenis: jenisLabel,
-          status: "APPROVED",
-          title: title,
-          body: plainBody,
-          message: message,
-          parse_mode: "HTML"
-        }
-      });
-    }
-  } catch (err) {
-    console.warn("Gagal mengirim notifikasi manual:", err);
-  }
-}
   </script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
@@ -1819,8 +1769,7 @@ async function sendManualIzinNotification(userRow, statusFinal, targetDate, kete
             if (izinErr) return { success: false, message: "Gagal menyimpan ke izin_sakit: " + izinErr.message };
 
             logAuditAction("ABSEN_MANUAL", `${userRow.id_user} (${userRow.nama})`, `Tabel: izin_sakit | Status: ${statusFinal} | Tanggal: ${targetDate} | Ket: ${payload.keterangan || "-"}`);
-            sendManualIzinNotification(userRow, statusFinal, targetDate, payload.keterangan);
-            return { success: true, message: "Data " + statusFinal + " berhasil disimpan ke izin_sakit: " + userRow.nama, data: userRow };
+            return { success: true, message: ... };
           }
 
           // 2. Selain itu (Hadir, Terlambat, Alpa) -> Simpan ke tabel scan_logs
