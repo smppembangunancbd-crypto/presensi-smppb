@@ -2738,26 +2738,35 @@
         if (error) return { success: false, message: "Gagal impor kelas: " + error.message };
         return { success: true, message: formatted.length + " data kelas diproses ke Supabase." };
       },
-      approveIzinGuru: async function(id, dec) {
+            approveIzin: async function(id, dec, tipeLabel = "Pengajuan") {
         try {
           const raw = sessionStorage.getItem("smp_admin_user");
           const user = raw ? JSON.parse(raw) : {};
+          const normalizedDec = String(dec || "").trim();
           const { error } = await sb
             .from("izin_sakit")
             .update({
-              status_approval: dec,
+              status_approval: normalizedDec,
+              status: normalizedDec,
               approved_by: user.email || user.username || "Admin",
               approved_at: new Date().toISOString()
             })
             .eq("id", id);
           if (error) throw error;
           if (typeof logAuditAction === "function") {
-            logAuditAction("APPROVAL_IZIN_GURU", "ID Izin: " + id, "Status diubah menjadi: " + dec);
+            const actionName = tipeLabel.toLowerCase() === "siswa" ? "APPROVAL_IZIN_SISWA" : "APPROVAL_IZIN_GURU";
+            logAuditAction(actionName, "ID Izin: " + id, "Status diubah menjadi: " + normalizedDec);
           }
-          return { success: true, message: "Status pengajuan guru diubah menjadi: " + dec };
+          return { success: true, message: "Status pengajuan " + tipeLabel.toLowerCase() + " diubah menjadi: " + normalizedDec };
         } catch (err) {
           return { success: false, message: "Gagal memproses persetujuan: " + err.message };
         }
+      },
+      approveIzinGuru: async function(id, dec) {
+        return await this.approveIzin(id, dec, "Guru");
+      },
+      approveIzinSiswa: async function(id, dec) {
+        return await this.approveIzin(id, dec, "Siswa");
       }
     };
 
