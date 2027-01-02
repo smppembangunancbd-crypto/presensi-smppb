@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sistem Presensi Digital - SMP Pembangunan</title>
+  <!-- PWA Meta Tags -->
+  <meta name="theme-color" content="#059669" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Admin Presensi" />
+  <link rel="manifest" href="manifest.json" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -370,6 +376,10 @@
           <button type="button" onclick="switchAdminTab('laporan')" id="tab-btn-laporan" class="admin-tab-btn w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100"><i class="fa-solid fa-file-excel mr-2"></i> Rekap &amp; Persentase</button>
           <button type="button" onclick="switchAdminTab('pengaturan')" id="tab-btn-pengaturan" class="admin-tab-btn w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100"><i class="fa-solid fa-gear mr-2"></i> Jam Operasional</button>
           <button type="button" onclick="switchAdminTab('kartu')" id="tab-btn-kartu" class="admin-tab-btn w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100"><i class="fa-solid fa-id-badge mr-2"></i> Cetak Kartu ID</button>
+          <button type="button" onclick="switchAdminTab('audit')" id="tab-btn-audit" class="admin-tab-btn w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100"><i class="fa-solid fa-clock-rotate-left mr-2"></i> Riwayat Audit Log</button>
+          <button type="button" id="btnInstallPwa" onclick="installPwaApp()" class="hidden w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-bold bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 mt-2">
+            <i class="fa-solid fa-download mr-2"></i> Install Aplikasi (PWA)
+          </button>
         </div>
       </aside>
 
@@ -1259,6 +1269,60 @@
           });
         })();
         </script>
+        <!-- 2.7 RIWAYAT AUDIT LOG -->
+        <section id="admin-tab-audit" class="admin-tab-panel hidden space-y-4">
+          <div class="bg-white rounded-2xl border p-4 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="font-extrabold text-sm text-slate-800"><i class="fa-solid fa-shield-halved text-emerald-600 mr-2"></i>Riwayat Audit Log Sistem</h3>
+                <p class="text-[11px] text-slate-500">Mencatat seluruh aktivitas penting Admin &amp; Piket dari tabel <code>audit_logs</code> Supabase.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="fetchAuditLogs()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs">
+                  <i class="fa-solid fa-rotate mr-1"></i> Refresh
+                </button>
+                <button type="button" onclick="exportAuditLogsExcel()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">
+                  <i class="fa-solid fa-file-excel mr-1"></i> Export Excel
+                </button>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+              <input type="text" id="auditSearchInput" oninput="paginationState.audit.page = 1; renderAuditLogsTable()" placeholder="Cari email / target / detail..." class="sm:col-span-2 px-3 py-2 rounded-xl border text-xs bg-slate-50" />
+              <select id="auditFilterAction" onchange="paginationState.audit.page = 1; renderAuditLogsTable()" class="px-3 py-2 rounded-xl border text-xs font-semibold bg-slate-50">
+                <option value="">Semua Aksi</option>
+                <option value="ABSEN_MANUAL">ABSEN_MANUAL</option>
+                <option value="PULANG_DARURAT_MASSAL">PULANG_DARURAT_MASSAL</option>
+                <option value="APPROVAL_IZIN_GURU">APPROVAL_IZIN_GURU</option>
+                <option value="HAPUS_SISWA">HAPUS_SISWA</option>
+                <option value="HAPUS_SISWA_MASSAL">HAPUS_SISWA_MASSAL</option>
+                <option value="HAPUS_GURU">HAPUS_GURU</option>
+                <option value="HAPUS_GURU_MASSAL">HAPUS_GURU_MASSAL</option>
+                <option value="HAPUS_LOG_MANUAL">HAPUS_LOG_MANUAL</option>
+              </select>
+              <input type="date" id="auditFilterDate" onchange="fetchAuditLogs()" class="px-3 py-2 rounded-xl border text-xs font-semibold bg-slate-50" />
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border overflow-hidden shadow-sm">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-100 border-b text-slate-600">
+                  <tr>
+                    <th class="p-2.5 w-36">Waktu (WIB)</th>
+                    <th class="p-2.5">Aktor (Role)</th>
+                    <th class="p-2.5">Aksi</th>
+                    <th class="p-2.5">Target</th>
+                    <th class="p-2.5">Detail</th>
+                  </tr>
+                </thead>
+                <tbody id="auditLogsTableBody" class="divide-y divide-slate-100">
+                  <tr><td colspan="5" class="p-6 text-center text-slate-400">Buka tab ini untuk memuat riwayat audit log...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div id="paginationAudit"></div>
+          </div>
+        </section>
       </div>
     </div>
   </main>
@@ -2628,7 +2692,8 @@
       guru:    { page: 1, perPage: 10 },
       kelas:   { page: 1, perPage: 10 },
       laporan: { page: 1, perPage: 10 },
-      kartu:   { page: 1, perPage: 10 }
+      kartu:   { page: 1, perPage: 10 },
+      audit:   { page: 1, perPage: 25 }
     };
     let currentLaporanHarianRows = [];
     let currentFilteredCardRecords = [];
@@ -3032,6 +3097,7 @@
       }
       if (t === "laporan") { initLaporanFilters(); muatDaftarTabArsip(); fetchLaporan(); }
       if (t === "kartu") generateIdCardsPreview();
+      if (t === "audit") fetchAuditLogs();
     }
 
     function confirmClearTimeLogs() {
@@ -4760,6 +4826,113 @@
       prog.textContent = `Selesai! Berhasil: ${sukses}, Gagal: ${gagal}`;
       showToast(`Upload selesai! ${sukses} foto berhasil disinkronkan${gagal ? `, ${gagal} gagal` : ""}.`, gagal ? "error" : "success");
       await loadAdminDashboard();
+    }
+
+    // ==================== AUDIT LOG & PWA ====================
+    let currentAuditLogsData = [];
+
+    async function fetchAuditLogs() {
+      const tbody = document.getElementById("auditLogsTableBody");
+      if (!tbody) return;
+      tbody.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Memuat riwayat audit log...</td></tr>';
+
+      try {
+        let query = sb.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(200);
+        const tglFilter = (document.getElementById("auditFilterDate") || {}).value;
+        if (tglFilter) {
+          const { start, end } = getWibDayRange(tglFilter);
+          query = query.gte("created_at", start).lte("created_at", end);
+        }
+        const { data, error } = await query;
+        if (error) throw error;
+        currentAuditLogsData = data || [];
+        paginationState.audit.page = 1;
+        renderAuditLogsTable();
+      } catch (err) {
+        tbody.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-rose-600">Gagal memuat audit log: ' + err.message + '</td></tr>';
+      }
+    }
+
+    function renderAuditLogsTable() {
+      const tbody = document.getElementById("auditLogsTableBody");
+      if (!tbody) return;
+      const q = ((document.getElementById("auditSearchInput") || {}).value || "").trim().toLowerCase();
+      const actFilter = ((document.getElementById("auditFilterAction") || {}).value || "").trim().toUpperCase();
+
+      const filtered = currentAuditLogsData.filter(function(r) {
+        if (actFilter && String(r.action || "").toUpperCase() !== actFilter) return false;
+        if (q) {
+          const hay = [r.actor_email, r.actor_role, r.action, r.target, r.details].join(" ").toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const pageInfo = paginateData(filtered, "audit");
+      if (!pageInfo.items.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-slate-400">Tidak ada riwayat audit log yang sesuai filter.</td></tr>';
+        renderPaginationControls("paginationAudit", "audit", pageInfo, "renderAuditLogsTable");
+        return;
+      }
+
+      tbody.innerHTML = pageInfo.items.map(function(r) {
+        const dt = r.created_at ? new Date(r.created_at).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "medium" }) : "-";
+        const act = String(r.action || "-");
+        let badge = "bg-slate-100 text-slate-800";
+        if (act.includes("HAPUS")) badge = "bg-rose-100 text-rose-800";
+        else if (act.includes("APPROVAL")) badge = "bg-emerald-100 text-emerald-800";
+        else if (act.includes("DARURAT")) badge = "bg-amber-100 text-amber-800";
+        else if (act.includes("MANUAL")) badge = "bg-blue-100 text-blue-800";
+
+        return '<tr>' +
+          '<td class="p-2.5 font-mono text-[11px] whitespace-nowrap">' + dt + '</td>' +
+          '<td class="p-2.5"><div class="font-bold text-slate-800">' + (r.actor_email || "-") + '</div><div class="text-[10px] text-slate-400">' + (r.actor_role || "-") + '</div></td>' +
+          '<td class="p-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ' + badge + '">' + act + '</span></td>' +
+          '<td class="p-2.5 font-semibold text-slate-700">' + (r.target || "-") + '</td>' +
+          '<td class="p-2.5 text-slate-600">' + (r.details || "-") + '</td>' +
+        '</tr>';
+      }).join("");
+
+      renderPaginationControls("paginationAudit", "audit", pageInfo, "renderAuditLogsTable");
+    }
+
+    function exportAuditLogsExcel() {
+      if (!currentAuditLogsData || !currentAuditLogsData.length) {
+        showToast("Tidak ada data audit log untuk di-export.", "error");
+        return;
+      }
+      const aoa = [["Waktu", "Email Aktor", "Role", "Aksi", "Target", "Detail"]];
+      currentAuditLogsData.forEach(function(r) {
+        const dt = r.created_at ? new Date(r.created_at).toLocaleString("id-ID") : "-";
+        aoa.push([dt, r.actor_email || "", r.actor_role || "", r.action || "", r.target || "", r.details || ""]);
+      });
+      triggerXlsxBlobDownload(aoa, "Audit Log", "Riwayat_Audit_Log_" + getTodayLocalDate() + ".xlsx");
+    }
+
+    // Registrasi Service Worker & Tombol Install PWA
+    let deferredPwaPrompt = null;
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", function() {
+        navigator.serviceWorker.register("./sw.js").catch(function(err) {
+          console.warn("SW registrasi gagal:", err);
+        });
+      });
+    }
+    window.addEventListener("beforeinstallprompt", function(e) {
+      e.preventDefault();
+      deferredPwaPrompt = e;
+      const btn = document.getElementById("btnInstallPwa");
+      if (btn) btn.classList.remove("hidden");
+    });
+    async function installPwaApp() {
+      if (!deferredPwaPrompt) return;
+      deferredPwaPrompt.prompt();
+      const { outcome } = await deferredPwaPrompt.userChoice;
+      if (outcome === "accepted") {
+        const btn = document.getElementById("btnInstallPwa");
+        if (btn) btn.classList.add("hidden");
+      }
+      deferredPwaPrompt = null;
     }
   </script>
 </body>
