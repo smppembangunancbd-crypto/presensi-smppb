@@ -69,7 +69,7 @@
     }
 
     // Helper kirim notifikasi Telegram via Edge Function Supabase
-    async function sendManualIzinNotification(userRow, statusFinal, targetDate, keterangan) {
+async function sendManualIzinNotification(userRow, statusFinal, targetDate, keterangan) {
   try {
     const peranRaw = String(userRow.peran || "Siswa").toLowerCase();
     const isGuru = ["guru", "tendik", "kepsek", "operator", "pegawai", "staf", "staff", "tu"].includes(peranRaw);
