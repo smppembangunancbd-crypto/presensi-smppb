@@ -148,7 +148,7 @@ async function upsertAdminQueueBoard(forceReposition = false) {
 
   const { data: leaves } = await supabase
     .from("izin_sakit")
-    .select("id, id_user, jenis, alasan, tanggal_mulai, tanggal_selesai")
+    .select("id, id_user, jenis, alasan, tanggal")
     .eq("status", "PENDING")
     .order("id", { ascending: true })
     .limit(20);
@@ -180,12 +180,7 @@ async function upsertAdminQueueBoard(forceReposition = false) {
       const nama = escapeHtml(u?.nama || String(item.id_user));
       const kelas = escapeHtml(u?.kelas_jabatan || "-");
       const alasan = escapeHtml(String(item.alasan || "-").slice(0, 32));
-      const tglInfo =
-        item.tanggal_mulai &&
-        item.tanggal_selesai &&
-        item.tanggal_mulai !== item.tanggal_selesai
-          ? ` [${escapeHtml(item.tanggal_mulai)}..${escapeHtml(item.tanggal_selesai)}]`
-          : "";
+      const tglInfo = item.tanggal ? ` [${escapeHtml(item.tanggal)}]` : "";
       return `• <b>${idx + 1}.</b> ${icon} <b>${nama}</b> (${kelas})${tglInfo} — <i>${alasan}</i>`;
     });
 
@@ -275,18 +270,14 @@ async function notifyAdminsNewLeave(params: {
   nama: string;
   kelasJabatan: string;
   jenis: LeaveJenis;
-  tanggalMulai: string;
-  tanggalSelesai: string;
+  tanggal: string;
   alasan: string;
   isGuru: boolean;
 }) {
   if (!TELEGRAM_BOT_TOKEN) return;
 
   const icon = getLeaveIcon(params.jenis);
-  const tglLabel =
-    params.tanggalMulai === params.tanggalSelesai
-      ? params.tanggalMulai
-      : `${params.tanggalMulai} s/d ${params.tanggalSelesai}`;
+  const tglLabel = params.tanggal;
 
   const alertText =
     `${icon} <b>Pengajuan ${params.jenis} Baru [WEB]</b>\n` +
