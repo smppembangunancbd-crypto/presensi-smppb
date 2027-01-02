@@ -1296,14 +1296,29 @@
         }
 
         const reg = await navigator.serviceWorker.register("./sw.js", { scope: "./" });
-        await navigator.serviceWorker.ready;
+        const readyReg = await navigator.serviceWorker.ready;
 
-        const sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
-        });
+        // 1. Cek apakah sudah ada subscription aktif di browser ini
+        let sub = await readyReg.pushManager.getSubscription();
+
+        // 2. Jika belum ada, buat subscription baru
+        if (!sub) {
+          sub = await readyReg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+          });
+        }
+
+        // 3. Cegah error null sebelum memanggil .toJSON()
+        if (!sub) {
+          throw new Error("Browser gagal membuat langganan notifikasi (subscription null). Coba gunakan Google Chrome.");
+        }
 
         const subJson = sub.toJSON();
+        if (!subJson || !subJson.endpoint || !subJson.keys) {
+          throw new Error("Data langganan notifikasi tidak lengkap.");
+        }
+
         const { error } = await sb.from("push_subscriptions").upsert({
           id_user: currentUserId,
           endpoint: subJson.endpoint,
@@ -1311,7 +1326,6 @@
           auth: subJson.keys.auth,
           user_agent: navigator.userAgent
         }, { onConflict: "endpoint" });
-
         if (error) throw error;
         setPushActiveUI();
         pushMsg.textContent = "Berhasil! HP ini akan menerima notifikasi presensi.";
