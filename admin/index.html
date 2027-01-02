@@ -7,6 +7,8 @@
   <!-- PWA Meta Tags -->
   <meta name="theme-color" content="#059669" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="icon" href="https://placehold.co/64x64/059669/ffffff.png?text=SMP" type="image/png" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Admin Presensi" />
   <link rel="manifest" href="manifest.json" />
@@ -1743,23 +1745,44 @@
 
           const statusFinal = payload.statusOverride || "Hadir";
           const metodeFinal = payload.metode || "Manual Piket";
-          const isManualIzin = ["Izin", "Sakit", "Dinas Luar", "Alpa"].includes(statusFinal);
+          const isIzinSakitDinas = ["Izin", "Sakit", "Dinas Luar"].includes(statusFinal);
+
+          // 1. Jika Izin / Sakit / Dinas Luar -> Simpan ke tabel izin_sakit
+          if (isIzinSakitDinas) {
+            const izinPayload = {
+              id_user: userRow.id_user,
+              nama: userRow.nama,
+              peran: userRow.peran || "Siswa",
+              kelas_jabatan: userRow.kelas_jabatan || "-",
+              tanggal: targetDate,
+              status_kehadiran: statusFinal,
+              keterangan: payload.keterangan || "-",
+              status_approval: "Disetujui"
+            };
+            const { error: izinErr } = await sb.from("izin_sakit").insert([izinPayload]);
+            if (izinErr) return { success: false, message: "Gagal menyimpan ke izin_sakit: " + izinErr.message };
+
+            logAuditAction("ABSEN_MANUAL", `${userRow.id_user} (${userRow.nama})`, `Tabel: izin_sakit | Status: ${statusFinal} | Tanggal: ${targetDate} | Ket: ${payload.keterangan || "-"}`);
+            return { success: true, message: "Data " + statusFinal + " berhasil disimpan ke izin_sakit: " + userRow.nama, data: userRow };
+          }
+
+          // 2. Selain itu (Hadir, Terlambat, Alpa) -> Simpan ke tabel scan_logs
           const rec = {
             id_absen: idAbsen,
             id_user: userRow.id_user,
             nama: userRow.nama,
             peran: userRow.peran || "Siswa",
             kelas_jabatan: userRow.kelas_jabatan || "-",
-            jam_masuk: isManualIzin ? "-" : (existing && existing.jam_masuk && existing.jam_masuk !== "-" ? existing.jam_masuk : shortTime),
-            jam_pulang: isManualIzin ? "-" : (existing ? (existing.jam_pulang || "-") : "-"),
+            jam_masuk: statusFinal === "Alpa" ? "-" : (existing && existing.jam_masuk && existing.jam_masuk !== "-" ? existing.jam_masuk : shortTime),
+            jam_pulang: statusFinal === "Alpa" ? "-" : (existing ? (existing.jam_pulang || "-") : "-"),
             status: statusFinal,
             metode: metodeFinal,
             keterangan: payload.keterangan || "-"
           };
           const { error: upsertErr } = await sb.from("scan_logs").upsert(rec, { onConflict: "id_absen" });
           if (upsertErr) return { success: false, message: "Gagal menyimpan ke scan_logs: " + upsertErr.message };
-          logAuditAction("ABSEN_MANUAL", `${userRow.id_user} (${userRow.nama})`, `Status: ${statusFinal} | Tanggal: ${targetDate} | Ket: ${payload.keterangan || "-"}`);
-          return { success: true, message: "Absen " + statusFinal + " berhasil: " + userRow.nama + (isManualIzin ? "" : " (" + shortTime + ")"), data: userRow };
+          logAuditAction("ABSEN_MANUAL", `${userRow.id_user} (${userRow.nama})`, `Tabel: scan_logs | Status: ${statusFinal} | Tanggal: ${targetDate} | Ket: ${payload.keterangan || "-"}`);
+          return { success: true, message: "Absen " + statusFinal + " berhasil: " + userRow.nama + (statusFinal === "Alpa" ? "" : " (" + shortTime + ")"), data: userRow };
         } catch (err) {
           return { success: false, message: "Error processAttendance: " + err.message };
         }
@@ -2013,7 +2036,9 @@
           const recentLogs = scanLogsMapped.concat(izinLogsMapped).sort((a, b) => {
             return String(b.createdAtSort || "").localeCompare(String(a.createdAtSort || ""));
           });
-          const manualLogs = (manualData || []).map(mapLog);
+          const manualLogs = (manualData || []).map(mapLog)
+            .concat(izinLogsMapped)
+            .sort((a, b) => String(b.createdAtSort || "").localeCompare(String(a.createdAtSort || "")));
           const NUM_TO_HARI = { 1: "Senin", 2: "Selasa", 3: "Rabu", 4: "Kamis", 5: "Jumat", 6: "Sabtu", 7: "Minggu" };
           const jadwalKategori = { Siswa: [], Tendik: [], "Kepala Sekolah": [] };
           const jadwalGuru = {};
@@ -2532,12 +2557,17 @@
 
       deleteManualAbsenItem: async function(idUser, tanggal) {
         const { start, end } = getWibDayRange(String(tanggal));
-        const { error } = await sb.from("scan_logs").delete().eq("id_user", String(idUser)).gte("created_at", start).lte("created_at", end);
-        if (error) return { success: false, message: "Gagal hapus: " + error.message };
-        logAuditAction("HAPUS_LOG_MANUAL", idUser, `Tanggal: ${tanggal}`);
+        const uid = String(idUser).trim();
+        const [resScan, resIzin] = await Promise.all([
+          sb.from("scan_logs").delete().eq("id_user", uid).gte("created_at", start).lte("created_at", end),
+          sb.from("izin_sakit").delete().eq("id_user", uid).eq("tanggal", String(tanggal))
+        ]);
+        if (resScan.error && resIzin.error) {
+          return { success: false, message: "Gagal hapus: " + (resScan.error.message || resIzin.error.message) };
+        }
+        logAuditAction("HAPUS_LOG_MANUAL", uid, `Tanggal: ${tanggal}`);
         return { success: true, message: "Catatan absensi manual berhasil dihapus dari Supabase." };
       },
-
       // Daftar sumber data: SUPABASE + tab Google Sheets dari Edge Function
       getDaftarTabArsip: async function() {
         const list = ["SUPABASE"];
