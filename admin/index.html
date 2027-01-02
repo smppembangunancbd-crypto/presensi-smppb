@@ -643,6 +643,7 @@
                 <select id="piketStatus" class="w-full px-3 py-2.5 rounded-xl border text-sm font-semibold">
                   <option value="Izin">Izin</option>
                   <option value="Sakit">Sakit</option>
+                  <option value="Dispen" id="optDispenPiket">Dispen (Khusus Siswa)</option>
                   <option value="Dinas Luar" id="optDinasLuarPiket">Dinas Luar (Khusus Guru/Staf)</option>
                   <option value="Alpa">Alpa</option>
                 </select>
@@ -1769,8 +1770,8 @@
           }
 
           const statusFinal = payload.statusOverride || "Hadir";
-          const metodeFinal = payload.metode || "Manual Piket";
-          const isIzinSakitDinas = ["Izin", "Sakit", "Dinas Luar"].includes(statusFinal);
+          const metodeFinal = payload.metode || "Manual Piket";          
+          const isIzinSakitDinas = ["Izin", "Sakit", "Dispen", "Dinas Luar"].includes(statusFinal);
 
           // 1. Jika Izin / Sakit / Dinas Luar -> Simpan ke tabel izin_sakit
           if (isIzinSakitDinas) {
@@ -3929,14 +3930,18 @@
       onPiketPersonSelected();
     }
 
-    function onPiketPersonSelected() {
+        function onPiketPersonSelected() {
       const sel = document.getElementById("piketSelectPerson");
       const opt = sel.options[sel.selectedIndex];
       const peran = opt ? opt.getAttribute("data-peran") : "";
       document.getElementById("optDinasLuarPiket").disabled = peran !== "Guru";
+      const optDispen = document.getElementById("optDispenPiket");
+      if (optDispen) optDispen.disabled = peran !== "Siswa";
+
       const statusEl = document.getElementById("piketStatus");
       if (statusEl.value === "Hadir" || statusEl.value === "Terlambat") statusEl.value = "Izin";
       if (peran !== "Guru" && statusEl.value === "Dinas Luar") statusEl.value = "Izin";
+      if (peran !== "Siswa" && statusEl.value === "Dispen") statusEl.value = "Izin";
     }
 
     async function submitManualPiket(e) {
