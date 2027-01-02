@@ -2155,6 +2155,7 @@
           const filterStatus = String(p.status || "").trim().toLowerCase();
           const sheetName = String(p.sheetName || "SUPABASE").trim();
 
+          // Mode arsip Google Sheets tetap sama
           if (sheetName !== "SUPABASE") {
             const url = `${SHEETS_EDGE_URL}?action=read&sheet=${encodeURIComponent(sheetName)}`;
             const resp = await fetch(url, {
@@ -2165,9 +2166,9 @@
               }
             });
             const json = await resp.json();
-            if (!json || !json.success || !Array.isArray(json.data)) return [];
+            if (!json || !json.success || !Array.isArray(json.data)) return { rows: [], total: 0, isServerPaged: false };
 
-            return json.data
+            const filtered = json.data
               .map(normalizeAbsensiRecord)
               .filter(Boolean)
               .filter(row => {
@@ -2181,23 +2182,50 @@
                 if (filterStatus && filterStatus !== "semua" && filterStatus !== "all" && statusRow !== filterStatus) return false;
                 return true;
               });
+            return { rows: filtered, total: filtered.length, isServerPaged: false };
           }
 
-          const startOfDay = `${tglMulai}T00:00:00+07:00`;
-          const endOfDay   = `${tglSelesai}T23:59:59.999+07:00`;
+          const { start: startOfDay } = getWibDayRange(tglMulai);
+          const { end: endOfDay } = getWibDayRange(tglSelesai);
+          const useServerPage = Boolean(p.page && p.perPage && !p.exportAll);
+          const perPage = Number(p.perPage) || 10;
+          const page = Number(p.page) || 1;
+          const from = (page - 1) * perPage;
+          const to = from + perPage - 1;
+
+          let viewQuery = sb
+            .from("v_rekap_laporan")
+            .select("*", { count: "exact" })
+            .gte("created_at", startOfDay)
+            .lte("created_at", endOfDay)
+            .order("created_at", { ascending: false });
+
+          if (filterPeran && filterPeran !== "semua" && filterPeran !== "all") {
+            viewQuery = viewQuery.ilike("peran", filterPeran);
+          }
+          if (filterKelas && filterKelas !== "semua" && filterKelas !== "all") {
+            viewQuery = viewQuery.ilike("kelas_jabatan", filterKelas);
+          }
+          if (filterStatus && filterStatus !== "semua" && filterStatus !== "all") {
+            viewQuery = viewQuery.ilike("status_kehadiran", filterStatus);
+          }
+
+          if (useServerPage) {
+            viewQuery = viewQuery.range(from, to);
+          }
 
           const [
-            { data: scanData, error: scanErr },
-            { data: izinData, error: izinErr },
+            { data: viewData, count: viewCount, error: viewErr },
             { data: usersData, error: usersErr }
           ] = await Promise.all([
-            sb.from("scan_logs").select("*").gte("created_at", startOfDay).lte("created_at", endOfDay).order("created_at", { ascending: false }),
-            sb.from("izin_sakit").select("*").gte("created_at", startOfDay).lte("created_at", endOfDay).order("created_at", { ascending: false }),
+            viewQuery,
             sb.from("users").select("id_user, nama, peran, kelas_jabatan")
           ]);
 
-          if (scanErr) console.error("Gagal load scan_logs (laporan):", scanErr);
-          if (izinErr) console.error("Gagal load izin_sakit (laporan):", izinErr);
+          if (viewErr) {
+            console.error("Gagal load v_rekap_laporan:", viewErr);
+            return { rows: [], total: 0, isServerPaged: false };
+          }
           if (usersErr) console.error("Gagal load users (laporan):", usersErr);
 
           const userMap = {};
@@ -2206,51 +2234,36 @@
             if (uid) userMap[uid] = u;
           });
 
-          const scanLogs = (scanData || []).map(row => {
-            const uid = String(row.id_user || row.user_id || "").trim();
+          const rows = (viewData || []).map(row => {
+            const uid = String(row.id_user || "").trim();
             const u = userMap[uid] || {};
+            const dtWib = row.created_at
+              ? new Date(new Date(row.created_at).getTime() + (7 * 60 * 60 * 1000)).toISOString().slice(0, 10)
+              : today;
             return {
-              idAbsen: row.id_absen || row.id || "",
-              tanggal: row.created_at ? row.created_at.slice(0, 10) : today,
+              idAbsen: row.id_absen || "",
+              tanggal: dtWib,
               idUser: uid,
               nama: row.nama || u.nama || "-",
               peran: row.peran || u.peran || "Siswa",
               kelasJabatan: row.kelas_jabatan || u.kelas_jabatan || "-",
-              jamMasuk: row.jam_masuk || row.waktu_masuk || "-",
-              jamPulang: row.jam_pulang || row.waktu_pulang || "-",
-              status: row.status_kehadiran || row.status || "Hadir",
+              jamMasuk: row.jam_masuk || "-",
+              jamPulang: row.jam_pulang || "-",
+              status: row.status_kehadiran || "Hadir",
               metode: row.metode || "-",
               keterangan: row.keterangan || "-",
               createdAtSort: row.created_at || ""
             };
           });
 
-          const izinLogs = (izinData || []).map(row => {
-            const mapped = api.mapIzinSakitToLog_(row, today);
-            const uid = String(mapped.idUser || row.id_user || row.user_id || "").trim();
-            const u = userMap[uid] || {};
-            if (!mapped.nama || mapped.nama === "-") mapped.nama = u.nama || "-";
-            if (!mapped.peran || mapped.peran === "-") mapped.peran = u.peran || "Siswa";
-            if (!mapped.kelasJabatan || mapped.kelasJabatan === "-") mapped.kelasJabatan = u.kelas_jabatan || "-";
-            return mapped;
-          });
-
-          const combined = scanLogs.concat(izinLogs).sort((a, b) => {
-            return String(b.createdAtSort || "").localeCompare(String(a.createdAtSort || ""));
-          });
-
-          return combined.filter(row => {
-            const peranRow = String(row.peran || "Siswa").toLowerCase();
-            const kelasRow = String(row.kelasJabatan || "-").toLowerCase();
-            const statusRow = String(row.status || "Hadir").toLowerCase();
-            if (filterPeran && filterPeran !== "semua" && filterPeran !== "all" && peranRow !== filterPeran) return false;
-            if (filterKelas && filterKelas !== "semua" && filterKelas !== "all" && kelasRow !== filterKelas) return false;
-            if (filterStatus && filterStatus !== "semua" && filterStatus !== "all" && statusRow !== filterStatus) return false;
-            return true;
-          });
+          return {
+            rows: rows,
+            total: typeof viewCount === "number" ? viewCount : rows.length,
+            isServerPaged: useServerPage
+          };
         } catch (err) {
           console.error("Error getRekapLaporan:", err);
-          return [];
+          return { rows: [], total: 0, isServerPaged: false };
         }
       },
 
@@ -4097,24 +4110,42 @@
       }).join("");
     }
 
-    async function fetchLaporan() {
+    let currentLaporanTotalServer = 0;
+
+    async function fetchLaporan(resetPage = true) {
       const sheetName = getSelectedLaporanSheet();
-      const rows = await api.getRekapLaporan({
+      if (resetPage) paginationState.laporan.page = 1;
+      const res = await api.getRekapLaporan({
         startDate: document.getElementById("repStartDate").value,
         endDate: document.getElementById("repEndDate").value,
         kelas: document.getElementById("repKelas").value,
         peran: document.getElementById("repPeran").value,
         status: document.getElementById("repStatus").value,
-        sheetName: sheetName
+        sheetName: sheetName,
+        page: paginationState.laporan.page,
+        perPage: paginationState.laporan.perPage
       });
-      currentLaporanHarianRows = sortAbsensiLatestFirst(rows || []);
-      paginationState.laporan.page = 1;
-      renderLaporanHarianTable();
+      currentLaporanHarianRows = sortAbsensiLatestFirst((res && res.rows) || []);
+      currentLaporanTotalServer = (res && typeof res.total === "number") ? res.total : currentLaporanHarianRows.length;
+      renderLaporanHarianTable(Boolean(res && res.isServerPaged));
     }
 
-    function renderLaporanHarianTable() {
+    function fetchLaporanKeepPage() {
+      fetchLaporan(false);
+    }
+
+    function renderLaporanHarianTable(isServerPaged = false) {
       const sheetName = getSelectedLaporanSheet();
-      const pageInfo = paginateData(currentLaporanHarianRows, "laporan");
+      const total = isServerPaged ? currentLaporanTotalServer : currentLaporanHarianRows.length;
+      const perPage = paginationState.laporan.perPage;
+      const page = paginationState.laporan.page;
+      const totalPages = Math.max(1, Math.ceil(total / perPage));
+      const start = total === 0 ? 0 : (page - 1) * perPage + 1;
+      const end = Math.min(page * perPage, total);
+      const pageInfo = isServerPaged
+        ? { items: currentLaporanHarianRows, page, totalPages, total, start, end }
+        : paginateData(currentLaporanHarianRows, "laporan");
+
       document.getElementById("laporanTableBody").innerHTML = pageInfo.items.length
         ? pageInfo.items.map(function(r) {
             const st = String(r.status || "").toLowerCase();
@@ -4154,7 +4185,13 @@
             '</tr>';
           }).join("")
         : '<tr><td colspan="9" class="p-6 text-center text-slate-400">Tidak ada data pada filter & sumber data ini (' + (sheetName === "SUPABASE" ? "Supabase" : sheetName) + ').</td></tr>';
-      renderPaginationControls("paginationLaporanHarian", "laporan", pageInfo, "renderLaporanHarianTable");
+
+      renderPaginationControls(
+        "paginationLaporanHarian",
+        "laporan",
+        pageInfo,
+        isServerPaged ? "fetchLaporanKeepPage" : "renderLaporanHarianTable"
+      );
     }
 
     async function fetchLaporanBulananKelas() {
@@ -4339,11 +4376,97 @@
       setTimeout(function() { window.print(); area.classList.add("hidden"); }, 350);
     }
 
-    function printLaporanHarian() {
-      const tbl = document.getElementById("containerLaporanHarian").innerHTML;
+    async function printLaporanHarian() {
       const start = document.getElementById("repStartDate").value;
       const end = document.getElementById("repEndDate").value;
-      const html = '<div style="font-family:sans-serif;color:#0f172a;"><div style="text-align:center;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:14px;"><h2 style="margin:0;font-size:18px;text-transform:uppercase;">LAPORAN PRESENSI HARIAN</h2><h3 style="margin:4px 0;font-size:14px;">' + getSchoolNameSafe() + '</h3><p style="margin:0;font-size:11px;color:#475569;">Periode: ' + start + ' s/d ' + end + '</p></div><div style="font-size:10px;">' + tbl + '</div></div>';
+      const kelas = document.getElementById("repKelas").value;
+      const peran = document.getElementById("repPeran").value;
+      const status = document.getElementById("repStatus").value;
+      const sheetName = getSelectedLaporanSheet();
+
+      showToast("Menyiapkan seluruh data untuk dicetak...", "success");
+
+      const res = await api.getRekapLaporan({
+        startDate: start,
+        endDate: end,
+        kelas: kelas,
+        peran: peran,
+        status: status,
+        sheetName: sheetName,
+        exportAll: true
+      });
+
+      const allRows = sortAbsensiLatestFirst((res && res.rows) || []);
+      if (!allRows.length) {
+        showToast("Tidak ada data log harian untuk dicetak.", "error");
+        return;
+      }
+
+      const fmtJam = function(v) {
+        const s = String(v || "").trim();
+        if (!s || s === "-") return "-";
+        const m = s.match(/^(\d{1,2}):(\d{2})/);
+        return m ? m[1].padStart(2, "0") + ":" + m[2] : s;
+      };
+
+      const rowsHtml = allRows.map(function(r) {
+        const kelasVal = String(r.kelasJabatan || "-").trim();
+        const peranVal = String(r.peran || "").trim() || (
+          /guru|staf|tendik|kepala/i.test(kelasVal) ? "Guru" : "Siswa"
+        );
+        const metodeClean = String(r.metode || "-")
+          .replace(/\s*[•·-]\s*\d{4}-\d{2}-\d{2}.*$/i, "")
+          .trim();
+
+        return '<tr>' +
+          '<td style="border:1px solid #cbd5e1;padding:4px 6px;font-family:monospace;">' + (r.tanggal || "-") + '</td>' +
+          '<td style="border:1px solid #cbd5e1;padding:4px 6px;font-family:monospace;">' + (r.idUser || "-") + '</td>' +
+          '<td style="border:1px solid #cbd5e1;padding:4px 6px;font-weight:bold;">' + (r.nama || "-") + '</td>' +
+          '<td style="border:1px solid #cbd5e1;padding:4px 6px;">' + peranVal + '</td>' +
+          '<td style="border:1px solid #cbd5e1;padding:4px 6px;">' + kelasVal + '</td>' +
+          '<td style="border:1px solid #cbd5e1;padding:4px 6px;font-family:monospace;text-align:center;">' + fmtJam(r.jamMasuk) + '</td>' +
+          '<td style="border:1px solid #cbd5e1;padding:4px 6px;font-family:monospace;text-align:center;">' + fmtJam(r.jamPulang) + '</td>' +
+          '<td style="border:1px solid #cbd5e1;padding:4px 6px;font-weight:bold;">' + (r.status || "-") + '</td>' +
+          '<td style="border:1px solid #cbd5e1;padding:4px 6px;">' + metodeClean + '</td>' +
+        '</tr>';
+      }).join("");
+
+      const tblHtml =
+        '<table style="width:100%;border-collapse:collapse;font-size:10px;text-align:left;">' +
+          '<thead>' +
+            '<tr style="background:#f1f5f9;">' +
+              '<th style="border:1px solid #cbd5e1;padding:5px 6px;">Tanggal</th>' +
+              '<th style="border:1px solid #cbd5e1;padding:5px 6px;">ID</th>' +
+              '<th style="border:1px solid #cbd5e1;padding:5px 6px;">Nama</th>' +
+              '<th style="border:1px solid #cbd5e1;padding:5px 6px;">Peran</th>' +
+              '<th style="border:1px solid #cbd5e1;padding:5px 6px;">Kelas</th>' +
+              '<th style="border:1px solid #cbd5e1;padding:5px 6px;text-align:center;">Masuk</th>' +
+              '<th style="border:1px solid #cbd5e1;padding:5px 6px;text-align:center;">Pulang</th>' +
+              '<th style="border:1px solid #cbd5e1;padding:5px 6px;">Status</th>' +
+              '<th style="border:1px solid #cbd5e1;padding:5px 6px;">Metode</th>' +
+            '</tr>' +
+          '</thead>' +
+          '<tbody>' + rowsHtml + '</tbody>' +
+        '</table>';
+
+      const infoFilter = [
+        'Periode: ' + start + ' s/d ' + end,
+        kelas ? 'Kelas: ' + kelas : '',
+        peran ? 'Peran: ' + peran : '',
+        status ? 'Status: ' + status : '',
+        'Total: ' + allRows.length + ' baris'
+      ].filter(Boolean).join(' • ');
+
+      const html =
+        '<div style="font-family:sans-serif;color:#0f172a;">' +
+          '<div style="text-align:center;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:14px;">' +
+            '<h2 style="margin:0;font-size:18px;text-transform:uppercase;">LAPORAN PRESENSI HARIAN</h2>' +
+            '<h3 style="margin:4px 0;font-size:14px;">' + getSchoolNameSafe() + '</h3>' +
+            '<p style="margin:0;font-size:11px;color:#475569;">' + infoFilter + '</p>' +
+          '</div>' +
+          tblHtml +
+        '</div>';
+
       triggerPrintElement(html, "portrait");
     }
 
@@ -4376,20 +4499,39 @@
     }
 
     // ==================== EXPORT EXCEL LAPORAN ====================
-    function exportLaporanHarianExcel() {
-      if (!currentLaporanHarianRows || !currentLaporanHarianRows.length) {
+    async function exportLaporanHarianExcel() {
+      const start = document.getElementById("repStartDate").value;
+      const end = document.getElementById("repEndDate").value;
+      const kelas = document.getElementById("repKelas").value;
+      const peran = document.getElementById("repPeran").value;
+      const status = document.getElementById("repStatus").value;
+      const sheetName = getSelectedLaporanSheet();
+
+      showToast("Menyiapkan seluruh data untuk di-export...", "success");
+
+      const res = await api.getRekapLaporan({
+        startDate: start,
+        endDate: end,
+        kelas: kelas,
+        peran: peran,
+        status: status,
+        sheetName: sheetName,
+        exportAll: true
+      });
+
+      const allRows = sortAbsensiLatestFirst((res && res.rows) || []);
+      if (!allRows.length) {
         showToast("Tidak ada data log harian untuk di-export.", "error");
         return;
       }
-      const start = document.getElementById("repStartDate").value;
-      const end = document.getElementById("repEndDate").value;
+
       const aoa = [["Tanggal", "ID", "Nama", "Peran", "Kelas/Jabatan", "Jam Masuk", "Jam Pulang", "Status", "Metode", "Keterangan"]];
-      currentLaporanHarianRows.forEach(function(r) {
+      allRows.forEach(function(r) {
         aoa.push([r.tanggal || "", r.idUser || "", r.nama || "", r.peran || "", r.kelasJabatan || "", r.jamMasuk || "-", r.jamPulang || "-", r.status || "", r.metode || "", r.keterangan || "-"]);
       });
       triggerXlsxBlobDownload(aoa, "Log Harian", `Log_Harian_${start}_sd_${end}.xlsx`);
     }
-
+    
     function exportRekapBulananDetailExcel() {
       if (!currentRekapDetailData || !currentRekapDetailData.rows || !currentRekapDetailData.rows.length) {
         showToast("Tampilkan rekap bulanan detail terlebih dahulu.", "error");
