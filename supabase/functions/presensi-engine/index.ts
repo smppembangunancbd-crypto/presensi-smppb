@@ -69,7 +69,7 @@ const NOTIF_TEMPLATES = {
     "Assalamualaikum Wr. Wb.\nYth. Bapak/Ibu Wali Murid dari <b>{NAMA}</b> (Kelas {KELAS}), kami informasikan ananda hadir <b>TERLAMBAT</b> di {SEKOLAH} pada {TANGGAL} pukul <b>{JAM} WIB</b>. Mohon kerja sama Bapak/Ibu untuk mengingatkan ananda agar berangkat lebih awal. Terima kasih.",
 };
 
-export type LeaveJenis = "IZIN" | "SAKIT" | "DINAS";
+export type LeaveJenis = "IZIN" | "SAKIT" | "DINAS" | "DISPEN";
 
 interface ScheduleEntry {
   jamMasuk?: string;
@@ -120,6 +120,7 @@ function escapeTelegramHtml(text: unknown): string {
 function normalizeLeaveJenis(raw: unknown): LeaveJenis {
   const s = String(raw || "").trim().toUpperCase();
   if (s.includes("SAKIT")) return "SAKIT";
+  if (s.includes("DISPEN") || s.includes("LOMBA")) return "DISPEN";
   if (s.includes("DINAS") || s.includes("DL") || s.includes("TUGAS")) {
     return "DINAS";
   }
@@ -582,15 +583,25 @@ function buildLeaveApprovedNotif(params: {
       ? isStaff
         ? "Semoga urusan Bapak/Ibu dilancarkan dan dimudahkan."
         : "Semoga urusan ananda dilancarkan dan dimudahkan."
+      : params.jenis === "DISPEN"
+      ? "Semoga kegiatan berjalan lancar dan ananda membawa hasil terbaik."
       : "Semoga pelaksanaan tugas dinas berjalan lancar, aman, dan membawa hasil terbaik bagi sekolah.";
 
   const icon =
-    params.jenis === "SAKIT" ? "🤒" : params.jenis === "DINAS" ? "🧳" : "📩";
+    params.jenis === "SAKIT"
+      ? "🤒"
+      : params.jenis === "DINAS"
+      ? "🧳"
+      : params.jenis === "DISPEN"
+      ? "🏆"
+      : "📩";
   const labelStatus =
     params.jenis === "SAKIT"
       ? "SAKIT"
       : params.jenis === "DINAS"
       ? "DINAS LUAR"
+      : params.jenis === "DISPEN"
+      ? "DISPEN"
       : "IZIN";
 
   const bodyIntro = isStaff
@@ -1077,13 +1088,9 @@ Deno.serve(async (req: Request) => {
       }
 
       const { tanggalDash: todayDash } = getWibTimestamp();
-      const tglMulai = String(payload.tanggal_mulai || "").trim();
-      const tglSelesai = String(payload.tanggal_selesai || "").trim();
+      const tanggalParam = String(payload.tanggal || payload.tanggal_mulai || "").trim();
       const tanggalLabel =
-        String(payload.tanggal_label || "").trim() ||
-        (tglMulai && tglSelesai && tglMulai !== tglSelesai
-          ? `${tglMulai} s.d. ${tglSelesai}`
-          : tglMulai || todayDash);
+        String(payload.tanggal_label || "").trim() || tanggalParam || todayDash
 
       const nama = String(payload.nama || userObj.nama || idUser).trim();
       const kelasJabatan = String(
@@ -1237,10 +1244,7 @@ Deno.serve(async (req: Request) => {
         payload.jenis || leaveRow.jenis || "IZIN"
       );
       const alasanLeave = String(leaveRow.alasan || jenisLeave).trim();
-      const tglMulaiIso = normalizeDateToIso(leaveRow.tanggal_mulai, "");
-      const tglSelesaiIso = normalizeDateToIso(
-        leaveRow.tanggal_selesai,
-        tglMulaiIso
+      const tanggalIso = normalizeDateToIso(leaveRow.tanggal, "");o
       );
 
       const { data: user } = await supabase
@@ -1261,6 +1265,15 @@ Deno.serve(async (req: Request) => {
           JSON.stringify({
             success: false,
             message: `Pengajuan DINAS #${leaveId} ditolak: ${nama} bukan Guru/Tendik.`,
+          }),
+          { status: 400, headers: CORS_HEADERS }
+        );
+      }
+      if (jenisLeave === "DISPEN" && peran !== "SISWA") {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            message: `Pengajuan DISPEN #${leaveId} ditolak: DISPEN hanya untuk siswa.`,
           }),
           { status: 400, headers: CORS_HEADERS }
         );
@@ -1288,10 +1301,7 @@ Deno.serve(async (req: Request) => {
         );
       }
 
-      const tanggalLabel =
-        tglMulaiIso === tglSelesaiIso
-          ? tglMulaiIso
-          : `${tglMulaiIso} s/d ${tglSelesaiIso}`;
+      const tanggalLabel = tanggalIso;
 
       const notifContent = buildLeaveApprovedNotif({
         jenis: jenisLeave,
@@ -1421,28 +1431,6 @@ Deno.serve(async (req: Request) => {
         );
       }
 
-      let kepsekMsgDeleted = 0;
-      if (targetMode === "ALL" || targetMode === "LEAVE") {
-        const { data: leaveRows } = await supabase
-          .from("izin_sakit")
-          .select("id, kepsek_message_id")
-          .ilike("id_user", targetId)
-          .lte("tanggal_mulai", targetDateIso)
-          .gte("tanggal_selesai", targetDateIso);
-
-        for (const lr of leaveRows || []) {
-          const msgId = Number(lr.kepsek_message_id || 0);
-          if (msgId > 0 && KEPSEK_TELEGRAM_CHAT_ID) {
-            const okDel = await deleteTelegramMessage(KEPSEK_TELEGRAM_CHAT_ID, msgId);
-            if (okDel) kepsekMsgDeleted++;
-            await supabase
-              .from("izin_sakit")
-              .update({ kepsek_message_id: null })
-              .eq("id", lr.id);
-          }
-        }
-      }
-
       return new Response(
         JSON.stringify({
           success: true,
@@ -1450,7 +1438,8 @@ Deno.serve(async (req: Request) => {
           mode: targetMode,
           tanggal: targetDateIso,
           supabase_deleted: deletedLogs?.length || 0,
-          kepsek_msg_deleted: kepsekMsgDeleted,
+          kepsek_msg_deleted: 0,
+          kepsek_archive_preserved: true,
         }),
         { status: 200, headers: CORS_HEADERS }
       );
