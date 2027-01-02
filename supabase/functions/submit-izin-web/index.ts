@@ -391,9 +391,6 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    const isGuru = isGuruOrTendik(userRow);
-
-    // Pembatasan peran: DINAS hanya boleh untuk Guru / Tendik
     if (jenis === "DINAS" && !isGuru) {
       return new Response(
         JSON.stringify({
@@ -407,20 +404,15 @@ Deno.serve(async (req: Request) => {
     }
 
     const today = getTodayWib();
-    const tanggalMulai = normalizeDateIso(body.tanggal_mulai, today);
-    const tanggalSelesai = normalizeDateIso(
-      body.tanggal_selesai,
-      tanggalMulai
-    );
+    const tanggal = normalizeDateIso(body.tanggal || body.tanggal_mulai, today);
     const canonicalId = String(userRow.id_user || idUser).trim();
 
-    // Cegah pengajuan ganda jika sudah ada PENDING / APPROVED pada rentang yang tumpang tindih
+    // Cegah pengajuan ganda pada tanggal yang sama (1 baris = 1 hari)
     const { data: existingLeave, error: existErr } = await supabase
       .from("izin_sakit")
       .select("id, status, jenis")
       .ilike("id_user", canonicalId)
-      .lte("tanggal_mulai", tanggalSelesai)
-      .gte("tanggal_selesai", tanggalMulai)
+      .eq("tanggal", tanggal)
       .in("status", ["PENDING", "APPROVED", "DISETUJUI"])
       .order("id", { ascending: false })
       .limit(1)
@@ -442,15 +434,16 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // Simpan langsung ke izin_sakit berstatus PENDING (tanpa insert ke scan_logs)
+   // Simpan langsung ke izin_sakit berstatus PENDING (1 baris = 1 tanggal)
     const { data: leaveRow, error: leaveErr } = await supabase
       .from("izin_sakit")
       .insert({
         id_user: canonicalId,
+        peran: isGuru ? "GURU" : "SISWA",
         jenis,
-        tanggal_mulai: tanggalMulai,
-        tanggal_selesai: tanggalSelesai,
+        tanggal,
         alasan: keterangan,
+        sumber_izin: "web_ortu",
         status: "PENDING",
       })
       .select("id")
@@ -474,8 +467,7 @@ Deno.serve(async (req: Request) => {
       nama: String(userRow.nama || canonicalId),
       kelasJabatan: String(userRow.kelas_jabatan || "-"),
       jenis,
-      tanggalMulai,
-      tanggalSelesai,
+      tanggal,
       alasan: keterangan,
       isGuru,
     });
@@ -485,8 +477,7 @@ Deno.serve(async (req: Request) => {
         ok: true,
         leave_id: leaveId,
         jenis,
-        tanggal_mulai: tanggalMulai,
-        tanggal_selesai: tanggalSelesai,
+        tanggal,
         role: isGuru ? "GURU" : "SISWA",
         status: "PENDING",
         message: "Pengajuan terkirim dan masuk antrian konfirmasi operator sekolah.",
