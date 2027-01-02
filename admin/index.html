@@ -40,6 +40,23 @@
         end: `${dateStr}T23:59:59.999+07:00`
       };
     }
+
+    // Helper pencatat Audit Log ke Supabase
+    async function logAuditAction(action, target, details) {
+      try {
+        const raw = sessionStorage.getItem("smp_admin_user");
+        const user = raw ? JSON.parse(raw) : {};
+        await sb.from("audit_logs").insert([{
+          actor_email: user.email || user.username || "unknown",
+          actor_role: user.role || "Unknown",
+          action: String(action || "-"),
+          target: target ? String(target) : null,
+          details: details ? String(details) : null
+        }]);
+      } catch (e) {
+        console.warn("Gagal mencatat audit log:", e);
+      }
+    }
   </script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
@@ -397,16 +414,25 @@
               </div>
             </div>
             <div class="md:col-span-7 bg-white rounded-2xl border shadow-sm overflow-hidden">
-              <div class="px-4 pt-4 pb-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                  <h3 class="font-bold text-sm">Log Real-Time</h3>
-                  <span id="liveSyncBadge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-ping"></span>
-                    Auto-Refresh (5d)
-                  </span>
-                  <button type="button" onclick="loadAdminDashboard()" class="text-slate-400 hover:text-emerald-600 text-xs px-1.5" title="Refresh Manual Sekarang">
-                    <i class="fa-solid fa-rotate"></i>
-                  </button>
+              <div class="px-4 pt-4 pb-3 border-b border-slate-100 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <h3 class="font-bold text-sm">Log Real-Time</h3>
+                    <span id="liveSyncBadge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-ping"></span>
+                      Auto-Refresh (5d)
+                    </span>
+                    <button type="button" onclick="loadAdminDashboard()" class="text-slate-400 hover:text-emerald-600 text-xs px-1.5" title="Refresh Manual Sekarang">
+                      <i class="fa-solid fa-rotate"></i>
+                    </button>
+                  </div>
+                  <input type="text" id="liveFeedSearchInput" oninput="applyLiveFeedFilter()" placeholder="Cari nama / ID..." class="px-2.5 py-1 rounded-lg border text-xs w-40 bg-slate-50" />
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button type="button" onclick="setLiveFeedFilter('ALL')" id="lf-btn-ALL" class="lf-filter-btn px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900 text-white">Semua</button>
+                  <button type="button" onclick="setLiveFeedFilter('TERLAMBAT')" id="lf-btn-TERLAMBAT" class="lf-filter-btn px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-amber-100 hover:text-amber-800">Terlambat</button>
+                  <button type="button" onclick="setLiveFeedFilter('BELUM_PULANG')" id="lf-btn-BELUM_PULANG" class="lf-filter-btn px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-rose-100 hover:text-rose-800">Belum Pulang</button>
+                  <button type="button" onclick="setLiveFeedFilter('IZIN_SAKIT')" id="lf-btn-IZIN_SAKIT" class="lf-filter-btn px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-800">Izin / Sakit / DL</button>
                 </div>
               </div>
               <div class="overflow-x-auto max-h-72"><table class="w-full text-left text-xs"><tbody id="adminRecentLogsBody" class="divide-y divide-slate-100"></tbody></table></div>
@@ -648,6 +674,7 @@
               <div><label class="block text-[11px] font-bold">Status</label><select id="repStatus" class="w-full px-2 py-1.5 rounded border text-xs"><option value="">Semua</option><option value="Hadir">Hadir</option><option value="Terlambat">Terlambat</option><option value="Izin">Izin</option><option value="Sakit">Sakit</option><option value="Dinas Luar">Dinas Luar</option></select></div>
               <div class="flex items-end gap-1.5">
                 <button type="button" onclick="fetchLaporan()" class="flex-1 py-1.5 rounded bg-blue-600 text-white font-bold text-xs">Filter</button>
+                <button type="button" onclick="exportLaporanHarianExcel()" class="px-2.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs" title="Export Excel Log Harian"><i class="fa-solid fa-file-excel"></i></button>
                 <button type="button" onclick="printLaporanHarian()" class="px-2.5 py-1.5 rounded bg-slate-900 text-white font-bold text-xs" title="Cetak Laporan Harian"><i class="fa-solid fa-print"></i></button>
               </div>
             </div>
@@ -764,7 +791,10 @@
                   <i class="fa-solid fa-magnifying-glass mr-1"></i> Tampilkan
                 </button>
               </div>
-              <div class="flex items-end ml-auto">
+              <div class="flex items-end gap-2 ml-auto">
+                <button type="button" onclick="exportRekapBulananDetailExcel()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">
+                  <i class="fa-solid fa-file-excel mr-1"></i> Export Excel
+                </button>
                 <button type="button" onclick="printRekapBulananDetail()" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs">
                   <i class="fa-solid fa-print mr-1"></i> Cetak Rekap Detail
                 </button>
@@ -805,6 +835,9 @@
               <div class="flex items-center gap-2 shrink-0">
                 <button type="button" id="btnFetchRekapTotal" onclick="fetchRekapTotalRentang()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs whitespace-nowrap shadow-sm transition">
                   <i class="fa-solid fa-magnifying-glass mr-1"></i> Tampilkan
+                </button>
+                <button type="button" onclick="exportRekapTotalExcel()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs whitespace-nowrap shadow-sm transition">
+                  <i class="fa-solid fa-file-excel mr-1"></i> Excel
                 </button>
                 <button type="button" onclick="printRekapTotal()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs whitespace-nowrap shadow-sm transition">
                   <i class="fa-solid fa-print mr-1"></i> Cetak
@@ -1660,6 +1693,7 @@
           };
           const { error: upsertErr } = await sb.from("scan_logs").upsert(rec, { onConflict: "id_absen" });
           if (upsertErr) return { success: false, message: "Gagal menyimpan ke scan_logs: " + upsertErr.message };
+          logAuditAction("ABSEN_MANUAL", `${userRow.id_user} (${userRow.nama})`, `Status: ${statusFinal} | Tanggal: ${targetDate} | Ket: ${payload.keterangan || "-"}`);
           return { success: true, message: "Absen " + statusFinal + " berhasil: " + userRow.nama + (isManualIzin ? "" : " (" + shortTime + ")"), data: userRow };
         } catch (err) {
           return { success: false, message: "Error processAttendance: " + err.message };
@@ -1686,6 +1720,7 @@
           .update({ jam_pulang: shortTime, metode: "Darurat Massal", keterangan: "Pulang Darurat: " + payload.alasan })
           .in("id_absen", ids);
         if (updErr) return { success: false, message: "Gagal memproses pulang darurat: " + updErr.message };
+        logAuditAction("PULANG_DARURAT_MASSAL", payload.targetPeran, `Tanggal: ${payload.tanggal} | Jumlah: ${targets.length} | Alasan: ${payload.alasan}`);
         return { success: true, message: "Pulang Darurat berhasil diproses untuk " + targets.length + " orang." };
       },
 
@@ -1935,6 +1970,31 @@
           });
 
           const db = getLocalDb();
+          // Ambil pengajuan Izin / Sakit / Dinas Luar khusus Guru & Staf (terbaru)
+          const { data: izinGuruData, error: izinGuruErr } = await sb
+            .from("izin_sakit")
+            .select("*")
+            .neq("peran", "Siswa")
+            .order("created_at", { ascending: false })
+            .limit(30);
+          if (izinGuruErr) console.error("Gagal load izin guru:", izinGuruErr);
+
+          const izinGuruList = (izinGuruData || []).map(row => {
+            const uid = String(row.id_user || row.user_id || "").trim();
+            const u = userMap[uid] || {};
+            return {
+              idIzin: row.id,
+              idUser: uid,
+              nama: row.nama || u.nama || "-",
+              jabatan: row.kelas_jabatan || u.kelas_jabatan || "Guru",
+              tanggal: row.tanggal || (row.created_at ? row.created_at.slice(0, 10) : todayLocal),
+              jenis: row.status_kehadiran || row.jenis || row.status || "Izin",
+              keterangan: row.keterangan || "-",
+              lampiranUrl: row.lampiran_url || "",
+              status: row.status_approval || "Menunggu"
+            };
+          });
+
           return {
             summary: computeDashboardSummaryFromLogs_(recentLogs),
             recentLogs: recentLogs,
@@ -1942,7 +2002,7 @@
             siswaList: siswaList,
             guruList: guruList,
             kelasList: kelasList.length ? kelasList : db.kelasList,
-            izinGuruList: [],
+            izinGuruList: izinGuruList,
             settings: db.settings,
             jadwalHarian: db.jadwalHarian,
             jadwalKategori: jadwalKategori,
@@ -2324,12 +2384,14 @@
       deleteSiswa: async function(nis) {
         const { error } = await sb.from("users").delete().eq("id_user", String(nis).trim());
         if (error) return { success: false, message: "Gagal hapus siswa: " + error.message };
+        logAuditAction("HAPUS_SISWA", nis, "Menghapus 1 data siswa");
         return { success: true, message: "Data siswa dihapus dari Supabase." };
       },
 
       deleteSiswaBulk: async function(nisList) {
         const { error } = await sb.from("users").delete().in("id_user", nisList.map(String));
         if (error) return { success: false, message: error.message };
+        logAuditAction("HAPUS_SISWA_MASSAL", `${nisList.length} siswa`, nisList.join(", "));
         return { success: true, message: nisList.length + " siswa berhasil dihapus dari Supabase." };
       },
 
@@ -2362,12 +2424,14 @@
       deleteGuru: async function(nip) {
         const { error } = await sb.from("users").delete().eq("id_user", String(nip).trim());
         if (error) return { success: false, message: "Gagal hapus guru: " + error.message };
+        logAuditAction("HAPUS_GURU", nip, "Menghapus 1 data guru");
         return { success: true, message: "Data guru dihapus dari Supabase." };
       },
 
       deleteGuruBulk: async function(nipList) {
         const { error } = await sb.from("users").delete().in("id_user", nipList.map(String));
         if (error) return { success: false, message: error.message };
+        logAuditAction("HAPUS_GURU_MASSAL", `${nipList.length} guru`, nipList.join(", "));
         return { success: true, message: nipList.length + " guru berhasil dihapus dari Supabase." };
       },
 
@@ -2405,6 +2469,7 @@
         const { start, end } = getWibDayRange(String(tanggal));
         const { error } = await sb.from("scan_logs").delete().eq("id_user", String(idUser)).gte("created_at", start).lte("created_at", end);
         if (error) return { success: false, message: "Gagal hapus: " + error.message };
+        logAuditAction("HAPUS_LOG_MANUAL", idUser, `Tanggal: ${tanggal}`);
         return { success: true, message: "Catatan absensi manual berhasil dihapus dari Supabase." };
       },
 
@@ -2524,8 +2589,26 @@
         saveLocalDb(db);
         return { success: true, message: (rows || []).length + " data kelas diproses." };
       },
-      approveIzinGuru: function(id, dec) {
-        return { success: true, message: "Status pengajuan diubah menjadi: " + dec };
+      approveIzinGuru: async function(id, dec) {
+        try {
+          const raw = sessionStorage.getItem("smp_admin_user");
+          const user = raw ? JSON.parse(raw) : {};
+          const { error } = await sb
+            .from("izin_sakit")
+            .update({
+              status_approval: dec,
+              approved_by: user.email || user.username || "Admin",
+              approved_at: new Date().toISOString()
+            })
+            .eq("id", id);
+          if (error) throw error;
+          if (typeof logAuditAction === "function") {
+            logAuditAction("APPROVAL_IZIN_GURU", "ID Izin: " + id, "Status diubah menjadi: " + dec);
+          }
+          return { success: true, message: "Status pengajuan guru diubah menjadi: " + dec };
+        } catch (err) {
+          return { success: false, message: "Gagal memproses persetujuan: " + err.message };
+        }
       }
     };
 
@@ -2993,15 +3076,42 @@
       if (enforcedPiket) switchAdminTab("beranda");
     }
 
-    function renderAdminLiveFeed(logs) {
+    let currentLiveFeedLogs = [];
+    let currentLiveFeedFilter = "ALL";
+
+    function setLiveFeedFilter(mode) {
+      currentLiveFeedFilter = mode || "ALL";
+      document.querySelectorAll(".lf-filter-btn").forEach(function(b) {
+        b.className = "lf-filter-btn px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-slate-200";
+      });
+      const active = document.getElementById("lf-btn-" + currentLiveFeedFilter);
+      if (active) active.className = "lf-filter-btn px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900 text-white";
+      applyLiveFeedFilter();
+    }
+
+    function applyLiveFeedFilter() {
       const tbody = document.getElementById("adminRecentLogsBody");
       if (!tbody) return;
-      const normalizedLogs = sortAbsensiLatestFirst((logs || []).map(normalizeAbsensiRecord).filter(Boolean));
-      if (!normalizedLogs.length) {
-        tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">Belum ada aktivitas kehadiran hari ini.</td></tr>';
+      const q = ((document.getElementById("liveFeedSearchInput") || {}).value || "").trim().toLowerCase();
+
+      const filtered = currentLiveFeedLogs.filter(function(s) {
+        if (q && !String(s.nama || "").toLowerCase().includes(q) && !String(s.idUser || "").toLowerCase().includes(q)) return false;
+        const stLow = String(s.status_kehadiran || s.status || "").toLowerCase();
+        const adaMasuk = s.jamMasuk && s.jamMasuk !== "-";
+        const adaPulang = s.jamPulang && s.jamPulang !== "-";
+
+        if (currentLiveFeedFilter === "TERLAMBAT") return stLow.includes("terlambat");
+        if (currentLiveFeedFilter === "BELUM_PULANG") return adaMasuk && !adaPulang && !stLow.includes("izin") && !stLow.includes("sakit") && !stLow.includes("dinas");
+        if (currentLiveFeedFilter === "IZIN_SAKIT") return stLow.includes("izin") || stLow.includes("sakit") || stLow.includes("dinas");
+        return true;
+      });
+
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">Tidak ada log yang sesuai filter ini.</td></tr>';
         return;
       }
-      tbody.innerHTML = normalizedLogs.map(function(s) {
+
+      tbody.innerHTML = filtered.map(function(s) {
         const isIzinSakitRow = s.metode === "Izin/Sakit";
         const hasPulang = s.jamPulang && s.jamPulang !== "-";
         const waktuDisplay = isIzinSakitRow
@@ -3021,6 +3131,11 @@
         const statusBadge = '<span class="px-2 py-0.5 rounded-full font-bold ' + badgeColor + '">' + stRaw + '</span>';
         return '<tr><td class="py-2.5 px-4 font-mono leading-tight">' + waktuDisplay + '</td><td class="py-2.5 px-4 font-bold text-slate-800">' + s.nama + '<div class="text-[10px] font-normal text-slate-400">' + (s.idUser || "") + '</div></td><td class="py-2.5 px-4">' + (s.kelasJabatan || "-") + '</td><td class="py-2.5 px-4">' + statusBadge + '</td><td class="py-2.5 px-4">' + (s.metode || "-") + '</td></tr>';
       }).join("");
+    }
+
+    function renderAdminLiveFeed(logs) {
+      currentLiveFeedLogs = sortAbsensiLatestFirst((logs || []).map(normalizeAbsensiRecord).filter(Boolean));
+      applyLiveFeedFilter();
     }
 
     function renderAttendanceChart(sum) {
@@ -3054,19 +3169,43 @@
     function renderAdminIzinGuru(list) {
       const container = document.getElementById("pendingGuruApprovalsList");
       if (!container) return;
-      if (!list || !list.length) { container.innerHTML = '<div class="text-center text-slate-400">Tidak ada pengajuan izin guru.</div>'; return; }
+      if (!list || !list.length) {
+        container.innerHTML = '<div class="text-center text-slate-400 py-3">Tidak ada pengajuan izin guru.</div>';
+        return;
+      }
       container.innerHTML = '<div class="divide-y divide-slate-100">' + list.map(function(i) {
-        const btn = i.status === "Menunggu" ? '<button type="button" onclick="handleApprove(\'' + i.idIzin + '\', \'Disetujui\')" class="px-2.5 py-1 bg-emerald-600 text-white rounded font-bold text-[11px]">Setujui</button>' : '<span class="text-xs font-bold text-slate-500">' + i.status + '</span>';
-        return '<div class="py-2.5 flex items-center justify-between gap-3"><div><span class="font-bold text-slate-800">' + i.nama + '</span> <span class="text-slate-500">(' + i.jenis + ')</span><div class="text-[11px] text-slate-500">' + (i.keterangan || "-") + '</div></div><div>' + btn + '</div></div>';
+        const safeId = String(i.idIzin || "").replace(/'/g, "\\'");
+        const lampiranHtml = i.lampiranUrl
+          ? ' <a href="' + i.lampiranUrl + '" target="_blank" class="text-blue-600 hover:underline font-semibold ml-1"><i class="fa-solid fa-paperclip"></i> Lampiran</a>'
+          : '';
+        let actionHtml = '';
+        if (i.status === "Menunggu") {
+          actionHtml =
+            '<div class="flex items-center gap-1.5">' +
+              '<button type="button" onclick="handleApprove(\'' + safeId + '\', \'Disetujui\')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[11px]">Setujui</button>' +
+              '<button type="button" onclick="handleApprove(\'' + safeId + '\', \'Ditolak\')" class="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold text-[11px]">Tolak</button>' +
+            '</div>';
+        } else {
+          const badgeCls = i.status === "Disetujui" ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800";
+          actionHtml = '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold ' + badgeCls + '">' + i.status + '</span>';
+        }
+        return '<div class="py-2.5 flex flex-wrap items-center justify-between gap-3">' +
+          '<div>' +
+            '<span class="font-bold text-slate-800">' + i.nama + '</span> ' +
+            '<span class="text-slate-500 font-semibold">(' + i.jenis + ' • ' + (i.tanggal || "-") + ')</span>' +
+            '<div class="text-[11px] text-slate-500">' + (i.keterangan || "-") + lampiranHtml + '</div>' +
+          '</div>' +
+          '<div>' + actionHtml + '</div>' +
+        '</div>';
       }).join("") + '</div>';
     }
 
-    function handleApprove(id, dec) {
-      const res = api.approveIzinGuru(id, dec);
-      showToast(res.message, "success");
-      loadAdminDashboard();
+    async function handleApprove(id, dec) {
+      const res = await api.approveIzinGuru(id, dec);
+      showToast(res.message, res.success ? "success" : "error");
+      if (res.success) loadAdminDashboard();
     }
-
+    
     function switchMasterSubTab(sub) {
       document.querySelectorAll(".master-sub-panel").forEach(function(p) { p.classList.add("hidden"); });
       document.getElementById("master-sub-" + sub).classList.remove("hidden");
@@ -4105,6 +4244,69 @@
       triggerPrintElement(html, "landscape");
     }
 
+    // ==================== EXPORT EXCEL LAPORAN ====================
+    function exportLaporanHarianExcel() {
+      if (!currentLaporanHarianRows || !currentLaporanHarianRows.length) {
+        showToast("Tidak ada data log harian untuk di-export.", "error");
+        return;
+      }
+      const start = document.getElementById("repStartDate").value;
+      const end = document.getElementById("repEndDate").value;
+      const aoa = [["Tanggal", "ID", "Nama", "Peran", "Kelas/Jabatan", "Jam Masuk", "Jam Pulang", "Status", "Metode", "Keterangan"]];
+      currentLaporanHarianRows.forEach(function(r) {
+        aoa.push([r.tanggal || "", r.idUser || "", r.nama || "", r.peran || "", r.kelasJabatan || "", r.jamMasuk || "-", r.jamPulang || "-", r.status || "", r.metode || "", r.keterangan || "-"]);
+      });
+      triggerXlsxBlobDownload(aoa, "Log Harian", `Log_Harian_${start}_sd_${end}.xlsx`);
+    }
+
+    function exportRekapBulananDetailExcel() {
+      if (!currentRekapDetailData || !currentRekapDetailData.rows || !currentRekapDetailData.rows.length) {
+        showToast("Tampilkan rekap bulanan detail terlebih dahulu.", "error");
+        return;
+      }
+      const res = currentRekapDetailData;
+      const header = ["No", "ID", "Nama", "Kelas/Jabatan"];
+      for (let d = 1; d <= res.daysCount; d++) header.push(String(d).padStart(2, "0"));
+      header.push("H", "T", "DL", "I", "S", "A", "Persentase (%)");
+
+      const aoa = [header];
+      const mapKode = { "TANGGAL_MERAH": "TM", "LIBUR_MINGGUAN": "L", "TIDAK_EFEKTIF": "TE", "Hadir": "H", "Terlambat": "T", "Dinas Luar": "DL", "Izin": "I", "Sakit": "S", "Alpa": "A" };
+      res.rows.forEach(function(r) {
+        const row = [r.no, r.idNum, r.nama, r.info];
+        for (let d = 1; d <= res.daysCount; d++) {
+          const dd = String(d).padStart(2, "0");
+          const cell = r.days[dd] || { status: "Alpa" };
+          row.push(mapKode[cell.status] || "A");
+        }
+        row.push(r.stats.hadir, r.stats.terlambat, r.stats.dinasLuar, r.stats.izin, r.stats.sakit, r.stats.alpa, r.stats.persentase + "%");
+        aoa.push(row);
+      });
+      triggerXlsxBlobDownload(aoa, "Rekap Detail", `Rekap_Detail_${res.bulan}.xlsx`);
+    }
+
+    function exportRekapTotalExcel() {
+      if (!currentRekapTotalData || !currentRekapTotalData.rows || !currentRekapTotalData.rows.length) {
+        showToast("Tampilkan rekap total terlebih dahulu.", "error");
+        return;
+      }
+      const res = currentRekapTotalData;
+      const header = ["No", "ID", "Nama Lengkap", res.peran === "Siswa" ? "Kelas" : "Jabatan"];
+      res.months.forEach(function(m) { header.push(formatMonthShort(m) + " (%)"); });
+      header.push("H", "T", "DL", "I", "S", "A", "Persentase Total (%)");
+
+      const aoa = [header];
+      res.rows.forEach(function(r) {
+        const row = [r.no, r.idNum, r.nama, r.info];
+        res.months.forEach(function(m) {
+          const st = r.perMonth[m];
+          row.push(st ? st.persentase + "%" : "-");
+        });
+        row.push(r.hadir, r.terlambat, r.dinasLuar, r.izin, r.sakit, r.alpa, r.persentase + "%");
+        aoa.push(row);
+      });
+      triggerXlsxBlobDownload(aoa, "Rekap Total", `Rekap_Total_${res.startYm}_sd_${res.endYm}.xlsx`);
+    }
+
     // ==================== PENGATURAN JADWAL, LIBUR, HTE, PULANG AWAL ====================
     const DEFAULT_DAYS = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
     let jadwalKategoriCache = { Siswa: [], Tendik: [], "Kepala Sekolah": [] };
@@ -4414,9 +4616,46 @@
     };
 
     function printIdCards() {
-      const grid = document.getElementById("idCardsGrid");
-      if (!grid || !grid.querySelector(".id-card-box")) { showToast("Tidak ada kartu untuk dicetak.", "error"); return; }
-      triggerPrintElement('<div class="print-cards-grid">' + grid.innerHTML + '</div>', "portrait");
+      const records = (currentFilteredCardRecords && currentFilteredCardRecords.length)
+        ? currentFilteredCardRecords
+        : [];
+      if (!records.length) { showToast("Tidak ada kartu untuk dicetak.", "error"); return; }
+
+      const cardsHtml = records.map(function(rec, idx) {
+        const initials = encodeURIComponent((rec.nama || "U").substring(0, 2).toUpperCase());
+        const fallbackImg = "https://placehold.co/120x140/e2e8f0/0f172a?text=" + initials;
+        const fotoSrc = rec.fotoUrl ? rec.fotoUrl : fallbackImg;
+        return '<div class="id-card-box shadow-sm">' +
+          '<div class="id-card-header">' +
+            '<div style="font-size:7px;letter-spacing:0.08em;font-weight:700;opacity:0.85;">' + rec.peran + '</div>' +
+            '<div style="font-size:9px;font-weight:800;margin-top:1px;">SMP PEMBANGUNAN</div>' +
+          '</div>' +
+          '<div class="id-card-photo-box"><img src="' + fotoSrc + '" onerror="this.onerror=null;this.src=\'' + fallbackImg + '\';" alt="Foto" /></div>' +
+          '<div class="id-card-info-box">' +
+            '<div style="font-size:9px;font-weight:800;color:#0f172a;line-height:1.15;">' + rec.nama + '</div>' +
+            '<div style="font-size:7.5px;font-weight:700;color:#059669;margin-top:2px;">' + rec.sub + '</div>' +
+            '<div style="font-size:7px;font-family:monospace;color:#475569;margin-top:1px;">ID: ' + rec.id + '</div>' +
+          '</div>' +
+          '<div id="print-qr-card-' + idx + '" class="id-card-qr-box"></div>' +
+          '</div>';
+      }).join("");
+
+      const area = document.getElementById("printArea");
+      let pageStyleEl = document.getElementById("dynamicPrintPageStyle");
+      if (!pageStyleEl) { pageStyleEl = document.createElement("style"); pageStyleEl.id = "dynamicPrintPageStyle"; document.head.appendChild(pageStyleEl); }
+      pageStyleEl.innerHTML = "@page { size: A4 portrait; margin: 10mm; }";
+
+      area.innerHTML = '<div class="print-cards-grid">' + cardsHtml + '</div>';
+      area.classList.remove("hidden");
+
+      records.forEach(function(rec, idx) {
+        const el = document.getElementById("print-qr-card-" + idx);
+        if (el && typeof QRCode !== "undefined") {
+          new QRCode(el, { text: String(rec.id || "0"), width: 140, height: 140, correctLevel: QRCode.CorrectLevel.M });
+        }
+      });
+
+      setTimeout(function() { window.print(); area.classList.add("hidden"); }, 450);
     }
 
     // ==================== SAVE SISWA, GURU & UPLOAD FOTO SUPABASE ====================
