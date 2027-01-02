@@ -1774,18 +1774,16 @@
 
           // 1. Jika Izin / Sakit / Dinas Luar -> Simpan ke tabel izin_sakit
           if (isIzinSakitDinas) {
-          const izinPayload = {
+            const izinPayload = {
               id_user: userRow.id_user,
               nama: userRow.nama,
               peran: userRow.peran || "Siswa",
               kelas_jabatan: userRow.kelas_jabatan || "-",
               tanggal: targetDate,
-              tanggal_mulai: targetDate,
-              tanggal_selesai: targetDate,
               jenis: statusFinal,
-              status_kehadiran: statusFinal,
               alasan: payload.keterangan || "-",
-              status: "Disetujui"
+              status: "Disetujui",
+              sumber_izin: "Admin Manual"
             };
 
             const { error: izinErr } = await sb
@@ -2114,9 +2112,9 @@
               nama: row.nama || u.nama || "-",
               jabatan: row.kelas_jabatan || u.kelas_jabatan || "Guru",
               tanggal: row.tanggal || (row.created_at ? row.created_at.slice(0, 10) : todayLocal),
-              jenis: row.status_kehadiran || row.jenis || row.status || "Izin",
+              jenis: row.jenis || row.status || "Izin",
               keterangan: row.alasan || row.keterangan || "-",
-              lampiranUrl: row.lampiran_url || "",
+              lampiranUrl: row.bukti_url || "",
               status: (function(st) {
                 const s = String(st || "PENDING").trim().toUpperCase();
                 if (s === "PENDING" || s === "MENUNGGU") return "Menunggu";
